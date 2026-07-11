@@ -26,14 +26,14 @@ std::string quoted(const fs::path& p) {
     return "\"" + p.string() + "\"";
 }
 
-// INTERFACE_INCLUDE_DIRECTORIES can be a ;-list and may contain generator
-// expressions — keep plain absolute paths only.
+// The baked value is a ':'- (or legacy ';'-) separated list and may contain
+// generator expressions — keep plain absolute paths only.
 std::string extraIncludeFlags() {
     std::string flags;
     std::string dirs = VKE_GLM_INCLUDE_DIR;
     size_t start = 0;
     while (start < dirs.size()) {
-        size_t end = dirs.find(';', start);
+        size_t end = dirs.find_first_of(":;", start);
         if (end == std::string::npos) end = dirs.size();
         std::string dir = dirs.substr(start, end - start);
         if (!dir.empty() && dir.find('$') == std::string::npos)

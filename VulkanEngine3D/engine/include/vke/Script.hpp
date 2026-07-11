@@ -22,6 +22,7 @@ namespace vke {
 class Application;
 class Window;
 class Renderer3D;
+class Network;
 
 // Bumped whenever Script / ScriptRegistry layout changes; the editor refuses
 // to load a scripts.so built against a different ABI.
@@ -56,8 +57,13 @@ public:
     // headers out of script translation units.
     Window&     window() const;
     Renderer3D& renderer() const;
+    Network&    network() const;            // multiplayer, see vke/Network.hpp
     bool keyDown(int key) const;            // key codes: vke/Keys.hpp
     bool mouseButtonDown(int button) const;
+    glm::vec2 mousePosition() const;        // cursor position in window pixels
+    // Hide + lock the cursor for mouse look. Play-stop releases it automatically.
+    void setCursorCaptured(bool captured) const;
+    bool cursorCaptured() const;
 
     // Called by the engine when an instance is (re)attached to an entity.
     void _bind(Application* app, Scene* scene, Entity* entity) {

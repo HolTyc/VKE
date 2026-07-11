@@ -1,0 +1,7 @@
+Tileable textures from ambientCG.com (CC0 / public domain):
+  moss.jpg       = Moss002_1K    (forest ground + hedge walls)
+  deadground.jpg = Ground037_1K  (graveyard ground, tinted dead)
+  stone.jpg      = Rock058_1K    (crypts, gravestones, shrines, rocks)
+  bark.jpg       = Bark012_1K    (tree trunks, dead trees)
+Fonts in ../fonts are Google Fonts, SIL OFL (see OFL.txt):
+  CinzelDecorative-Bold.ttf (titles/names), Almendra-Regular.ttf (body)

@@ -1,0 +1,5 @@
+Tileable textures from ambientCG.com (CC0 / public domain):
+  ground.jpg = PavingStones128_1K  (arena floor)
+  wall.jpg   = Concrete048_1K     (perimeter walls)
+  wood.jpg   = WoodFloor040_1K    (deck + stairs)
+  metal.jpg  = DiamondPlate009_1K (corner platforms)

@@ -38,6 +38,7 @@ Every project binary lands directly in `build/`:
 ```bash
 ./build/sandbox      # minimal example scene
 ./build/backrooms    # The Backrooms — Level 0
+./build/netdemo      # peer-to-peer multiplayer demo (host / join by PIN)
 ./build/vke-editor   # project editor with hot-reloaded C++ scripting
 ```
 
@@ -52,6 +53,18 @@ cmake --build build-debug -j$(nproc)
 ```
 
 `run.sh` runs the configure/build/launch sequence for the sandbox in one go.
+
+## Multiplayer (peer-to-peer)
+
+One player hosts the game on their PC and friends join with a **6-digit PIN**
+— on the same network it just works (UDP broadcast discovery, no setup). For
+internet play, run the bundled introduction server (`./build/vke-rendezvous`)
+on any publicly reachable machine and start the game with
+`VKE_RENDEZVOUS=your.server` on both PCs; game traffic still flows directly
+between the players. Joining by `ip:port` (port-forwarded host) works with no
+server at all. Attach a `vke::NetworkComponent` to an entity and it spawns and
+moves on every peer automatically. Try it: `./build/netdemo` on two machines.
+Details in `CLAUDE.md`.
 
 ## Scripting
 

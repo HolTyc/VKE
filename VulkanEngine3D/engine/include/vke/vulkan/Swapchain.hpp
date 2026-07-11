@@ -31,6 +31,7 @@ public:
     VkExtent2D    extent() const { return extent_; }
     VkFormat      imageFormat() const { return imageFormat_; }
     uint32_t      imageCount() const { return static_cast<uint32_t>(images_.size()); }
+    VkImage       image(uint32_t index) const { return images_[index]; }
     float aspectRatio() const {
         return static_cast<float>(extent_.width) / static_cast<float>(extent_.height);
     }

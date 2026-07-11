@@ -1,0 +1,5 @@
+{
+  "title": "Multiplayer",
+  "description": "Host or join by PIN when Play starts; every player drives their own synced cube (NetPlayer script). PIN prints to the terminal.",
+  "order": 3
+}

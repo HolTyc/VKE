@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "entities": [
+    {
+      "name": "Camera",
+      "transform": {
+        "position": [0.0, 11.0, 13.0],
+        "rotation": [-40.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "camera": { "fov": 60.0, "near": 0.1, "far": 500.0, "primary": true }
+    },
+    {
+      "name": "Sun",
+      "transform": {
+        "position": [0.0, 10.0, 0.0],
+        "rotation": [-55.0, 30.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "light": { "type": "directional", "color": [1.0, 0.96, 0.9], "intensity": 1.0 }
+    },
+    {
+      "name": "Ground",
+      "transform": {
+        "position": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [18.0, 1.0, 18.0]
+      },
+      "meshRenderer": {
+        "mesh": "primitive:plane",
+        "material": {
+          "albedo": [0.42, 0.45, 0.48, 1.0],
+          "shininess": 16.0,
+          "specular": 0.15,
+          "shader": "basic"
+        }
+      }
+    },
+    {
+      "name": "Network",
+      "transform": {
+        "position": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "scripts": [
+        { "type": "NetPlayer", "props": { "host": true, "joinPin": "", "rendezvous": "" } }
+      ]
+    }
+  ]
+}

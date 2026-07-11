@@ -8,6 +8,8 @@
 #include "EditorGUI.hpp"
 #include "Entity.hpp"
 #include "Mesh.hpp"
+#include "Network.hpp"
 #include "Renderer3D.hpp"
 #include "Scene.hpp"
+#include "SkinnedModel.hpp"
 #include "Window.hpp"

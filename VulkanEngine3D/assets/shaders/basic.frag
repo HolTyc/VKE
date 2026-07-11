@@ -23,16 +23,19 @@ layout(set = 0, binding = 0) uniform GlobalUBO {
     int lightCount;
 } ubo;
 
+layout(set = 2, binding = 0) uniform sampler2D albedoTex; // 1x1 white if unset
+
 layout(push_constant) uniform Push {
     mat4 model;
     vec4 albedo;
-    vec4 params; // x = shininess, y = specular strength
+    vec4 params; // x = shininess, y = specular strength, z = uv scale
 } push;
 
 void main() {
     vec3 N = normalize(fragNormal);
     vec3 V = normalize(ubo.camPos.xyz - fragWorldPos);
-    vec3 albedo = push.albedo.rgb * fragColor;
+    vec3 albedo = push.albedo.rgb * fragColor *
+                  texture(albedoTex, fragUV * push.params.z).rgb;
 
     vec3 result = ubo.ambient.rgb * albedo;
 

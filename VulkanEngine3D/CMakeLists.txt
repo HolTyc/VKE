@@ -102,13 +102,27 @@ target_compile_definitions(vke PUBLIC
 set(VKE_GLM_INC "")
 if(TARGET glm::glm)
     get_target_property(VKE_GLM_INC glm::glm INTERFACE_INCLUDE_DIRECTORIES)
-    if(NOT VKE_GLM_INC)
-        set(VKE_GLM_INC "")
-    endif()
 endif()
+if(NOT VKE_GLM_INC)
+    # Some glm packages (e.g. installed 1.0.1) export the target without the
+    # include property — locate the headers directly so hot-compiled editor
+    # scripts still find <glm/glm.hpp>.
+    find_path(VKE_GLM_INC glm/glm.hpp)
+endif()
+if(NOT VKE_GLM_INC)
+    set(VKE_GLM_INC "")
+endif()
+# Vulkan headers may live off the default include path too (engine headers
+# include <vulkan/vulkan.h>), so scripts get that directory as well.
+set(VKE_SCRIPT_INC "${VKE_GLM_INC}")
+if(Vulkan_INCLUDE_DIRS)
+    list(APPEND VKE_SCRIPT_INC ${Vulkan_INCLUDE_DIRS})
+endif()
+# ':'-joined ( ';' would splinter the -D value in the generated shell command)
+list(JOIN VKE_SCRIPT_INC ":" VKE_SCRIPT_INC)
 target_compile_definitions(vke PRIVATE
     VKE_ENGINE_INCLUDE_DIR="${CMAKE_SOURCE_DIR}/engine/include"
-    VKE_GLM_INCLUDE_DIR="${VKE_GLM_INC}")
+    VKE_GLM_INCLUDE_DIR="${VKE_SCRIPT_INC}")
 add_dependencies(vke vke_shaders)
 
 # ------------------------------------------------------------- game projects
@@ -124,3 +138,8 @@ endforeach()
 
 # ------------------------------------------------------------------ editor
 add_subdirectory(editor)
+
+# ------------------------------------------------------------------- tools
+# vke-rendezvous: PIN introduction server for internet multiplayer (also
+# buildable standalone on a VPS — see tools/rendezvous/main.cpp).
+add_subdirectory(tools/rendezvous)

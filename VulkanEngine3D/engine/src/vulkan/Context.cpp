@@ -99,8 +99,30 @@ void VulkanContext::createInstance() {
     if (validationEnabled_)
         extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
 
+    // Portability drivers (MoltenVK on macOS) are hidden by loaders >= 1.3.216
+    // unless the instance opts in. Compiled on macOS only — Linux keeps the
+    // exact pre-existing instance creation path — and still runtime-checked so
+    // exotic Mac setups without the extension keep working.
+    // (The inner #ifdef keeps pre-1.3.216 Vulkan headers compiling.)
+    VkInstanceCreateFlags createFlags = 0;
+#if defined(__APPLE__) && defined(VK_KHR_portability_enumeration)
+    {
+        uint32_t count = 0;
+        vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr);
+        std::vector<VkExtensionProperties> available(count);
+        vkEnumerateInstanceExtensionProperties(nullptr, &count, available.data());
+        for (const auto& ext : available)
+            if (std::strcmp(ext.extensionName, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME) == 0) {
+                extensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+                createFlags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+                break;
+            }
+    }
+#endif
+
     VkInstanceCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+    info.flags = createFlags;
     info.pApplicationInfo = &appInfo;
     info.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
     info.ppEnabledExtensionNames = extensions.data();
@@ -214,13 +236,32 @@ void VulkanContext::createLogicalDevice() {
 
     VkPhysicalDeviceFeatures features{};
 
+    // The spec requires VK_KHR_portability_subset to be enabled whenever the
+    // driver advertises it (MoltenVK does). Compiled on macOS only — Linux
+    // keeps the exact pre-existing device creation path. Compared as a string
+    // literal so the code builds against headers that predate the extension.
+    std::vector<const char*> deviceExtensions(kDeviceExtensions.begin(), kDeviceExtensions.end());
+#ifdef __APPLE__
+    {
+        uint32_t count = 0;
+        vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &count, nullptr);
+        std::vector<VkExtensionProperties> available(count);
+        vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &count, available.data());
+        for (const auto& ext : available)
+            if (std::strcmp(ext.extensionName, "VK_KHR_portability_subset") == 0) {
+                deviceExtensions.push_back("VK_KHR_portability_subset");
+                break;
+            }
+    }
+#endif
+
     VkDeviceCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
     info.queueCreateInfoCount = static_cast<uint32_t>(queueInfos.size());
     info.pQueueCreateInfos = queueInfos.data();
     info.pEnabledFeatures = &features;
-    info.enabledExtensionCount = static_cast<uint32_t>(kDeviceExtensions.size());
-    info.ppEnabledExtensionNames = kDeviceExtensions.data();
+    info.enabledExtensionCount = static_cast<uint32_t>(deviceExtensions.size());
+    info.ppEnabledExtensionNames = deviceExtensions.data();
 
     VK_CHECK(vkCreateDevice(physicalDevice, &info, nullptr, &device));
     vkGetDeviceQueue(device, graphicsFamily, 0, &graphicsQueue);
@@ -302,12 +343,13 @@ void VulkanContext::copyBuffer(VkBuffer src, VkBuffer dst, VkDeviceSize size) co
 void VulkanContext::createImage(uint32_t width, uint32_t height, VkFormat format,
                                 VkImageTiling tiling, VkImageUsageFlags usage,
                                 VkMemoryPropertyFlags props,
-                                VkImage& image, VkDeviceMemory& memory) const {
+                                VkImage& image, VkDeviceMemory& memory,
+                                uint32_t mipLevels) const {
     VkImageCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     info.imageType = VK_IMAGE_TYPE_2D;
     info.extent = {width, height, 1};
-    info.mipLevels = 1;
+    info.mipLevels = mipLevels;
     info.arrayLayers = 1;
     info.format = format;
     info.tiling = tiling;
@@ -329,13 +371,14 @@ void VulkanContext::createImage(uint32_t width, uint32_t height, VkFormat format
 }
 
 VkImageView VulkanContext::createImageView(VkImage image, VkFormat format,
-                                           VkImageAspectFlags aspect) const {
+                                           VkImageAspectFlags aspect,
+                                           uint32_t mipLevels) const {
     VkImageViewCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     info.image = image;
     info.viewType = VK_IMAGE_VIEW_TYPE_2D;
     info.format = format;
-    info.subresourceRange = {aspect, 0, 1, 0, 1};
+    info.subresourceRange = {aspect, 0, mipLevels, 0, 1};
 
     VkImageView view;
     VK_CHECK(vkCreateImageView(device, &info, nullptr, &view));

@@ -1,6 +1,7 @@
 #include "vke/vulkan/Pipeline.hpp"
 
 #include "vke/Mesh.hpp"
+#include "vke/SkinnedModel.hpp"
 
 #include <array>
 #include <fstream>
@@ -11,7 +12,8 @@ Pipeline::Pipeline(VulkanContext& ctx,
                    VkRenderPass renderPass,
                    VkPipelineLayout layout,
                    const std::string& vertSpvPath,
-                   const std::string& fragSpvPath)
+                   const std::string& fragSpvPath,
+                   bool skinned)
     : ctx_(ctx) {
     VkShaderModule vertModule = createShaderModule(readFile(vertSpvPath));
     VkShaderModule fragModule = createShaderModule(readFile(fragSpvPath));
@@ -26,13 +28,20 @@ Pipeline::Pipeline(VulkanContext& ctx,
     stages[1].module = fragModule;
     stages[1].pName = "main";
 
-    auto binding = Vertex::bindingDescription();
-    auto attributes = Vertex::attributeDescriptions();
+    std::vector<VkVertexInputBindingDescription> bindings = {Vertex::bindingDescription()};
+    auto baseAttrs = Vertex::attributeDescriptions();
+    std::vector<VkVertexInputAttributeDescription> attributes(baseAttrs.begin(),
+                                                              baseAttrs.end());
+    if (skinned) {
+        bindings.push_back(SkinVertex::bindingDescription());
+        for (const auto& attr : SkinVertex::attributeDescriptions())
+            attributes.push_back(attr);
+    }
 
     VkPipelineVertexInputStateCreateInfo vertexInput{};
     vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    vertexInput.vertexBindingDescriptionCount = 1;
-    vertexInput.pVertexBindingDescriptions = &binding;
+    vertexInput.vertexBindingDescriptionCount = static_cast<uint32_t>(bindings.size());
+    vertexInput.pVertexBindingDescriptions = bindings.data();
     vertexInput.vertexAttributeDescriptionCount = static_cast<uint32_t>(attributes.size());
     vertexInput.pVertexAttributeDescriptions = attributes.data();
 

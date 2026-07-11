@@ -3,6 +3,8 @@
 #include "Core.hpp"
 #include "Mesh.hpp"
 #include "Scene.hpp"
+#include "SkinnedModel.hpp"
+#include "Texture.hpp"
 #include "vulkan/Context.hpp"
 #include "vulkan/Pipeline.hpp"
 #include "vulkan/PostProcess.hpp"
@@ -10,6 +12,7 @@
 
 #include <glm/glm.hpp>
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -39,7 +42,7 @@ struct GlobalUBO {
 struct PushData {
     glm::mat4 model{1.0f};
     glm::vec4 albedo{1.0f};
-    glm::vec4 params{32.0f, 0.5f, 0.0f, 0.0f}; // x = shininess, y = specular
+    glm::vec4 params{32.0f, 0.5f, 1.0f, 0.0f}; // x = shininess, y = specular, z = uv scale
 };
 
 enum class Primitive { Cube, Sphere, Plane };
@@ -68,6 +71,18 @@ public:
     // by path, so repeated loads share one GPU mesh.
     std::shared_ptr<Mesh> loadModel(const std::string& modelPath);
 
+    // Loads a rigged .glb (skin + animation clips) for use with
+    // SkinnedMeshRendererComponent. Path rules as loadModel; cached by path
+    // (the filter only applies on first load). nodeFilter may return false
+    // to drop mesh nodes by name (e.g. bundled weapon variants).
+    std::shared_ptr<SkinnedModel> loadSkinnedModel(
+        const std::string& modelPath,
+        const std::function<bool(const std::string& nodeName)>& nodeFilter = {});
+
+    // Loads an albedo texture (png/jpg/... via stb_image; sRGB + mips) for
+    // Material::texture. Path rules as loadModel; cached by path.
+    std::shared_ptr<Texture> loadTexture(const std::string& texturePath);
+
     // Extra root for relative asset paths (a project directory). When set,
     // relative paths are tried against it first, then fall back to the
     // build-time asset dir. Empty string disables it.
@@ -86,6 +101,14 @@ public:
                         const std::string& vertSpvPath,
                         const std::string& fragSpvPath);
     std::vector<std::string> shaderNames() const;
+
+    // Same, but for skinned meshes: the pipeline gets the SkinVertex binding
+    // and the bone-palette set (set 1). Copy the declarations from
+    // skinned.vert when writing a custom one. SkinnedMeshRendererComponent
+    // materials look their shader up here, falling back to "skinned".
+    void registerSkinnedShader(const std::string& name,
+                               const std::string& vertSpvPath,
+                               const std::string& fragSpvPath);
 
     // ---- post-processing -------------------------------------------------
     // Registers a fullscreen post-process shader pair (compiled SPIR-V, paths
@@ -120,6 +143,8 @@ private:
     void createDescriptorResources();
     void recreateSwapchain();
     std::string resolvePath(const std::string& path) const;
+    void recordScreenshotCopy(VkCommandBuffer cmd);
+    void writeScreenshot();
 
     Window& window_;
     std::unique_ptr<VulkanContext> ctx_;
@@ -127,6 +152,9 @@ private:
 
     VkDescriptorSetLayout globalSetLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool      descriptorPool_  = VK_NULL_HANDLE;
+    // One layout for every pipeline: set 0 globals, set 1 bone palette
+    // (skinned shaders only), set 2 albedo texture — identical layouts keep
+    // all sets bound across pipeline switches.
     VkPipelineLayout      pipelineLayout_  = VK_NULL_HANDLE;
 
     std::vector<VkBuffer>        uboBuffers_;
@@ -135,9 +163,26 @@ private:
     std::vector<VkDescriptorSet> globalSets_;
     std::vector<VkCommandBuffer> commandBuffers_;
 
+    // Skinned rendering: set 1 is one dynamic-offset UBO holding a bone
+    // palette (mat4[MAX_JOINTS]) per skinned draw, sub-allocated from a
+    // per-frame buffer of kMaxSkinnedDraws aligned blocks.
+    static constexpr uint32_t kMaxSkinnedDraws = 256;
+    static constexpr uint32_t kMaxTextures = 64;
+    VkDescriptorSetLayout boneSetLayout_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout textureSetLayout_ = VK_NULL_HANDLE;
+    VkDeviceSize boneBlockSize_ = 0;
+    std::vector<VkBuffer>        boneBuffers_;
+    std::vector<VkDeviceMemory>  boneMemory_;
+    std::vector<void*>           boneMapped_;
+    std::vector<VkDescriptorSet> boneSets_;
+
     std::unordered_map<std::string, std::unique_ptr<Pipeline>> pipelines_;
+    std::unordered_map<std::string, std::unique_ptr<Pipeline>> skinnedPipelines_;
     std::unordered_map<int, std::shared_ptr<Mesh>> primitives_;
     std::unordered_map<std::string, std::shared_ptr<Mesh>> models_; // keyed by unresolved path
+    std::unordered_map<std::string, std::shared_ptr<SkinnedModel>> skinnedModels_;
+    std::unordered_map<std::string, std::shared_ptr<Texture>> textures_;
+    std::shared_ptr<Texture> whiteTexture_; // bound for materials without one
 
     std::string assetRoot_;
     uint32_t cameraOverride_ = 0;
@@ -149,6 +194,16 @@ private:
     uint32_t frameIndex_ = 0;
     uint32_t imageIndex_ = 0;
     bool frameStarted_ = false;
+
+    // $VKE_SCREENSHOT=<file.ppm> dumps one rendered frame (HUD included) to
+    // disk — rendering is verifiable in scripted/headless-ish runs. The
+    // frame is grabbed after $VKE_SCREENSHOT_FRAME frames (default 90).
+    std::string screenshotPath_;
+    int screenshotAtFrame_ = 90;
+    long frameCounter_ = 0;
+    VkBuffer       shotBuffer_ = VK_NULL_HANDLE;
+    VkDeviceMemory shotMemory_ = VK_NULL_HANDLE;
+    bool shotRecorded_ = false;
 };
 
 } // namespace vke

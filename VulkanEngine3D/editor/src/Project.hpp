@@ -13,6 +13,16 @@
 #include <string>
 #include <vector>
 
+// One entry of editor/templates/: a directory with a template.json manifest
+// ({"title", "description", "order"}) plus the files a new project starts
+// with. Adding a template = adding a folder; no code changes needed.
+struct ProjectTemplate {
+    std::filesystem::path dir;
+    std::string title;
+    std::string description;
+    int order = 100; // sort key in the New Project dialog
+};
+
 struct Project {
     struct ShaderEntry {
         std::string name, vert, frag; // .spv paths, project-relative
@@ -32,7 +42,14 @@ struct Project {
     // Parses <dir>/project.json.
     static bool load(const std::filesystem::path& dir, Project& out, std::string& error);
 
-    // Creates the folder skeleton from editor/templates (sample scene + script).
+    // Template directories under `templatesRoot`, sorted by order then title.
+    static std::vector<ProjectTemplate> listTemplates(
+        const std::filesystem::path& templatesRoot);
+
+    // Creates a new project at `dir` from a template: every template file is
+    // copied with {{NAME}} replaced by `name` ("gitignore" lands as
+    // ".gitignore", template.json is skipped) and the standard
+    // scenes/scripts/assets/.vke folders are created.
     static bool scaffold(const std::filesystem::path& dir, const std::string& name,
-                         std::string& error);
+                         const std::filesystem::path& templateDir, std::string& error);
 };

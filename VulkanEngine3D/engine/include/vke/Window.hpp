@@ -24,6 +24,11 @@ public:
     bool shouldClose() const;
     VkExtent2D framebufferExtent() const;
 
+    // Size in *screen* coordinates — the space cursorPos() and ImGui use.
+    // Equal to framebufferExtent() on Linux; smaller on HiDPI/Retina displays,
+    // so use this (not the framebuffer) for any cursor/overlay math.
+    VkExtent2D windowExtent() const;
+
     static void pollEvents();
     static void waitEvents();
 
@@ -44,6 +49,11 @@ public:
     bool keyDown(int glfwKey) const;
     bool mouseButtonDown(int glfwButton) const;
     void cursorPos(double& x, double& y) const;
+
+    // Hides the cursor and locks it to the window (mouse-look controllers).
+    // The editor releases the capture whenever Play stops.
+    void setCursorCaptured(bool captured);
+    bool cursorCaptured() const;
 
     GLFWwindow* handle() const { return window_; }
 

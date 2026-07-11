@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 
@@ -73,13 +74,42 @@ bool Project::load(const fs::path& dir, Project& out, std::string& error) {
     return true;
 }
 
-bool Project::scaffold(const fs::path& dir, const std::string& name, std::string& error) {
+std::vector<ProjectTemplate> Project::listTemplates(const fs::path& templatesRoot) {
+    std::vector<ProjectTemplate> out;
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(templatesRoot, ec)) {
+        if (!entry.is_directory(ec)) continue;
+        std::string text;
+        if (!readFile(entry.path() / "template.json", text)) continue;
+        json j = json::parse(text, nullptr, /*allow_exceptions=*/false);
+        if (j.is_discarded()) continue;
+
+        ProjectTemplate t;
+        t.dir = entry.path();
+        t.title = j.value("title", entry.path().filename().string());
+        t.description = j.value("description", "");
+        t.order = j.value("order", 100);
+        out.push_back(std::move(t));
+    }
+    std::sort(out.begin(), out.end(), [](const ProjectTemplate& a, const ProjectTemplate& b) {
+        return a.order != b.order ? a.order < b.order : a.title < b.title;
+    });
+    return out;
+}
+
+bool Project::scaffold(const fs::path& dir, const std::string& name,
+                       const fs::path& templateDir, std::string& error) {
     if (fs::exists(dir / "project.json")) {
         error = dir.string() + " already contains a project";
         return false;
     }
-
     std::error_code ec;
+    if (!fs::is_directory(templateDir, ec)) {
+        error = "missing project template " + templateDir.string();
+        return false;
+    }
+
+    // Guarantee the standard layout even for templates that omit a folder.
     for (const char* sub : {"", "scenes", "scripts", "assets", ".vke"}) {
         fs::create_directories(dir / sub, ec);
         if (ec) {
@@ -88,17 +118,20 @@ bool Project::scaffold(const fs::path& dir, const std::string& name, std::string
         }
     }
 
-    const fs::path tpl = VKE_EDITOR_TEMPLATE_DIR;
-    const std::pair<const char*, fs::path> files[] = {
-        {"project.json", dir / "project.json"},
-        {"main.scene", dir / "scenes" / "main.scene"},
-        {"Rotator.cpp", dir / "scripts" / "Rotator.cpp"},
-        {"gitignore", dir / ".gitignore"},
-    };
-    for (const auto& [src, dst] : files) {
+    for (const auto& entry : fs::recursive_directory_iterator(templateDir, ec)) {
+        if (ec) break;
+        if (!entry.is_regular_file(ec)) continue;
+        const fs::path rel = entry.path().lexically_relative(templateDir);
+        if (rel == "template.json") continue; // manifest, not project content
+
+        fs::path dst = dir / rel;
+        // Stored undotted so template folders don't gitignore the engine repo.
+        if (dst.filename() == "gitignore") dst = dst.parent_path() / ".gitignore";
+
+        fs::create_directories(dst.parent_path(), ec);
         std::string content;
-        if (!readFile(tpl / src, content)) {
-            error = "missing editor template " + (tpl / src).string();
+        if (!readFile(entry.path(), content)) {
+            error = "cannot read template file " + entry.path().string();
             return false;
         }
         replaceAll(content, "{{NAME}}", name);

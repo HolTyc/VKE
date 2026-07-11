@@ -48,9 +48,11 @@ public:
     void createImage(uint32_t width, uint32_t height, VkFormat format,
                      VkImageTiling tiling, VkImageUsageFlags usage,
                      VkMemoryPropertyFlags props,
-                     VkImage& image, VkDeviceMemory& memory) const;
+                     VkImage& image, VkDeviceMemory& memory,
+                     uint32_t mipLevels = 1) const;
     VkImageView createImageView(VkImage image, VkFormat format,
-                                VkImageAspectFlags aspect) const;
+                                VkImageAspectFlags aspect,
+                                uint32_t mipLevels = 1) const;
 
     VkCommandBuffer beginSingleTimeCommands() const;
     void endSingleTimeCommands(VkCommandBuffer cmd) const;

@@ -68,6 +68,12 @@ VkExtent2D Window::framebufferExtent() const {
     return {static_cast<uint32_t>(w), static_cast<uint32_t>(h)};
 }
 
+VkExtent2D Window::windowExtent() const {
+    int w = 0, h = 0;
+    glfwGetWindowSize(window_, &w, &h);
+    return {static_cast<uint32_t>(w), static_cast<uint32_t>(h)};
+}
+
 void Window::pollEvents() { glfwPollEvents(); }
 void Window::waitEvents() { glfwWaitEvents(); }
 void Window::requestRedraw() { glfwPostEmptyEvent(); }
@@ -108,6 +114,15 @@ bool Window::mouseButtonDown(int glfwButton) const {
 
 void Window::cursorPos(double& x, double& y) const {
     glfwGetCursorPos(window_, &x, &y);
+}
+
+void Window::setCursorCaptured(bool captured) {
+    glfwSetInputMode(window_, GLFW_CURSOR,
+                     captured ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+}
+
+bool Window::cursorCaptured() const {
+    return glfwGetInputMode(window_, GLFW_CURSOR) == GLFW_CURSOR_DISABLED;
 }
 
 } // namespace vke

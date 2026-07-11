@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EditorGUI.hpp"
+#include "Network.hpp"
 #include "Renderer3D.hpp"
 #include "Scene.hpp"
 #include "Window.hpp"
@@ -44,6 +45,9 @@ public:
     Scene&      scene() { return *scene_; }
     Renderer3D& renderer() { return *renderer_; }
     Window&     window() { return *window_; }
+    // Peer-to-peer multiplayer (see Network.hpp). Pumped automatically every
+    // frame; call network().host() / .join(pin) to start a session.
+    Network&    network() { return *network_; }
     // The editor layer, or nullptr when neither config.editor nor config.gui is set.
     EditorGUI*  editorGui() { return editor_.get(); }
 
@@ -74,6 +78,7 @@ private:
     std::unique_ptr<Renderer3D> renderer_;
     std::unique_ptr<Scene>      scene_;
     std::unique_ptr<EditorGUI>  editor_;
+    std::unique_ptr<Network>    network_;
     bool running_ = false;
     bool editorVisible_ = true; // initialized from config.editor
 };

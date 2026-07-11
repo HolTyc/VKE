@@ -37,6 +37,10 @@ cmake --build build -j$(nproc)
   you touch rendering code, errors print to stderr prefixed `[vulkan]`.
 - The app opens a window; for a smoke test run `timeout 5 ./build/sandbox` and
   check the exit code is 124 (survived) and stderr has no `[vulkan]`/exception output.
+- **Rendering is verifiable without eyes**: `VKE_SCREENSHOT=/tmp/f.ppm` dumps
+  one frame (HUD included) to a PPM after `VKE_SCREENSHOT_FRAME` frames
+  (default 90) and logs `[vke] screenshot written`. `VKE_DEBUG=1` prints the
+  skinned-draw count every 120 frames.
 - Engine shaders in `assets/shaders/*.{vert,frag}` (and per-project shaders in
   `projects/<name>/shaders/`) are compiled to `build/assets/shaders/` **at build
   time** by CMake (glslangValidator).
@@ -109,7 +113,7 @@ e.get<T>() / e.has<T>() / e.remove<T>();   // component access; get returns T* o
 scene().forEach<T>([](vke::Entity& e, T& c){ ... });   // iterate all entities with component T
 ```
 
-The four built-in components (`Components.hpp`):
+The five built-in components (`Components.hpp`):
 - `Transform` — position/rotation/scale, plus `matrix()`, `forward()`, `right()`, `up()`.
 - `MeshRendererComponent` — `shared_ptr<Mesh>` + `Material`. No mesh ⇒ skipped silently.
 - `CameraComponent` — `fov` (vertical, degrees), `nearClip`, `farClip`, `primary`.
@@ -120,10 +124,61 @@ The four built-in components (`Components.hpp`):
   `Spot` (position + direction + `range`, cone via `innerAngle`/`outerAngle`
   degrees — e.g. a flashlight), with `color` and `intensity`. **Max 8 lights
   are uploaded per frame**; extras are silently dropped.
+- `SkinnedMeshRendererComponent` — rigged glTF model + animation playback
+  (below). Not replicated by NetworkComponent and not scene-serialized.
+
+## Skinned models & animation
+
+`renderer().loadSkinnedModel("models/hero.glb")` loads a rigged .glb (skin +
+all its animation clips; cached by path like `loadModel`) and returns a
+`shared_ptr<SkinnedModel>`; drop it in a `SkinnedMeshRendererComponent` and
+the entity renders GPU-skinned (bone palettes go up per draw in a dynamic
+UBO — set 1 — under the `"skinned"` shader; register variants with
+`registerSkinnedShader`, same push-constant/material contract as static
+shaders plus `set=1 binding=0 uniform Bones { mat4 joints[64]; }` and vertex
+locations 4/5 = joints/weights — copy `skinned.vert`).
+
+```cpp
+auto& smr = e.add<vke::SkinnedMeshRendererComponent>();
+smr.model = renderer().loadSkinnedModel("models/hero.glb",
+    [](const std::string& node) { return node.find("Sword") == std::string::npos; });
+smr.material.albedo = {1, 1, 1, 1};          // tints the baked texture colors
+smr.play(smr.model->clipIndex("Run"));       // switch clips (restarts on change)
+smr.speed = 1.3f; smr.loop = true;           // time auto-advances each frame
+```
+
+- Clips: `model->clipIndex(name)` / `clips()`; `clip = -1` renders the bind
+  pose. LINEAR/STEP keys supported (CUBICSPLINE read as linear).
+- The optional `nodeFilter` drops mesh nodes by name at load (bundled weapon
+  variants etc.). Rigid child meshes parented to bones (helmets, props) are
+  baked to follow their joint; base-color textures are baked to vertex colors
+  (same as static .glb loads — flat-colored low-poly assets look right,
+  detailed textures won't).
+- Rig limit: 63 joints (`MAX_JOINTS` = 64 palette slots, one reserved).
+  `boundsMin()/boundsMax()` give the bind-pose AABB (scale characters by
+  height). `jointGlobal(clip, t, jointIndex(name))` returns a joint's
+  model-space matrix for attaching props.
+- Up to 256 skinned draws per frame; extras are dropped silently.
+- Networking: the component is **not** replicated — replicate an invisible
+  anchor entity and attach the skinned visual locally on every peer (see
+  `projects/shooter/src/Characters.hpp` for the pattern).
 
 New component types: subclass `vke::Component`, then `e.add<MyComponent>()` just
 works (storage is a per-entity type-indexed map). The renderer only knows the
-four built-ins; drive custom behavior from `onUpdate` via `scene().forEach<MyComponent>`.
+built-ins; drive custom behavior from `onUpdate` via `scene().forEach<MyComponent>`.
+
+## Materials & textures
+
+`renderer().loadTexture("textures/floor.jpg")` (stb_image formats; sRGB,
+mipmapped, cached by path) returns a `shared_ptr<Texture>` for
+`Material::texture`; `material.uvScale` tiles the UVs (it rides push
+`params.z`). The `"basic"` and `"skinned"` shaders sample it multiplied with
+albedo x vertex color; materials without a texture bind a 1x1 white, so
+untextured content renders exactly as before. Custom shaders opt in by
+declaring `layout(set = 2, binding = 0) uniform sampler2D albedoTex;`. For
+world-space tiling on scaled cube maps see the box-mapped
+`projects/shooter/shaders/level.frag`. Budget: 64 textures; texture and
+uvScale are not replicated and not scene-serialized.
 
 ## Conventions (get these right)
 
@@ -141,7 +196,9 @@ four built-ins; drive custom behavior from `onUpdate` via `scene().forEach<MyCom
    declarations from `basic.vert` verbatim** — the engine binds exactly one
    descriptor set (set 0, binding 0: view/proj/camPos/ambient/lights[8]/lightCount)
    plus 96 bytes of push constants (model mat4, albedo vec4, params vec4 where
-   x = shininess, y = specular). Vertex inputs: location 0 pos, 1 normal, 2 color, 3 uv.
+   x = shininess, y = specular, z = uv scale). Vertex inputs: location 0 pos,
+   1 normal, 2 color, 3 uv. Declare `set = 2, binding = 0` as a sampler2D to
+   read the material texture (bound for every draw; 1x1 white when unset).
 2. Rebuild (generates the `.spv` files).
 3. In `onStart()`:
    ```cpp
@@ -176,6 +233,60 @@ identical attachment formats/sample counts **and identical subpass
 dependencies** (see the NOTE in Swapchain::createRenderPass) — because all
 scene pipelines are built against the swapchain pass but recorded in it.
 
+## Multiplayer (peer-to-peer)
+
+`app.network()` (or `network()` inside a Script) is a `vke::Network`
+(Network.hpp). One player hosts — their PC is the server — and others join
+with a 6-digit PIN; up to 8 players, star topology (clients talk to the host,
+the host relays).
+
+```cpp
+network().host();                 // -> network().pin() is the 6-digit PIN
+network().join("123456");         // PIN: LAN broadcast first, then rendezvous
+network().join("1.2.3.4:47777");  // direct (host port-forwarded), no PIN
+network().disconnect();
+// replicate an entity: set up mesh/material FIRST, then
+entity.add<vke::NetworkComponent>();   // spawns + syncs on every peer
+// game events:
+network().send(channel, bytes /*, reliable = true, toPeer = kAllPeers*/);
+network().onMessage = [](uint8_t from, uint8_t ch, const std::string& d) { ... };
+// also: onPeerJoined/onPeerLeft/onConnected/onDisconnected, state(), peers(),
+// rttMs(peer), isHost(), peerId()  — join() is non-blocking, poll state().
+```
+
+How a PIN finds the host: (1) **LAN** — UDP broadcast, zero config, same
+network only; (2) **internet** — a *rendezvous server* (`build/vke-rendezvous`,
+engine-free single binary; run it on any public VPS, UDP port 47800) that maps
+PIN -> host address and introduces the peers with UDP hole punching — set
+`$VKE_RENDEZVOUS=host[:port]` or `network().setRendezvous()` on **both** ends;
+game traffic stays peer-to-peer, the server only introduces. (3) direct
+`ip:port`, no server, host must port-forward (UDP 47777).
+`projects/netdemo/` is the reference use (host/join UI + one synced cube per
+player, ~200 lines).
+
+Replication rules & gotchas:
+- **Owner-authoritative**: whoever added the NetworkComponent owns the entity;
+  only the owner moves it (transforms go out at 20 Hz, remotes smooth with
+  `NetworkComponent::lerpRate`, >8 units snaps). Replicas arrive with
+  `remote = true` — never move or destroy a replica; destroying your *own*
+  networked entity despawns it everywhere.
+- The spawn message carries name + `Mesh::source` + material, so replicas load
+  the same primitive/model — asset paths must exist on every peer (same build).
+  Set mesh & material *before* `add<NetworkComponent>()`.
+- Late joiners receive everything that already exists. On disconnect, replicas
+  despawn and your own entities' `netId` resets so a new session re-announces
+  them.
+- Reliable messages are ordered per sender; unreliable ones can drop. Keep
+  messages under ~1 KB. All peers must be the same engine build (protocol
+  version-checked, little-endian assumed).
+- Use `RenderMode::Continuous` — OnDemand blocks on window events and starves
+  the socket pump. Security is hobby-grade: the PIN gates joining, traffic is
+  unencrypted UDP.
+- Editor: scripts may call `network()` during Play; Stop disconnects
+  automatically. Wire protocol lives in `engine/src/net/Protocol.hpp` (shared
+  with the rendezvous tool); transport is a single non-blocking UDP socket
+  pumped from `Application::run` before `onUpdate` each frame.
+
 ## Editor
 
 When `cfg.editor = true`: main menu bar (render-mode switch, quit), Hierarchy
@@ -198,8 +309,8 @@ there is no save/load; "authoring" a scene means writing `onStart()` code.
   `GpuLight` (Renderer3D.hpp) in **every** shader, same as `GlobalUBO`.
 - Same for `GlobalUBO` — it is std140; vec4-align any new fields and mirror the
   GLSL struct in all shaders (`basic.*` and `toon.*` included).
-- Rendering is forward, opaque-only: no alpha blending pipeline, no shadows,
-  no textures yet. Albedo alpha < 1 will not blend.
+- Rendering is forward, opaque-only: no alpha blending pipeline, no shadows.
+  Albedo alpha < 1 will not blend.
 - Back-face culling is OFF (`Pipeline.cpp`, `VK_CULL_MODE_NONE`) so any OBJ
   renders; enable `VK_CULL_MODE_BACK_BIT` for perf on closed meshes.
 - One light type quirk: a directional light's transform position is irrelevant
@@ -220,15 +331,35 @@ assets/             # models etc.; relative paths resolve here first (Renderer3D
 .vke/               # build artifacts, gitignored
 ```
 
+- File > New Project offers **templates** — Empty, Basic 3D (spinning cube +
+  Rotator), First Person (WASD + mouse-look PlayerController), Multiplayer
+  (PIN host/join + synced player cubes via NetPlayer). Each is a folder in
+  `editor/templates/<t>/` holding a `template.json` manifest
+  (`{"title","description","order"}`) plus the project files; scaffolding
+  copies everything, substitutes `{{NAME}}` and renames `gitignore` →
+  `.gitignore`. Drop in a new folder to add a template — no code changes.
 - File > New/Open Project; Ctrl+S saves the scene; the editor flies its own
   `__EditorCamera` (excluded from saves, names starting `__` are hidden in the
   Hierarchy).
+- **Project panel** (Unity-style asset browser docked at the bottom; toggle
+  via File > Project Panel): folder tree on the left, icon grid of the current
+  folder on the right, with search and an icon-size slider (small sizes switch
+  to a list). Double-click opens — `.scene` files load in the editor (after a
+  save/discard prompt; Ctrl+S then saves to *that* file, not `mainScene`),
+  anything else opens via `xdg-open`. Right-click for Create (Folder /
+  C++ Script / Scene), Rename (F2), Delete (Del), Show in File Manager, and
+  "Add to Scene" on `.obj`/`.glb` models. Creating, renaming or deleting
+  anything under `scripts/` triggers an automatic script reload. The panel
+  rescans the disk every frame, so external file changes show up immediately
+  (implementation: `editor/src/AssetBrowser.*`).
 - **Play/Stop**: Play serializes the scene to an in-memory snapshot, hides the
   panels, enables the project post-process and runs scripts; Stop (or Esc)
   restores the snapshot exactly. Scripts never run in Edit mode and post-process
   is Play-only.
 - **Scripts**: subclass `vke::Script` (include `<vke/Script.hpp>`, key codes in
-  `<vke/Keys.hpp>`), expose inspector/serialized members with
+  `<vke/Keys.hpp>`; input helpers `keyDown`/`mouseButtonDown`/`mousePosition`
+  plus `setCursorCaptured(bool)` for mouse look — Stop releases the capture
+  automatically), expose inspector/serialized members with
   `VKE_SCRIPT(Class, VKE_PROPERTY(member)...)` (float/int/bool/vec3/string).
   "Reload Scripts" (Ctrl+R) recompiles `scripts/*.cpp` with g++, dlopens the
   result and re-instantiates with property values preserved; compile errors go
@@ -246,8 +377,7 @@ assets/             # models etc.; relative paths resolve here first (Renderer3D
 ## Extension points (in rough order of effort)
 
 - **New shading models**: just custom shaders (above) — no C++ needed.
-- **Textures**: add a sampler binding to a new descriptor set layout in
-  `Renderer3D::createDescriptorResources` + image upload helpers in `VulkanContext`.
+- ~~Textures~~ shipped: see "Materials & textures" above.
 - **Custom draw code / extra passes**: between `beginFrame()` and `endFrame()`
   you're inside the main render pass with depth; `renderer().currentCommandBuffer()`,
   `.pipelineLayout()`, `.context()`, `.swapchain()` expose the raw Vulkan handles.

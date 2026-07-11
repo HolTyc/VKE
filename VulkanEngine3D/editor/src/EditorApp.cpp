@@ -15,6 +15,12 @@ void EditorApp::onStart() {
     setEditorVisible(false); // NoProject screen first
     browser_.reset();
 
+    templates_ = Project::listTemplates(VKE_EDITOR_TEMPLATE_DIR);
+    if (templates_.empty())
+        log(std::string("No project templates found in ") + VKE_EDITOR_TEMPLATE_DIR);
+    for (int i = 0; i < static_cast<int>(templates_.size()); ++i)
+        if (templates_[static_cast<size_t>(i)].title == "Basic 3D") templateIdx_ = i;
+
     vke::EditorGUI* gui = editorGui();
     gui->setScriptHost(&scripts_);
     gui->onFileMenu = [this](vke::Application&) {
@@ -23,8 +29,22 @@ void EditorApp::onStart() {
         if (ImGui::MenuItem("Save Scene", "Ctrl+S", false, state_ == State::Edit)) saveScene();
         ImGui::Separator();
         ImGui::MenuItem("Console", nullptr, &showConsole_);
+        ImGui::MenuItem("Project Panel", nullptr, &showAssets_);
         ImGui::Separator();
     };
+
+    // The asset browser owns disk operations; anything touching the running
+    // editor comes back through these hooks.
+    assets_.onOpenScene = [this](const fs::path& rel) {
+        pendingScene_ = rel;
+        requestScenePopup_ = true; // confirm first: no dirty tracking exists
+    };
+    assets_.onAddModel = [this](const fs::path& rel) { addModelToScene(rel); };
+    assets_.onFileRenamed = [this](const fs::path& oldRel, const fs::path& newRel) {
+        if (oldRel == currentScene_) currentScene_ = newRel; // keep Ctrl+S on target
+    };
+    assets_.onScriptsChanged = [this] { reloadScripts(); };
+    assets_.onLog = [this](const std::string& text) { log(text); };
 
     if (!startupProject_.empty()) openProject(startupProject_);
 }
@@ -59,21 +79,25 @@ void EditorApp::onGui() {
     else
         drawToolbar();
 
+    if (state_ == State::Edit && showAssets_) assets_.draw(&showAssets_);
     if (showConsole_) drawConsole();
     drawProjectDialogs();
+    drawOpenSceneDialog();
 }
 
 // ------------------------------------------------------------------ projects
 
-void EditorApp::newProject(const fs::path& dir, const std::string& name) {
+void EditorApp::newProject(const fs::path& dir, const std::string& name,
+                           const fs::path& templateDir) {
     std::string error;
     const fs::path projectDir = dir / name;
-    if (!Project::scaffold(projectDir, name, error)) {
+    if (!Project::scaffold(projectDir, name, templateDir, error)) {
         log("New project failed: " + error);
         showConsole_ = true;
         return;
     }
-    log("Created project " + projectDir.string());
+    log("Created project " + projectDir.string() + " (template " +
+        templateDir.filename().string() + ")");
     openProject(projectDir);
 }
 
@@ -134,7 +158,46 @@ void EditorApp::openProject(const fs::path& dir) {
     scripts_.instantiate(scene());
     setEditorVisible(true);
     state_ = State::Edit;
+    currentScene_ = fs::path(project_.mainScene);
+    assets_.open(project_.dir, project_.name);
     log("Opened project \"" + project_.name + "\" (" + project_.dir.string() + ")");
+}
+
+void EditorApp::openScene(const fs::path& relPath) {
+    if (state_ != State::Edit) return;
+
+    // Keep the fly-camera viewpoint across scene switches.
+    if (vke::Entity* cam = scene().find(editorCamId_)) {
+        editorCamPos_ = cam->transform().position;
+        editorCamRot_ = cam->transform().rotation;
+    }
+
+    // Point Ctrl+S at the new file even if loading fails: saving a broken load
+    // must never overwrite the scene that was open before.
+    currentScene_ = relPath;
+    std::string error;
+    if (vke::SceneSerializer(scene(), renderer())
+            .loadFromFile(project_.dir / relPath, error)) {
+        log("Opened scene " + relPath.generic_string());
+    } else {
+        log("Scene load failed: " + error);
+        showConsole_ = true;
+    }
+    createEditorCamera();
+    scripts_.instantiate(scene());
+}
+
+void EditorApp::addModelToScene(const fs::path& relPath) {
+    if (state_ != State::Edit) return;
+    try {
+        auto mesh = renderer().loadModel(relPath.generic_string());
+        auto& e = scene().createEntity(relPath.stem().string());
+        e.add<vke::MeshRendererComponent>().mesh = std::move(mesh);
+        log("Added " + relPath.generic_string() + " to the scene");
+    } catch (const std::exception& ex) {
+        log(std::string("Model load failed: ") + ex.what());
+        showConsole_ = true;
+    }
 }
 
 void EditorApp::saveScene() {
@@ -142,7 +205,8 @@ void EditorApp::saveScene() {
     scene().forEach<vke::ScriptComponent>([this](vke::Entity&, vke::ScriptComponent& sc) {
         for (auto& slot : sc.slots) scripts_.captureProps(slot);
     });
-    const fs::path file = project_.dir / project_.mainScene;
+    if (currentScene_.empty()) currentScene_ = fs::path(project_.mainScene);
+    const fs::path file = project_.dir / currentScene_;
     if (vke::SceneSerializer(scene(), renderer()).saveToFile(file, editorCamId_))
         log("Saved " + file.string());
     else {
@@ -178,6 +242,12 @@ void EditorApp::enterPlay() {
 
 void EditorApp::stopPlay() {
     if (state_ != State::Play) return;
+
+    // A script may have started a multiplayer session; end it before the
+    // snapshot restore throws its networked entities away. Same for a
+    // mouse-look script's cursor capture — scene clear skips onDestroy.
+    network().disconnect();
+    window().setCursorCaptured(false);
 
     // Restores the exact pre-play scene; script instances created during play
     // are destroyed by the clear inside deserialize (library stays loaded).
@@ -262,7 +332,8 @@ void EditorApp::drawToolbar() {
         ImGui::TextDisabled("Esc stops too");
     }
     ImGui::SameLine();
-    ImGui::TextDisabled("| %s — %s", project_.name.c_str(),
+    ImGui::TextDisabled("| %s / %s — %s", project_.name.c_str(),
+                        currentScene_.filename().string().c_str(),
                         state_ == State::Play ? "Playing" : "Editing");
     ImGui::End();
 }
@@ -296,14 +367,37 @@ void EditorApp::drawProjectDialogs() {
 
     if (ImGui::BeginPopupModal("New Project", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::InputText("Name", &newProjectName_);
+
+        ImGui::TextDisabled("Template:");
+        if (templates_.empty()) {
+            ImGui::TextColored({0.95f, 0.5f, 0.4f, 1.0f},
+                               "No templates found (editor/templates).");
+        } else {
+            ImGui::BeginChild("##templates", {430.0f, 96.0f}, ImGuiChildFlags_Borders);
+            for (int i = 0; i < static_cast<int>(templates_.size()); ++i) {
+                const ProjectTemplate& t = templates_[static_cast<size_t>(i)];
+                if (ImGui::Selectable(t.title.c_str(), i == templateIdx_))
+                    templateIdx_ = i;
+            }
+            ImGui::EndChild();
+            const std::string& desc = templates_[static_cast<size_t>(templateIdx_)].description;
+            if (!desc.empty()) {
+                ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 430.0f);
+                ImGui::TextDisabled("%s", desc.c_str());
+                ImGui::PopTextWrapPos();
+            }
+            ImGui::Spacing();
+        }
+
         ImGui::TextDisabled("Location (the project folder is created inside):");
         browser_.draw("new_project");
         ImGui::Spacing();
 
-        const bool canCreate = !newProjectName_.empty();
+        const bool canCreate = !newProjectName_.empty() && !templates_.empty();
         if (!canCreate) ImGui::BeginDisabled();
         if (ImGui::Button("Create", {120, 0})) {
-            newProject(browser_.path, newProjectName_);
+            newProject(browser_.path, newProjectName_,
+                       templates_[static_cast<size_t>(templateIdx_)].dir);
             ImGui::CloseCurrentPopup();
         }
         if (!canCreate) ImGui::EndDisabled();
@@ -332,4 +426,34 @@ void EditorApp::drawProjectDialogs() {
         if (ImGui::Button("Cancel", {120, 0})) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
+}
+
+void EditorApp::drawOpenSceneDialog() {
+    if (requestScenePopup_) {
+        ImGui::OpenPopup("Open Scene");
+        requestScenePopup_ = false;
+    }
+    if (!ImGui::BeginPopupModal("Open Scene", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+
+    const bool reload = pendingScene_ == currentScene_;
+    ImGui::Text(reload ? "Reload \"%s\"?" : "Open \"%s\"?",
+                pendingScene_.filename().string().c_str());
+    ImGui::TextDisabled("Unsaved changes to \"%s\" will be lost.",
+                        currentScene_.filename().string().c_str());
+    ImGui::Spacing();
+
+    if (ImGui::Button("Save & Open", {110, 0})) {
+        saveScene();
+        openScene(pendingScene_);
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(reload ? "Reload" : "Open", {110, 0})) {
+        openScene(pendingScene_);
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel", {110, 0})) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
 }

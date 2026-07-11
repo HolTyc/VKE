@@ -9,6 +9,8 @@
 namespace vke {
 
 class Mesh;
+class SkinnedModel;
+class Texture;
 
 // Base class for all components attached to an Entity.
 struct Component {
@@ -66,11 +68,40 @@ struct Material {
     float       shininess = 32.0f;
     float       specular  = 0.5f;
     std::string shader    = "basic";
+    // Albedo texture (Renderer3D::loadTexture), multiplied with albedo and
+    // vertex color by shaders that sample set 2 ("basic"/"skinned" do); null
+    // = the renderer's 1x1 white. uvScale multiplies the UVs (push params.z)
+    // for tiling. Neither is replicated by NetworkComponent or serialized.
+    std::shared_ptr<Texture> texture;
+    float       uvScale   = 1.0f;
 };
 
 struct MeshRendererComponent : Component {
     std::shared_ptr<Mesh> mesh;
     Material material;
+};
+
+// Rigged model + animation playback state. `time` advances automatically
+// every frame (dt * speed, wrapped when `loop`); set `clip`/`time` freely
+// from game code — play() is the usual way to switch. material.shader picks
+// among shaders registered with registerSkinnedShader (default "skinned").
+// Not replicated by NetworkComponent: attach the visual locally on each peer.
+struct SkinnedMeshRendererComponent : Component {
+    std::shared_ptr<SkinnedModel> model;
+    Material material;
+    int   clip    = 0;     // index into model->clips(); -1 = bind pose
+    float time    = 0.0f;  // seconds into the clip
+    float speed   = 1.0f;
+    bool  loop    = true;
+    bool  playing = true;
+
+    // Switches to a clip, restarting only when it actually changes.
+    void play(int newClip, bool restart = false) {
+        if (clip != newClip || restart) {
+            clip = newClip;
+            time = 0.0f;
+        }
+    }
 };
 
 } // namespace vke

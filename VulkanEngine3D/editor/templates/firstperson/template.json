@@ -1,0 +1,5 @@
+{
+  "title": "First Person",
+  "description": "Walk a small arena in Play mode: WASD + mouse look, Shift sprints (PlayerController script on the camera).",
+  "order": 2
+}
