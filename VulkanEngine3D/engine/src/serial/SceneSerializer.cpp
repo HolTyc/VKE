@@ -6,6 +6,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <cstdio>
 #include <fstream>
 
 namespace vke {
@@ -94,15 +95,36 @@ std::string SceneSerializer::serialize(uint32_t skipEntityId) const {
                            {"intensity", light->intensity},
                            {"range", light->range},
                            {"innerAngle", light->innerAngle},
-                           {"outerAngle", light->outerAngle}};
+                           {"outerAngle", light->outerAngle},
+                           {"castsShadows", light->castsShadows},
+                           {"shadowDistance", light->shadowDistance},
+                           {"shadowBias", light->shadowBias},
+                           {"shadowNormalBias", light->shadowNormalBias}};
 
         if (const auto* mr = e->get<MeshRendererComponent>()) {
             json jm;
             jm["mesh"] = mr->mesh ? mr->mesh->source : "";
+            jm["castsShadows"] = mr->castsShadows;
+            jm["receivesShadows"] = mr->receivesShadows;
             jm["material"] = {{"albedo", toJson(mr->material.albedo)},
                               {"shininess", mr->material.shininess},
                               {"specular", mr->material.specular},
-                              {"shader", mr->material.shader}};
+                              {"shader", mr->material.shader},
+                              {"uvScale", mr->material.uvScale},
+                              {"emissive", toJson(mr->material.emissive)},
+                              {"emissiveIntensity", mr->material.emissiveIntensity},
+                              {"normalStrength", mr->material.normalStrength}};
+            // Texture slots serialize as their load path; procedural textures
+            // (createTexture) have none and are skipped.
+            json& jmat = jm["material"];
+            if (auto p = Texture::pathOf(mr->material.texture); !p.empty())
+                jmat["texture"] = p;
+            if (auto p = Texture::pathOf(mr->material.normalMap); !p.empty())
+                jmat["normalMap"] = p;
+            if (auto p = Texture::pathOf(mr->material.specularMap); !p.empty())
+                jmat["specularMap"] = p;
+            if (auto p = Texture::pathOf(mr->material.emissiveMap); !p.empty())
+                jmat["emissiveMap"] = p;
             je["meshRenderer"] = std::move(jm);
         }
 
@@ -167,11 +189,17 @@ bool SceneSerializer::deserialize(const std::string& text, std::string& error) {
             light.range      = jl.value("range", 10.0f);
             light.innerAngle = jl.value("innerAngle", 12.0f);
             light.outerAngle = jl.value("outerAngle", 25.0f);
+            light.castsShadows = jl.value("castsShadows", true);
+            light.shadowDistance = jl.value("shadowDistance", 80.0f);
+            light.shadowBias = jl.value("shadowBias", 0.0008f);
+            light.shadowNormalBias = jl.value("shadowNormalBias", 0.02f);
         }
 
         if (je.contains("meshRenderer")) {
             const json& jm = je["meshRenderer"];
             auto& mr = e.add<MeshRendererComponent>();
+            mr.castsShadows = jm.value("castsShadows", true);
+            mr.receivesShadows = jm.value("receivesShadows", true);
 
             const std::string source = jm.value("mesh", "");
             if (source == "primitive:cube")
@@ -189,6 +217,27 @@ bool SceneSerializer::deserialize(const std::string& text, std::string& error) {
                 mr.material.shininess = mat.value("shininess", 32.0f);
                 mr.material.specular  = mat.value("specular", 0.5f);
                 mr.material.shader    = mat.value("shader", "basic");
+                mr.material.uvScale   = mat.value("uvScale", 1.0f);
+                mr.material.emissive  = vec3From(mat.value("emissive", json::array()));
+                mr.material.emissiveIntensity = mat.value("emissiveIntensity", 1.0f);
+                mr.material.normalStrength    = mat.value("normalStrength", 1.0f);
+
+                // A missing texture file degrades that slot, not the load.
+                auto loadTex = [&](const char* key, const TextureSettings& s)
+                    -> std::shared_ptr<Texture> {
+                    const std::string path = mat.value(key, "");
+                    if (path.empty()) return nullptr;
+                    try {
+                        return renderer_.loadTexture(path, s);
+                    } catch (const std::exception& ex) {
+                        std::fprintf(stderr, "[vke] scene: %s\n", ex.what());
+                        return nullptr;
+                    }
+                };
+                mr.material.texture     = loadTex("texture", {});
+                mr.material.normalMap   = loadTex("normalMap", {.srgb = false});
+                mr.material.specularMap = loadTex("specularMap", {.srgb = false});
+                mr.material.emissiveMap = loadTex("emissiveMap", {});
             }
         }
 

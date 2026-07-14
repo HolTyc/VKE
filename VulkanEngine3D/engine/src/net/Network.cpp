@@ -170,7 +170,11 @@ struct Network::Impl {
         uint32_t entityId = 0;
         std::string name, meshSource, shader;
         glm::vec4 albedo{1.0f};
-        float shininess = 32.0f, specular = 0.5f;
+        float shininess = 32.0f, specular = 0.5f, uvScale = 1.0f;
+        glm::vec3 emissive{0.0f};
+        float emissiveIntensity = 1.0f, normalStrength = 1.0f;
+        // texture slots travel as their load paths ("" = unset / procedural)
+        std::string albedoTex, normalTex, specularTex, emissiveTex;
         // interpolation targets on non-owning peers
         bool hasTarget = false, anyState = false;
         glm::vec3 tPos{0.0f}, tRot{0.0f}, tScale{1.0f};
@@ -377,6 +381,14 @@ struct Network::Impl {
         for (int i = 0; i < 4; ++i) w.f32(o.albedo[i]);
         w.f32(o.shininess);
         w.f32(o.specular);
+        w.f32(o.uvScale);
+        for (int i = 0; i < 3; ++i) w.f32(o.emissive[i]);
+        w.f32(o.emissiveIntensity);
+        w.f32(o.normalStrength);
+        w.str8(o.albedoTex);
+        w.str8(o.normalTex);
+        w.str8(o.specularTex);
+        w.str8(o.emissiveTex);
         for (int i = 0; i < 3; ++i) w.f32(pos[i]);
         for (int i = 0; i < 3; ++i) w.f32(rot[i]);
         for (int i = 0; i < 3; ++i) w.f32(scale[i]);
@@ -448,6 +460,14 @@ struct Network::Impl {
                 for (int i = 0; i < 4; ++i) o.albedo[i] = r.f32();
                 o.shininess = r.f32();
                 o.specular = r.f32();
+                o.uvScale = r.f32();
+                for (int i = 0; i < 3; ++i) o.emissive[i] = r.f32();
+                o.emissiveIntensity = r.f32();
+                o.normalStrength = r.f32();
+                o.albedoTex = r.str8();
+                o.normalTex = r.str8();
+                o.specularTex = r.str8();
+                o.emissiveTex = r.str8();
                 glm::vec3 pos, rot, scale;
                 for (int i = 0; i < 3; ++i) pos[i] = r.f32();
                 for (int i = 0; i < 3; ++i) rot[i] = r.f32();
@@ -538,7 +558,32 @@ struct Network::Impl {
                 mr.material.albedo = o.albedo;
                 mr.material.shininess = o.shininess;
                 mr.material.specular = o.specular;
+                mr.material.uvScale = o.uvScale;
+                mr.material.emissive = o.emissive;
+                mr.material.emissiveIntensity = o.emissiveIntensity;
+                mr.material.normalStrength = o.normalStrength;
                 if (!o.shader.empty()) mr.material.shader = o.shader;
+
+                // Texture slots load by path, same trust rules as the mesh;
+                // a file missing on this peer degrades the slot only.
+                auto loadTex = [&](const std::string& src, const TextureSettings& s)
+                    -> std::shared_ptr<Texture> {
+                    if (src.empty()) return nullptr;
+                    if (src.find("..") != std::string::npos) {
+                        netLog("rejecting suspicious texture path \"" + src + "\"");
+                        return nullptr;
+                    }
+                    try {
+                        return renderer.loadTexture(src, s);
+                    } catch (const std::exception& ex) {
+                        netLog(std::string("replica texture load failed: ") + ex.what());
+                        return nullptr;
+                    }
+                };
+                mr.material.texture     = loadTex(o.albedoTex, {});
+                mr.material.normalMap   = loadTex(o.normalTex, {.srgb = false});
+                mr.material.specularMap = loadTex(o.specularTex, {.srgb = false});
+                mr.material.emissiveMap = loadTex(o.emissiveTex, {});
             }
         }
 
@@ -1089,6 +1134,14 @@ struct Network::Impl {
                     o.albedo = mr->material.albedo;
                     o.shininess = mr->material.shininess;
                     o.specular = mr->material.specular;
+                    o.uvScale = mr->material.uvScale;
+                    o.emissive = mr->material.emissive;
+                    o.emissiveIntensity = mr->material.emissiveIntensity;
+                    o.normalStrength = mr->material.normalStrength;
+                    o.albedoTex = Texture::pathOf(mr->material.texture);
+                    o.normalTex = Texture::pathOf(mr->material.normalMap);
+                    o.specularTex = Texture::pathOf(mr->material.specularMap);
+                    o.emissiveTex = Texture::pathOf(mr->material.emissiveMap);
                 }
                 broadcastReliable(encodeSpawn(o, e.transform().position,
                                               e.transform().rotation, e.transform().scale),

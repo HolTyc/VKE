@@ -24,6 +24,8 @@ layout(set = 0, binding = 0) uniform GlobalUBO {
     vec4 ambient;
     Light lights[8];
     int lightCount;
+    mat4 shadowViewProj;
+    vec4 shadowParams;
 } ubo;
 
 layout(push_constant) uniform Push {

@@ -1,2 +1,13 @@
 /build/
-/build-debug/
+/build-*/
+/.vscode/
+/.idea/
+/.claude/
+/.codex/
+/AIdata
+/imgui.ini
+**/.vke/
+**/*.un~
+*.orig
+*.rej
+*~

@@ -68,9 +68,23 @@ slate crypts, gravestones and bark-clad dead trees; `applyMap` swaps the
 ground texture and regrades lights per map. The HUD is a fantasy skin —
 night-violet panels with gold corner brackets, Cinzel Decorative titles and
 wizard names over Almendra body text (SIL OFL, `assets/fonts/`), category
-gems, and ornate victory/defeat banners. Dev hooks: `COVEN_PRACTICE=1`
+gems, and ornate victory/defeat banners. Every wizard also carries a small
+identity badge over its health bar — a category-colored coin (red attack /
+green support / purple control, same read as the spell-bar gems) holding
+your hotkey digit on your own coven or the role's initial on everyone else's
+— so squads stay readable at a glance mid-fight. Dev hooks: `COVEN_PRACTICE=1`
 starts a practice match at launch (`COVEN_MAP=1` = graveyard) for scripted
 screenshots via the engine's `VKE_SCREENSHOT`.
+
+Sound (`src/sound.hpp`/`sound.cpp`) is entirely procedural — no audio assets
+ship with the game. Every spell cast (each of the 8 roles has its own
+recognizable cue), impact, death, recruit chime, victory/defeat stinger and
+UI blip is synthesized once at startup from simple oscillator/noise
+primitives and played back through miniaudio (`ma_engine`); two looping
+ambience beds (forest wind, graveyard drone) crossfade on `applyMap`.
+Positional sounds pan/attenuate around the camera's focus point rather than
+using true 3D spatialization, which suits the top-down camera better. A
+volume slider lives on the main menu.
 
 ## Multiplayer model (for the curious)
 
@@ -123,5 +137,6 @@ no-ops by construction.
    (post-process grade/mist/vignette, damage numbers, kill feed, tooltips,
    telegraphs, fireflies, menus)~~ (this)
 3. Balance from real duels; smarter AI (dodges telegraphs, focuses fire)
-4. Proper low-poly models (`.obj`), audio (miniaudio like backrooms), match
-   timer + sudden-death shrink to prevent stalling
+4. ~~Audio (miniaudio like backrooms)~~ (procedural — see "Look & feel");
+   proper low-poly models (`.obj`); match timer + sudden-death shrink to
+   prevent stalling

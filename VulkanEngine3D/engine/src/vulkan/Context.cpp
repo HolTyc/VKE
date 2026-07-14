@@ -234,7 +234,10 @@ void VulkanContext::createLogicalDevice() {
         queueInfos.push_back(q);
     }
 
+    VkPhysicalDeviceFeatures supported{};
+    vkGetPhysicalDeviceFeatures(physicalDevice, &supported);
     VkPhysicalDeviceFeatures features{};
+    features.samplerAnisotropy = supported.samplerAnisotropy; // texture samplers use it when present
 
     // The spec requires VK_KHR_portability_subset to be enabled whenever the
     // driver advertises it (MoltenVK does). Compiled on macOS only — Linux
@@ -262,6 +265,7 @@ void VulkanContext::createLogicalDevice() {
     info.pEnabledFeatures = &features;
     info.enabledExtensionCount = static_cast<uint32_t>(deviceExtensions.size());
     info.ppEnabledExtensionNames = deviceExtensions.data();
+    enabledFeatures = features;
 
     VK_CHECK(vkCreateDevice(physicalDevice, &info, nullptr, &device));
     vkGetDeviceQueue(device, graphicsFamily, 0, &graphicsQueue);

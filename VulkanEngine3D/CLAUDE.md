@@ -14,13 +14,14 @@ no engine rebuild needed.
 ## Build, run, iterate
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release   # first time only (FetchContent needs network)
-cmake --build build -j$(nproc)
-./build/sandbox        # or ./build/backrooms — every project binary lands in build/
+./scripts/build.sh
+./build/vke-editor projects/first_game
+# Compiled project binaries such as ./build/backrooms also land in build/.
 ```
 
-- Games live in `projects/<name>/` — one directory per game, auto-discovered by
-  the root CMakeLists. To add a new game create:
+- Every application lives in one `projects/<name>/` directory. Compiled games
+  are auto-discovered by the root CMakeLists; editor projects are opened by
+  `vke-editor`. See `projects/README.md`. To add a compiled game create:
   ```
   projects/mygame/CMakeLists.txt   # just: vke_add_project(mygame)  (+ extra deps if any)
   projects/mygame/src/*.cpp        # all sources, globbed recursively
@@ -30,13 +31,14 @@ cmake --build build -j$(nproc)
   then re-run `cmake -S . -B build` once (new project dirs need a reconfigure;
   new files inside an existing project do not). Register project shaders as
   `renderer().registerShader("foo", "shaders/mygame/foo.vert.spv", ...)`.
-  See `cmake/VkeProject.cmake` for the helper, `projects/sandbox/` for a minimal
-  example and `projects/backrooms/` for a full game (custom shaders, audio dep,
-  entity pooling, procedural world).
-- Debug build (`build-debug/`) enables Vulkan validation layers — use it whenever
-  you touch rendering code, errors print to stderr prefixed `[vulkan]`.
-- The app opens a window; for a smoke test run `timeout 5 ./build/sandbox` and
-  check the exit code is 124 (survived) and stderr has no `[vulkan]`/exception output.
+  See `cmake/VkeProject.cmake` for the helper, `projects/netdemo/` for a
+  compact engine example, and `projects/backrooms/` for a full game (custom
+  shaders, audio dependency, entity pooling, procedural world).
+- A Debug build enables Vulkan validation layers. Use
+  `VKE_BUILD_DIR=build-debug VKE_BUILD_TYPE=Debug ./scripts/build.sh` whenever
+  rendering code changes; errors print to stderr prefixed `[vulkan]`.
+- For a compiled-project smoke test run `timeout 5 ./build/netdemo` and check
+  that stderr has no `[vulkan]` or exception output.
 - **Rendering is verifiable without eyes**: `VKE_SCREENSHOT=/tmp/f.ppm` dumps
   one frame (HUD included) to a PPM after `VKE_SCREENSHOT_FRAME` frames
   (default 90) and logs `[vke] screenshot written`. `VKE_DEBUG=1` prints the
@@ -115,7 +117,8 @@ scene().forEach<T>([](vke::Entity& e, T& c){ ... });   // iterate all entities w
 
 The five built-in components (`Components.hpp`):
 - `Transform` — position/rotation/scale, plus `matrix()`, `forward()`, `right()`, `up()`.
-- `MeshRendererComponent` — `shared_ptr<Mesh>` + `Material`. No mesh ⇒ skipped silently.
+- `MeshRendererComponent` — `shared_ptr<Mesh>` + `Material`, plus
+  `castsShadows`/`receivesShadows`. No mesh ⇒ skipped silently.
 - `CameraComponent` — `fov` (vertical, degrees), `nearClip`, `farClip`, `primary`.
   The renderer uses the **first entity whose camera has `primary == true`**;
   with no camera you get a fallback view from (4,4,8). Keep camera scale at {1,1,1}.
@@ -123,7 +126,9 @@ The five built-in components (`Components.hpp`):
   position ignored), `Point` (position used, `range` = falloff radius) or
   `Spot` (position + direction + `range`, cone via `innerAngle`/`outerAngle`
   degrees — e.g. a flashlight), with `color` and `intensity`. **Max 8 lights
-  are uploaded per frame**; extras are silently dropped.
+  are uploaded per frame**; extras are silently dropped. The first directional
+  or spot light with `castsShadows` owns the shadow map; tune
+  `shadowDistance`, `shadowBias`, and `shadowNormalBias` on that light.
 - `SkinnedMeshRendererComponent` — rigged glTF model + animation playback
   (below). Not replicated by NetworkComponent and not scene-serialized.
 
@@ -169,16 +174,66 @@ built-ins; drive custom behavior from `onUpdate` via `scene().forEach<MyComponen
 
 ## Materials & textures
 
-`renderer().loadTexture("textures/floor.jpg")` (stb_image formats; sRGB,
-mipmapped, cached by path) returns a `shared_ptr<Texture>` for
-`Material::texture`; `material.uvScale` tiles the UVs (it rides push
-`params.z`). The `"basic"` and `"skinned"` shaders sample it multiplied with
-albedo x vertex color; materials without a texture bind a 1x1 white, so
-untextured content renders exactly as before. Custom shaders opt in by
-declaring `layout(set = 2, binding = 0) uniform sampler2D albedoTex;`. For
-world-space tiling on scaled cube maps see the box-mapped
-`projects/shooter/shaders/level.frag`. Budget: 64 textures; texture and
-uvScale are not replicated and not scene-serialized.
+`renderer().loadTexture(path, settings = {})` (stb_image formats; cached by
+path + settings; anisotropic filtering automatic where the GPU has it)
+returns a `shared_ptr<Texture>` for the four `Material` texture slots;
+`renderer().createTexture(rgba, w, h, settings)` builds one from raw RGBA8
+pixels (procedural noise, generated normal maps — not cached, not
+serializable). `TextureSettings` is `{srgb, mipmaps, nearest, clamp}` with
+color-map defaults; **data maps must be loaded linear**:
+
+```cpp
+mr.material.texture     = renderer().loadTexture("t/rock.jpg");                  // albedo (sRGB)
+mr.material.normalMap   = renderer().loadTexture("t/rock_n.png", {.srgb=false}); // tangent-space
+mr.material.specularMap = renderer().loadTexture("t/rock_s.png", {.srgb=false}); // r scales specular
+mr.material.emissiveMap = renderer().loadTexture("t/panel_glow.png");            // x emissive color
+mr.material.emissive          = {1, 1, 1};  // REQUIRED for a map to show (default black = off)
+mr.material.emissiveIntensity = 2.0f;       // emission ignores lights entirely
+mr.material.normalStrength    = 1.0f;       // 0 = flat, >1 exaggerates
+mr.material.uvScale           = 4.0f;       // tiles all maps (push params.z)
+```
+
+The `"basic"` and `"skinned"` shaders apply all four maps; `"toon"` applies
+the emissive color only. Normal mapping needs **no vertex tangents** (the
+tangent frame comes from screen-space derivatives) — it works on any mesh
+with UVs and safely does nothing on meshes without them. Unset slots bind
+neutral 1x1 built-ins, so untextured materials render exactly as before.
+Custom shaders opt in per map by declaring any subset of
+`layout(set = 2, binding = 0..3) uniform sampler2D` (0 albedo, 1 normal,
+2 specular, 3 emissive). For world-space tiling on scaled cube maps see the
+box-mapped `projects/shooter/shaders/level.frag`. Texture paths, uvScale and
+the emissive/normal parameters are scene-serialized and replicated by
+NetworkComponent (paths must exist on every peer, like meshes). Budgets: 128
+textures, 256 distinct per-material texture combinations.
+
+## Lighting & shadows
+
+Lighting is forward Blinn-Phong in the core `"basic"`/`"skinned"` shaders:
+directional, point, and spot lights share the eight-light UBO; point/spot range
+falloff is smooth and spots also fade between their inner and outer cones.
+Ambient and emissive terms are not shadowed.
+
+The renderer owns one 2048x2048 comparison depth map per frame in flight. The
+first shadow-enabled directional or spot light is rendered into it before the
+main pass, with static and skinned depth pipelines, stable camera-fitted
+directional projection, depth/normal bias, and 3x3 PCF. Point lights do not
+cast shadows (an omnidirectional point shadow needs six depth views).
+`MeshRendererComponent` and `SkinnedMeshRendererComponent` expose
+`castsShadows`/`receivesShadows`; `renderer().shadowsEnabled` is the
+global switch. These settings are in the Inspector, and static mesh/light
+settings are scene-serialized.
+
+`Application::run` uses `renderer.beginFrame(scene)`, which prepares the
+shadow map and then opens the normal scene pass before returning. Manual
+renderer users should use that overload too. The legacy no-argument
+`beginFrame()` still opens the main pass immediately and therefore renders
+current lighting without preparing shadows.
+
+Custom fragment shaders opt into the result by mirroring the trailing
+`shadowViewProj`/`shadowParams` members in `GlobalUBO`, declaring
+`layout(set=0,binding=1) uniform sampler2DShadow`, and applying the comparison
+to direct light only. Copy `shadowVisibility()` from `basic.frag`. Shaders
+that do not declare binding 1 continue to work and simply remain unshadowed.
 
 ## Conventions (get these right)
 
@@ -193,12 +248,17 @@ uvScale are not replicated and not scene-serialized.
 ## Custom shaders
 
 1. Create `assets/shaders/foo.vert` + `foo.frag`. **Copy the UBO/push-constant
-   declarations from `basic.vert` verbatim** — the engine binds exactly one
-   descriptor set (set 0, binding 0: view/proj/camPos/ambient/lights[8]/lightCount)
-   plus 96 bytes of push constants (model mat4, albedo vec4, params vec4 where
-   x = shininess, y = specular, z = uv scale). Vertex inputs: location 0 pos,
-   1 normal, 2 color, 3 uv. Declare `set = 2, binding = 0` as a sampler2D to
-   read the material texture (bound for every draw; 1x1 white when unset).
+   declarations from `basic.*` verbatim** — set 0 binding 0 contains
+   view/proj/camPos/ambient/lights[8]/lightCount plus shadowViewProj/shadowParams;
+   set 0 binding 1 is the comparison shadow sampler. The engine also pushes
+   112 bytes (model mat4, albedo vec4, params vec4 where x = shininess,
+   y = specular, z = uv scale, w = receive shadows, and emissive vec4 where
+   rgb = emissive color x intensity, w = normal strength). Declaring only a prefix
+   of the push block (e.g. stopping after `params`, as pre-emissive shaders
+   do) is valid. Vertex inputs: location 0 pos, 1 normal, 2 color, 3 uv.
+   Declare any subset of `set = 2, binding = 0..3` sampler2Ds to read the
+   material maps (0 albedo, 1 normal, 2 specular, 3 emissive — always bound;
+   neutral 1x1s when unset).
 2. Rebuild (generates the `.spv` files).
 3. In `onStart()`:
    ```cpp
@@ -270,9 +330,11 @@ Replication rules & gotchas:
   `NetworkComponent::lerpRate`, >8 units snaps). Replicas arrive with
   `remote = true` — never move or destroy a replica; destroying your *own*
   networked entity despawns it everywhere.
-- The spawn message carries name + `Mesh::source` + material, so replicas load
-  the same primitive/model — asset paths must exist on every peer (same build).
-  Set mesh & material *before* `add<NetworkComponent>()`.
+- The spawn message carries name + `Mesh::source` + the full material
+  (including texture paths — but not procedural `createTexture` textures), so
+  replicas load the same primitive/model/maps — asset paths must exist on
+  every peer (same build). Set mesh & material *before*
+  `add<NetworkComponent>()`.
 - Late joiners receive everything that already exists. On disconnect, replicas
   despawn and your own entities' `netId` resets so a new session re-announces
   them.
@@ -291,7 +353,8 @@ Replication rules & gotchas:
 
 When `cfg.editor = true`: main menu bar (render-mode switch, quit), Hierarchy
 (spawn primitives/lights/cameras, right-click → Delete), Inspector (edit any
-built-in component, add/remove components, switch material shader), Stats
+built-in component, add/remove components, switch material shader, assign
+material texture maps by asset path — Enter loads, `x` clears), Stats
 overlay. **RMB-hold + WASD/QE** (Shift = fast) flies the primary camera. Editor
 panels and your `onGui()` windows coexist. The editor edits live state only —
 there is no save/load; "authoring" a scene means writing `onStart()` code.
@@ -303,14 +366,17 @@ there is no save/load; "authoring" a scene means writing `onStart()` code.
 - `Mesh` is non-copyable and GPU-owned; share via the `shared_ptr` you got from
   `primitive()`/`loadModel()`. Meshes must be destroyed before the Renderer3D
   (automatic if they only live in the Scene).
-- Push-constant block is exactly `sizeof(PushData)` = 96 bytes; if you change
-  `PushData` (Renderer3D.hpp) you must update **every** shader's push block and vice versa.
+- Push-constant range is exactly `sizeof(PushData)` = 112 bytes. A shader may
+  declare a *prefix* of the block (old 96-byte shaders still work), but never
+  more than `PushData`; if you grow `PushData` (Renderer3D.hpp) keep it ≤ 128
+  bytes (the guaranteed Vulkan minimum) and update `basic.*`/`skinned.vert`.
 - The GLSL `Light` struct (4 vec4s: position/color/direction/cone) must match
   `GpuLight` (Renderer3D.hpp) in **every** shader, same as `GlobalUBO`.
 - Same for `GlobalUBO` — it is std140; vec4-align any new fields and mirror the
   GLSL struct in all shaders (`basic.*` and `toon.*` included).
-- Rendering is forward, opaque-only: no alpha blending pipeline, no shadows.
-  Albedo alpha < 1 will not blend.
+- Rendering is forward and opaque-only: albedo alpha < 1 will not blend.
+  One directional or spot light casts shadows; point-light cubemap shadows
+  and cascaded directional shadows are not implemented.
 - Back-face culling is OFF (`Pipeline.cpp`, `VK_CULL_MODE_NONE`) so any OBJ
   renders; enable `VK_CULL_MODE_BACK_BIT` for perf on closed meshes.
 - One light type quirk: a directional light's transform position is irrelevant

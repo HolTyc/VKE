@@ -1,8 +1,10 @@
 #pragma once
 
 // Scene <-> JSON. Mesh references round-trip through Mesh::source
-// ("primitive:cube" / "model:<path>"); script slots serialize their type and
-// property values only — instances are recreated afterwards by ScriptHost.
+// ("primitive:cube" / "model:<path>") and material texture slots through
+// their load paths (procedural createTexture() textures have none and are
+// skipped); script slots serialize their type and property values only —
+// instances are recreated afterwards by ScriptHost.
 
 #include <cstdint>
 #include <filesystem>

@@ -27,14 +27,39 @@ run `./build/vke-rendezvous` on a public machine and set
 
 ## The arena
 
-A walled 44×44 multi-level yard: central deck at y=3 with four staircases,
-four corner platforms (tall enough to fight beneath), and KayKit dungeon
-props for cover — pillars, crates, barrel clutter under the platforms, low
-barriers along the wall lanes (shoot over, hide behind) and vaultable tables
-under the deck. Surfaces are textured (ambientCG tiles via the box-mapped
+A walled 44×44 multi-level arena under a dusk sky dome (the `sky` shader — a
+direction-shaded gradient, stars, and a sun disc that reads its position and
+color from the scene's directional light), three layers deep:
+
+- **Hallways** — the space under the perimeter bridges is enclosed into a
+  full hallway ring: an inner wall with a central doorway per side and
+  window parapets you can shoot through from either side but not climb
+  (1.15 sill, 1.9 ceiling), lit by warm emissive ceiling strips, opening
+  into the under-platform corner rooms at the intersections. Bridge legs
+  and low barriers stand inside as obstacles; the ground spawns are tucked
+  behind the hallway doorways.
+- **The vault** — the under-deck space walled into a lantern-lit room with
+  a doorway and a window band per side (doors sit beside each staircase,
+  rotationally symmetric), vaultable tables inside.
+- **The ring** — four corner platforms (fight beneath them) joined by the
+  hallway roofs into an elevated lap of the whole arena: drop off anywhere
+  over the low blue-lit rails, climb back up by the platform stairs or by
+  jumping from the stacked-box piles parked beside the east/west bridges.
+
+Chest-high L-walls on the diagonals put hard corners in the open midfield
+(shoot over standing, hop on top), with KayKit pillars, crates and barrel
+clutter filling in the ground cover. Surfaces are textured (ambientCG tiles via the box-mapped
 `level` shader: paving ground, concrete walls, plank stairs/deck, diamond-
-plate platforms). All stairs walk without jumping (step-up assist); crates
-and barrels need a hop. Weapons are Kenney Blaster Kit models — first-person
+plate platforms) with per-texel relief and shine: normal and specular maps
+are baked from the diffuse photos at startup (`Bake.hpp` — luminance height
+field + Sobel, uploaded through `createTexture`, no extra image files). The
+deck trim, energy bolts, lamp orbs at every point light and the muzzle flash
+on the viewmodel use the engine's emissive materials, so they glow
+independently of lighting. The warm directional sun casts stable, soft PCF
+shadows from solid arena geometry, props, and animated players; the cool
+corner lights and warm vault light continue to fill shaded areas. All stairs
+walk without jumping (step-up assist);
+crates and barrels need a hop. Weapons are Kenney Blaster Kit models — first-person
 viewmodel and in every character's hand (glued to the rig's `handslot.r`
 joint via `SkinnedModel::jointGlobal`).
 

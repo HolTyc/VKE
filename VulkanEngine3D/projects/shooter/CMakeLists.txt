@@ -13,5 +13,8 @@ if(NOT miniaudio_POPULATED)
 endif()
 
 target_include_directories(shooter PRIVATE ${miniaudio_SOURCE_DIR})
+# stb_image.h for the runtime normal/specular-map bake (Bake.hpp); the
+# implementation is already compiled into libvke.
+target_include_directories(shooter PRIVATE ${tinyobjloader_SOURCE_DIR}/examples/viewer)
 find_package(Threads REQUIRED)
 target_link_libraries(shooter PRIVATE Threads::Threads ${CMAKE_DL_LIBS} m)

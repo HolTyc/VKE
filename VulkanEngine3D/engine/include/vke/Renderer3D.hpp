@@ -8,10 +8,12 @@
 #include "vulkan/Context.hpp"
 #include "vulkan/Pipeline.hpp"
 #include "vulkan/PostProcess.hpp"
+#include "vulkan/ShadowMap.hpp"
 #include "vulkan/Swapchain.hpp"
 
 #include <glm/glm.hpp>
 
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <string>
@@ -37,13 +39,28 @@ struct GlobalUBO {
     glm::vec4 ambient{0.05f, 0.05f, 0.07f, 1.0f};
     GpuLight  lights[MAX_LIGHTS];
     alignas(16) int lightCount = 0;
+    alignas(16) glm::mat4 shadowViewProj{1.0f};
+    // x = shadow light index (-1 disables), y = texel size,
+    // z = depth bias, w = normal bias.
+    alignas(16) glm::vec4 shadowParams{-1.0f, 0.0f, 0.0f, 0.0f};
 };
 
 struct PushData {
     glm::mat4 model{1.0f};
     glm::vec4 albedo{1.0f};
-    glm::vec4 params{32.0f, 0.5f, 1.0f, 0.0f}; // x = shininess, y = specular, z = uv scale
+    glm::vec4 params{32.0f, 0.5f, 1.0f, 1.0f};   // x = shininess, y = specular,
+                                                  // z = uv scale, w = receive shadows
+    glm::vec4 emissive{0.0f, 0.0f, 0.0f, 1.0f};  // rgb = emissive color * intensity,
+                                                 // w = normal-map strength
 };
+
+static_assert(sizeof(GpuLight) == 64, "GpuLight must match GLSL std140");
+static_assert(offsetof(GlobalUBO, shadowViewProj) == 688,
+              "GlobalUBO shadow matrix must match GLSL std140");
+static_assert(offsetof(GlobalUBO, shadowParams) == 752,
+              "GlobalUBO shadow parameters must match GLSL std140");
+static_assert(sizeof(GlobalUBO) == 768, "GlobalUBO must match GLSL std140");
+static_assert(sizeof(PushData) == 112, "PushData exceeds its shader ABI");
 
 enum class Primitive { Cube, Sphere, Plane };
 
@@ -59,7 +76,11 @@ public:
     Renderer3D& operator=(const Renderer3D&) = delete;
 
     // Returns VK_NULL_HANDLE when the frame must be skipped (swapchain rebuild).
+    // Passing the scene records its shadow pass before opening the main pass.
+    // The no-argument overload preserves manual-rendering compatibility but
+    // cannot prepare shadows before renderScene() is called.
     VkCommandBuffer beginFrame();
+    VkCommandBuffer beginFrame(Scene& scene);
     void renderScene(Scene& scene);
     void endFrame();
     void waitIdle() const;
@@ -79,9 +100,20 @@ public:
         const std::string& modelPath,
         const std::function<bool(const std::string& nodeName)>& nodeFilter = {});
 
-    // Loads an albedo texture (png/jpg/... via stb_image; sRGB + mips) for
-    // Material::texture. Path rules as loadModel; cached by path.
-    std::shared_ptr<Texture> loadTexture(const std::string& texturePath);
+    // Loads a texture (png/jpg/... via stb_image) for one of the Material
+    // texture slots. Path rules as loadModel; cached by path + settings. The
+    // defaults (sRGB, mipmapped, bilinear, repeat) suit color maps; pass
+    // {.srgb = false} for normal/specular maps, {.nearest = true} for pixel
+    // art, {.clamp = true} for non-tiling decals.
+    std::shared_ptr<Texture> loadTexture(const std::string& texturePath,
+                                         const TextureSettings& settings = {});
+
+    // Builds a texture from raw RGBA8 pixels (row-major, 4 bytes/texel) —
+    // procedural gradients, noise, generated normal maps. Not cached; the
+    // returned pointer is the only handle (materials using it keep it alive).
+    std::shared_ptr<Texture> createTexture(const unsigned char* rgba,
+                                           uint32_t width, uint32_t height,
+                                           const TextureSettings& settings = {});
 
     // Extra root for relative asset paths (a project directory). When set,
     // relative paths are tried against it first, then fall back to the
@@ -133,6 +165,11 @@ public:
     glm::vec4 clearColor{0.045f, 0.05f, 0.07f, 1.0f};
     glm::vec3 ambientLight{0.06f, 0.06f, 0.08f};
 
+    bool shadowsEnabled = true;
+    float shadowDepthBiasConstant = 1.25f;
+    float shadowDepthBiasSlope = 1.75f;
+    uint32_t shadowMapResolution() const { return shadowMap_->resolution(); }
+
     // ---- advanced access (custom passes, ImGui, ...) --------------------
     VulkanContext& context() { return *ctx_; }
     Swapchain&     swapchain() { return *swapchain_; }
@@ -140,6 +177,10 @@ public:
     VkPipelineLayout pipelineLayout() const { return pipelineLayout_; }
 
 private:
+    VkCommandBuffer beginFrameInternal(Scene* shadowScene);
+    void beginScenePass(VkCommandBuffer cmd);
+    void updateGlobalData(Scene& scene, bool prepareShadows);
+    void recordShadowPass(Scene& scene);
     void createDescriptorResources();
     void recreateSwapchain();
     std::string resolvePath(const std::string& path) const;
@@ -149,12 +190,17 @@ private:
     Window& window_;
     std::unique_ptr<VulkanContext> ctx_;
     std::unique_ptr<Swapchain> swapchain_;
+    std::unique_ptr<ShadowMap> shadowMap_;
+    std::unique_ptr<Pipeline> shadowPipeline_;
+    std::unique_ptr<Pipeline> skinnedShadowPipeline_;
 
+    // Set 0: binding 0 GlobalUBO, binding 1 comparison shadow sampler.
     VkDescriptorSetLayout globalSetLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool      descriptorPool_  = VK_NULL_HANDLE;
     // One layout for every pipeline: set 0 globals, set 1 bone palette
-    // (skinned shaders only), set 2 albedo texture — identical layouts keep
-    // all sets bound across pipeline switches.
+    // (skinned shaders only), set 2 material textures (bindings 0-3: albedo,
+    // normal, specular, emissive) — identical layouts keep all sets bound
+    // across pipeline switches.
     VkPipelineLayout      pipelineLayout_  = VK_NULL_HANDLE;
 
     std::vector<VkBuffer>        uboBuffers_;
@@ -167,7 +213,8 @@ private:
     // palette (mat4[MAX_JOINTS]) per skinned draw, sub-allocated from a
     // per-frame buffer of kMaxSkinnedDraws aligned blocks.
     static constexpr uint32_t kMaxSkinnedDraws = 256;
-    static constexpr uint32_t kMaxTextures = 64;
+    static constexpr uint32_t kMaxTextures = 128;     // loaded/created Texture objects
+    static constexpr uint32_t kMaxMaterialSets = 256; // distinct texture combinations
     VkDescriptorSetLayout boneSetLayout_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout textureSetLayout_ = VK_NULL_HANDLE;
     VkDeviceSize boneBlockSize_ = 0;
@@ -181,8 +228,35 @@ private:
     std::unordered_map<int, std::shared_ptr<Mesh>> primitives_;
     std::unordered_map<std::string, std::shared_ptr<Mesh>> models_; // keyed by unresolved path
     std::unordered_map<std::string, std::shared_ptr<SkinnedModel>> skinnedModels_;
-    std::unordered_map<std::string, std::shared_ptr<Texture>> textures_;
-    std::shared_ptr<Texture> whiteTexture_; // bound for materials without one
+    std::unordered_map<std::string, std::shared_ptr<Texture>> textures_; // key: path + settings
+    uint32_t textureCount_ = 0; // loaded + created, against kMaxTextures
+
+    // Neutral 1x1 fallbacks for unset material slots: white (albedo,
+    // specular, emissive) and the flat tangent-space normal (128,128,255).
+    std::shared_ptr<Texture> whiteTexture_;
+    std::shared_ptr<Texture> flatNormalTexture_;
+
+    // Set 2 is allocated per distinct (albedo, normal, specular, emissive)
+    // texture tuple, written once and reused; the shared_ptrs pin the
+    // textures so a set never outlives what it references.
+    struct MaterialKey {
+        const Texture* maps[4];
+        bool operator==(const MaterialKey&) const = default;
+    };
+    struct MaterialKeyHash {
+        size_t operator()(const MaterialKey& k) const {
+            size_t h = 0;
+            for (const Texture* t : k.maps)
+                h = h * 1099511628211ull + reinterpret_cast<size_t>(t);
+            return h;
+        }
+    };
+    struct MaterialSet {
+        VkDescriptorSet set = VK_NULL_HANDLE; // freed with the pool
+        std::shared_ptr<Texture> pins[4];
+    };
+    std::unordered_map<MaterialKey, MaterialSet, MaterialKeyHash> materialSets_;
+    VkDescriptorSet materialSet(const Material& m);
 
     std::string assetRoot_;
     uint32_t cameraOverride_ = 0;
@@ -194,6 +268,8 @@ private:
     uint32_t frameIndex_ = 0;
     uint32_t imageIndex_ = 0;
     bool frameStarted_ = false;
+    bool shadowActiveThisFrame_ = false;
+    Scene* preparedScene_ = nullptr;
 
     // $VKE_SCREENSHOT=<file.ppm> dumps one rendered frame (HUD included) to
     // disk — rendering is verifiable in scripted/headless-ish runs. The

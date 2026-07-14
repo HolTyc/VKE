@@ -257,6 +257,44 @@ void EditorGUI::drawInspector(Application& app) {
             ImGui::ColorEdit4("Albedo", &mr->material.albedo.x);
             ImGui::DragFloat("Shininess", &mr->material.shininess, 1.0f, 1.0f, 256.0f);
             ImGui::DragFloat("Specular", &mr->material.specular, 0.01f, 0.0f, 1.0f);
+            ImGui::DragFloat("UV Scale", &mr->material.uvScale, 0.05f, 0.01f, 100.0f);
+            ImGui::ColorEdit3("Emissive", &mr->material.emissive.x);
+            ImGui::DragFloat("Emissive Power", &mr->material.emissiveIntensity, 0.05f,
+                             0.0f, 50.0f);
+            ImGui::DragFloat("Normal Strength", &mr->material.normalStrength, 0.01f,
+                             0.0f, 4.0f);
+            ImGui::Checkbox("Cast Shadows##mesh", &mr->castsShadows);
+            ImGui::Checkbox("Receive Shadows##mesh", &mr->receivesShadows);
+
+            // Texture slots: an asset path per map, loaded on Enter. Slot
+            // swaps are safe mid-frame — the renderer pins bound textures.
+            static std::string texError;
+            auto textureSlot = [&](const char* label, std::shared_ptr<Texture>& slot,
+                                   const TextureSettings& settings) {
+                ImGui::PushID(label);
+                std::string path = Texture::pathOf(slot);
+                if (ImGui::InputTextWithHint("##path", "texture path", &path,
+                                             ImGuiInputTextFlags_EnterReturnsTrue)) {
+                    try {
+                        slot = path.empty() ? nullptr
+                                            : renderer_.loadTexture(path, settings);
+                        texError.clear();
+                    } catch (const std::exception& ex) {
+                        texError = ex.what();
+                    }
+                }
+                ImGui::SameLine();
+                if (ImGui::SmallButton("x")) slot = nullptr;
+                ImGui::SameLine();
+                ImGui::TextUnformatted(label);
+                ImGui::PopID();
+            };
+            textureSlot("Albedo Map", mr->material.texture, {});
+            textureSlot("Normal Map", mr->material.normalMap, {.srgb = false});
+            textureSlot("Specular Map", mr->material.specularMap, {.srgb = false});
+            textureSlot("Emissive Map", mr->material.emissiveMap, {});
+            if (!texError.empty())
+                ImGui::TextColored({1.0f, 0.4f, 0.4f, 1.0f}, "%s", texError.c_str());
 
             if (ImGui::BeginCombo("Shader", mr->material.shader.c_str())) {
                 for (const auto& name : renderer_.shaderNames()) {
@@ -297,8 +335,19 @@ void EditorGUI::drawInspector(Application& app) {
                 ImGui::DragFloat("Outer Angle", &light->outerAngle, 0.5f, 1.0f, 89.0f);
                 light->outerAngle = std::max(light->outerAngle, light->innerAngle);
             }
-            if (light->type != LightComponent::Type::Point)
+            if (light->type != LightComponent::Type::Point) {
+                ImGui::Checkbox("Cast Shadows##light", &light->castsShadows);
+                if (light->castsShadows) {
+                    if (light->type == LightComponent::Type::Directional)
+                        ImGui::DragFloat("Shadow Distance", &light->shadowDistance,
+                                         0.5f, 1.0f, 1000.0f);
+                    ImGui::DragFloat("Shadow Bias", &light->shadowBias,
+                                     0.00005f, 0.0f, 0.02f, "%.5f");
+                    ImGui::DragFloat("Shadow Normal Bias", &light->shadowNormalBias,
+                                     0.001f, 0.0f, 1.0f, "%.3f");
+                }
                 ImGui::TextDisabled("Direction follows the Transform rotation.");
+            }
         }
         if (removed) entity->remove<LightComponent>();
     }

@@ -11,6 +11,8 @@ namespace vke {
 // Viewport and scissor are dynamic, so pipelines survive window resizes.
 // With skinned = true the vertex input gains a second buffer binding
 // (SkinVertex: joint indices + weights, locations 4/5) for skeletal meshes.
+// depthOnly builds against a render pass with no color attachment and enables
+// dynamic depth bias, as used by the engine shadow pass.
 class Pipeline {
 public:
     Pipeline(VulkanContext& ctx,
@@ -18,7 +20,8 @@ public:
              VkPipelineLayout layout,
              const std::string& vertSpvPath,
              const std::string& fragSpvPath,
-             bool skinned = false);
+             bool skinned = false,
+             bool depthOnly = false);
     ~Pipeline();
 
     Pipeline(const Pipeline&) = delete;

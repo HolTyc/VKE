@@ -232,6 +232,10 @@ void CovenGame::applyState(const proto::State& st) {
         shrines_[i].capturingTeam = st.s[i].capturing;
     }
 
+    if (gameOver_ == 0 && st.gameOver != 0) {   // edge-detect: this packet arrives at ~12 Hz
+        bool won = st.gameOver == (myTeam_ == 0 ? 2 : 1);
+        sfx_.playUi(won ? Sfx::Clip::Victory : Sfx::Clip::Defeat);
+    }
     gameOver_ = st.gameOver;
     lastState_ = st;
     haveState_ = true;

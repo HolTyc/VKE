@@ -59,26 +59,58 @@ struct LightComponent : Component {
     // Spot lights only: cone half-angles in degrees (direction = transform forward).
     float     innerAngle = 12.0f; // full brightness inside this
     float     outerAngle = 25.0f; // fades to zero at this
+
+    // The first directional or spot light with shadows enabled owns the
+    // engine's shadow map. Point lights remain lit but need a cubemap pass to
+    // cast omnidirectional shadows.
+    bool  castsShadows    = true;
+    float shadowDistance  = 80.0f;   // directional: camera distance covered
+    float shadowBias      = 0.0008f; // receiver depth bias in shadow space
+    float shadowNormalBias = 0.02f;  // receiver offset along its world normal
 };
 
-// Simple material: a tint, Blinn-Phong parameters and the name of a registered shader.
-// Advanced users can register custom GLSL shader pairs via Renderer3D::registerShader.
+// Blinn-Phong material: a tint, scalar parameters, up to four texture maps
+// and the name of a registered shader. Advanced users can register custom
+// GLSL shader pairs via Renderer3D::registerShader.
+//
+// Texture slots (all optional; load via Renderer3D::loadTexture or build with
+// createTexture; unset slots bind neutral 1x1 built-ins so untextured
+// materials render unchanged):
+//   texture      set 2 binding 0 — albedo, multiplied with `albedo` x vertex
+//                color (sRGB).
+//   normalMap    set 2 binding 1 — tangent-space normal map; load with
+//                {.srgb = false}. Strength scaled by `normalStrength`.
+//   specularMap  set 2 binding 2 — red channel scales `specular` per texel;
+//                load with {.srgb = false}.
+//   emissiveMap  set 2 binding 3 — multiplied with `emissive` (sRGB). A map
+//                alone emits nothing while `emissive` is black — set
+//                `emissive = {1,1,1}` to show it unmodulated.
+//
+// uvScale tiles the UVs of every map (push params.z). Texture paths, the
+// emissive/normal parameters and uvScale are scene-serialized and replicated
+// by NetworkComponent (procedural createTexture() textures are not — they
+// have no path to send).
 struct Material {
     glm::vec4   albedo{1.0f};
     float       shininess = 32.0f;
     float       specular  = 0.5f;
     std::string shader    = "basic";
-    // Albedo texture (Renderer3D::loadTexture), multiplied with albedo and
-    // vertex color by shaders that sample set 2 ("basic"/"skinned" do); null
-    // = the renderer's 1x1 white. uvScale multiplies the UVs (push params.z)
-    // for tiling. Neither is replicated by NetworkComponent or serialized.
     std::shared_ptr<Texture> texture;
     float       uvScale   = 1.0f;
+
+    std::shared_ptr<Texture> normalMap;
+    std::shared_ptr<Texture> specularMap;
+    std::shared_ptr<Texture> emissiveMap;
+    glm::vec3   emissive{0.0f};          // emitted color, unaffected by lights
+    float       emissiveIntensity = 1.0f; // multiplies emissive
+    float       normalStrength    = 1.0f; // 0 = flat, 1 = map as authored
 };
 
 struct MeshRendererComponent : Component {
     std::shared_ptr<Mesh> mesh;
     Material material;
+    bool castsShadows = true;
+    bool receivesShadows = true;
 };
 
 // Rigged model + animation playback state. `time` advances automatically
@@ -89,6 +121,8 @@ struct MeshRendererComponent : Component {
 struct SkinnedMeshRendererComponent : Component {
     std::shared_ptr<SkinnedModel> model;
     Material material;
+    bool castsShadows = true;
+    bool receivesShadows = true;
     int   clip    = 0;     // index into model->clips(); -1 = bind pose
     float time    = 0.0f;  // seconds into the clip
     float speed   = 1.0f;

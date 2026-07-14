@@ -116,19 +116,26 @@ void CovenGame::drawMenus() {
     const float bw = 250.0f;
     switch (screen_) {
     case Screen::Menu:
-        if (ImGui::Button("Practice vs AI", {bw, 42})) openPicker(Pending::Practice);
+        if (ImGui::Button("Practice vs AI", {bw, 42})) { sfx_.playUi(Sfx::Clip::UiConfirm); openPicker(Pending::Practice); }
         ImGui::Dummy({0, 6});
-        if (ImGui::Button("Host an online duel", {bw, 42})) openPicker(Pending::Host);
+        if (ImGui::Button("Host an online duel", {bw, 42})) { sfx_.playUi(Sfx::Clip::UiConfirm); openPicker(Pending::Host); }
         ImGui::Dummy({0, 6});
         ImGui::SetNextItemWidth(bw - 82);
         ImGui::InputTextWithHint("##pin", "PIN or host:port", joinPin_, sizeof joinPin_);
         ImGui::SameLine();
         if (ImGui::Button("Join", {74, 0})) {
-            if (joinPin_[0]) openPicker(Pending::Join);
+            if (joinPin_[0]) { sfx_.playUi(Sfx::Clip::UiConfirm); openPicker(Pending::Join); }
             else { notice_ = "Enter the host's PIN first."; noticeTimer_ = 4.0f; }
         }
         ImGui::Dummy({0, 4});
         ImGui::TextDisabled("F11 fullscreen");
+        ImGui::Dummy({0, 8});
+        ImGui::SetNextItemWidth(bw);
+        {
+            float volPct = sfx_.masterVolume() * 100.0f;
+            if (ImGui::SliderFloat("##volume", &volPct, 0.0f, 100.0f, "Volume %.0f%%"))
+                sfx_.setMasterVolume(volPct / 100.0f);
+        }
         break;
 
     case Screen::Pick:
@@ -151,8 +158,10 @@ void CovenGame::drawMenus() {
             ImGui::TextDisabled("need $VKE_RENDEZVOUS pointed at a rendezvous server.");
         }
         ImGui::Dummy({0, 8});
-        if (ImGui::Button("Cancel", {bw, 34}) || ImGui::IsKeyPressed(ImGuiKey_Escape))
+        if (ImGui::Button("Cancel", {bw, 34}) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            sfx_.playUi(Sfx::Clip::UiClick);
             leaveToMenu(nullptr);
+        }
         break;
     }
 
@@ -160,8 +169,10 @@ void CovenGame::drawMenus() {
         ImGui::Text(network().state() == vke::NetState::Searching
                         ? "Searching for the host..." : "Connecting...");
         ImGui::Dummy({0, 8});
-        if (ImGui::Button("Cancel", {bw, 34}) || ImGui::IsKeyPressed(ImGuiKey_Escape))
+        if (ImGui::Button("Cancel", {bw, 34}) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            sfx_.playUi(Sfx::Clip::UiClick);
             leaveToMenu(nullptr);
+        }
         break;
 
     case Screen::Playing: break;
@@ -192,6 +203,7 @@ void CovenGame::drawPicker() {
         char label[96];
         std::snprintf(label, sizeof label, "%s%s\n%s", picked ? "> " : "", def.name, def.spell);
         if (ImGui::Button(label, {162, 54}) && !picked) {
+            sfx_.playUi(Sfx::Clip::UiClick);
             myPick_[0] = myPick_[1];                 // clicking replaces the older pick
             myPick_[1] = r;
         }
@@ -217,12 +229,14 @@ void CovenGame::drawPicker() {
     }
     ImGui::Dummy({0, 8});
 
-    if (ImGui::Button("Back", {112, 38}) || ImGui::IsKeyPressed(ImGuiKey_Escape))
+    if (ImGui::Button("Back", {112, 38}) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+        sfx_.playUi(Sfx::Clip::UiClick);
         screen_ = Screen::Menu;
+    }
     ImGui::SameLine();
     const char* go = pending_ == Pending::Practice ? "Fight!"
                    : pending_ == Pending::Host     ? "Host duel" : "Connect";
-    if (ImGui::Button(go, {370 - 112, 38})) confirmPick();
+    if (ImGui::Button(go, {370 - 112, 38})) { sfx_.playUi(Sfx::Clip::UiConfirm); confirmPick(); }
 }
 
 // ------------------------------------------------------------------ in-game
@@ -233,12 +247,20 @@ void CovenGame::drawGameHud() {
     double mxd, myd; window().cursorPos(mxd, myd);
     vec2 mouse{float(mxd), float(myd)};
 
-    // ---- health bars over every wizard
-    for (auto& w : wizards_) {
+    // ---- health bars + identity badges over every wizard
+    // hotkeyOf[slot] = that wizard's 1-5 cast key if it's in my roster, else -1
+    // (mirrors the spell-bar's own numbering, cardRect()/keyPressed(Key::Num1+n)).
+    int hotkeyOf[proto::kMaxWizards];
+    std::fill(std::begin(hotkeyOf), std::end(hotkeyOf), -1);
+    for (int n = 0; n < int(roster_[myTeam_].size()); ++n) hotkeyOf[roster_[myTeam_][n]] = n;
+
+    for (int wi = 0; wi < int(wizards_.size()); ++wi) {
+        Wizard& w = wizards_[wi];
         if (!w.used || !w.alive) continue;
         vec2 s;
         if (!worldToScreen(w.pos + vec3(0, 2.4f, 0), s)) continue;
-        float frac = std::max(0.0f, w.hp / kRoles[w.role].maxHp);
+        const RoleDef& def = kRoles[w.role];
+        float frac = std::max(0.0f, w.hp / def.maxHp);
         ImVec2 lo{s.x - 24, s.y - 3}, hi{s.x + 24, s.y + 3};
         ImU32 border = w.team < 0        ? faded(255)
                      : w.team == myTeam_ ? gold(255)
@@ -248,6 +270,23 @@ void CovenGame::drawGameHud() {
         dl->AddRectFilled(lo, {lo.x + 48.0f * frac, hi.y},
                           ImColor(1.0f - frac * 0.7f, 0.2f + frac * 0.7f, 0.25f, 1.0f), 1.5f);
         dl->AddRect({lo.x - 1.5f, lo.y - 1.5f}, {hi.x + 1.5f, hi.y + 1.5f}, border, 2.0f);
+
+        // identity badge, docked to the bar's left: category-colored coin
+        // (same red/green/purple attack/support/control read as the spell-bar
+        // gems) holding either your hotkey digit or the role's initial —
+        // wizards are otherwise hard to tell apart at a glance mid-fight.
+        {
+            ImVec2 bp{lo.x - 15.0f, s.y};
+            char tag[2] = {(w.team == myTeam_ && hotkeyOf[wi] >= 0) ? char('1' + hotkeyOf[wi])
+                                                                     : def.name[0], 0};
+            dl->AddCircleFilled({bp.x + 1.5f, bp.y + 1.5f}, 10.0f, IM_COL32(6, 4, 12, 140));
+            dl->AddCircleFilled(bp, 10.0f, kCatColors[def.cat]);
+            dl->AddCircle(bp, 10.0f, gold(200), 0, 1.3f);
+            ImVec2 ts = F(fontHeader_)->CalcTextSizeA(14.0f, FLT_MAX, 0.0f, tag);
+            dl->AddText(F(fontHeader_), 14.0f, {bp.x - ts.x * 0.5f, bp.y - ts.y * 0.5f},
+                       IM_COL32(20, 14, 10, 255), tag);
+        }
+
         if (w.team < 0) {
             char label[48];
             std::snprintf(label, sizeof label, "%s%s — %s", isSpecial(w.role) ? "* " : "",

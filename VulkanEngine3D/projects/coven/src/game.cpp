@@ -27,6 +27,14 @@ static float lerpAngle(float a, float b, float k) {
 
 bool CovenGame::authority() { return !online_ || network().isHost(); }
 
+// RoleId and Sfx::Clip's Cast* entries are declared in the same order on
+// purpose (see sound.hpp), but index through this table rather than casting
+// so a future reordering of either enum fails loudly instead of misplaying.
+static const Sfx::Clip kCastClip[kRoleCount] = {
+    Sfx::Clip::CastEmber, Sfx::Clip::CastGale,   Sfx::Clip::CastBloom,  Sfx::Clip::CastWisp,
+    Sfx::Clip::CastThorn, Sfx::Clip::CastFrost,  Sfx::Clip::CastAldous, Sfx::Clip::CastKamnous,
+};
+
 vke::Entity* CovenGame::makePart(const char* name, vke::Primitive prim, const vec4& color,
                                  const vec3& pos, const vec3& scale) {
     auto& e = scene().createEntity(name);
@@ -148,6 +156,8 @@ void CovenGame::onStart() {
     renderer().setPostProcessShader("shaders/coven/fx.vert.spv", "shaders/coven/fx.frag.spv");
     renderer().setPostProcessEnabled(true);
 
+    sfx_.init();   // silently a no-op for the rest of the game if no audio device exists
+
     buildShared();
     buildForestSet();
     buildGraveyardSet();
@@ -252,8 +262,17 @@ void CovenGame::buildShared() {
     }
 }
 
+// Both build*Set functions register every piece through this so applyMap()
+// can later null/restore its mesh (see WorldPiece, game.hpp) instead of just
+// moving it off-world — the renderer has no frustum culling, so a parked
+// piece that still has a mesh is a fully wasted draw call every frame.
+static void addWorldPiece(std::vector<WorldPiece>& set, vke::Entity* e) {
+    auto* mr = e->get<vke::MeshRendererComponent>();
+    set.push_back({e, e->transform().position, mr ? mr->mesh : nullptr});
+}
+
 void CovenGame::buildForestSet() {
-    auto add = [&](vke::Entity* e) { forestSet_.emplace_back(e, e->transform().position); };
+    auto add = [&](vke::Entity* e) { addWorldPiece(forestSet_, e); };
 
     static const vec3 kTrees[] = {
         {6.0f, -3.0f, 1.00f}, {15.0f, 3.0f, 1.15f}, {3.0f, 9.0f, 0.90f},
@@ -302,7 +321,7 @@ void CovenGame::buildForestSet() {
 }
 
 void CovenGame::buildGraveyardSet() {
-    auto add = [&](vke::Entity* e) { graveSet_.emplace_back(e, e->transform().position); };
+    auto add = [&](vke::Entity* e) { addWorldPiece(graveSet_, e); };
     const vec4 stone{0.66f, 0.66f, 0.72f, 1}, darkStone{0.48f, 0.48f, 0.54f, 1};
 
     // crypts: big blockers with a little cross on the roof
@@ -380,13 +399,20 @@ void CovenGame::buildGraveyardSet() {
 void CovenGame::applyMap(int map) {
     if (map == currentMap_) return;
     currentMap_ = map;
-    auto place = [](std::vector<std::pair<vke::Entity*, vec3>>& set, bool active) {
-        for (auto& [e, home] : set)
-            e->transform().position = active ? home : home + vec3(0, -200.0f, 0);
+    // Both maps are always fully built; the inactive one is parked off-world
+    // AND stripped of its mesh (renderer has no culling — an unparked mesh
+    // still costs a full draw call even sitting 200 units under the arena).
+    auto place = [](std::vector<WorldPiece>& set, bool active) {
+        for (auto& piece : set) {
+            piece.e->transform().position = active ? piece.home : piece.home + vec3(0, -200.0f, 0);
+            if (auto* mr = piece.e->get<vke::MeshRendererComponent>())
+                mr->mesh = active ? piece.mesh : nullptr;
+        }
     };
     place(forestSet_, map == MapForest);
     place(graveSet_, map == MapGraveyard);
     obstacles_ = map == MapForest ? forestObs_ : graveObs_;
+    sfx_.setMap(map);
 
     auto* moonLight = moon_->get<vke::LightComponent>();
     auto* groundMr = ground_->get<vke::MeshRendererComponent>();
@@ -464,6 +490,10 @@ void CovenGame::initWizard(int i, int team, int role, const vec3& pos) {
     w.bobPhase = 0; w.bob = 0; w.castAnim = 0; w.aiThink = float(i) * 0.07f;
     w.faceYaw = glm::degrees(std::atan2(pos.x, pos.z));   // face the arena center
     w.dressedAs = -1;                // syncVisuals re-dresses (also revives corpses)
+    // restore the ring's mesh unconditionally: harmless if it was already
+    // set, required if this slot was parked (mesh cleared) by a past match
+    if (auto* mr = w.ring->get<vke::MeshRendererComponent>())
+        mr->mesh = renderer().primitive(vke::Primitive::Sphere);
 }
 
 void CovenGame::resetMatch(const Layout& layout) {
@@ -485,8 +515,12 @@ void CovenGame::resetMatch(const Layout& layout) {
             s.spot = layout.shrines[i].spot;
             s.wizard = slot;
             vec3 p = kShrineSpots[s.spot];
-            s.parts[0]->transform().position = p + vec3(0, 0.04f, 0);
-            for (int k = 0; k < 3; ++k) {
+            if (auto* mr = s.parts[0]->get<vke::MeshRendererComponent>())
+                mr->mesh = renderer().primitive(vke::Primitive::Sphere);   // restore: may have
+            s.parts[0]->transform().position = p + vec3(0, 0.04f, 0);     // been parked unused
+            for (int k = 0; k < 3; ++k) {                                 // by a previous match
+                if (auto* mr = s.parts[1 + k]->get<vke::MeshRendererComponent>())
+                    mr->mesh = renderer().primitive(vke::Primitive::Cube);
                 float a = glm::radians(90.0f + 120.0f * float(k));
                 s.parts[1 + k]->transform().position = p + vec3(std::cos(a) * 2.2f, 0.55f, std::sin(a) * 2.2f);
             }
@@ -494,16 +528,21 @@ void CovenGame::resetMatch(const Layout& layout) {
             initWizard(slot, -1, layout.shrines[i].role, p);
         } else {
             s.wizard = -1;
-            for (auto* part : s.parts) part->transform().position = {0, -100, 0};
+            for (auto* part : s.parts) {   // parts[4] is a light: no MeshRendererComponent,
+                part->transform().position = {0, -100, 0};   // so the mesh clear below is a no-op
+                if (auto* mr = part->get<vke::MeshRendererComponent>()) mr->mesh = nullptr;
+            }
             Wizard& w = wizards_[slot];
             w.used = false; w.alive = false;
             w.ring->transform().position = {0, -100, 0};
             w.visual->transform().position = {0, -100, 0};
+            if (auto* mr = w.ring->get<vke::MeshRendererComponent>()) mr->mesh = nullptr;
+            if (auto* smr = w.visual->get<vke::SkinnedMeshRendererComponent>()) smr->model = nullptr;
         }
     }
 
     for (auto& b : bolts_)    deactivateBolt(b);
-    for (auto& fx : effects_) { fx.active = false; fx.e->transform().position = {0, -100, 0}; }
+    for (auto& fx : effects_) deactivateEffect(fx);
     for (auto& bl : blasts_)  bl.active = false;
     for (auto& d : dmgNumbers_) d.active = false;
     killFeed_.clear();
@@ -566,6 +605,8 @@ void CovenGame::spawnEffect(const vec3& pos, float r0, float r1, float dur, cons
         fx.active = true; fx.sphere = sphere;
         fx.t = 0; fx.dur = dur; fx.r0 = r0; fx.r1 = r1;
         fx.pos = pos; fx.pos.y = y;
+        if (auto* mr = fx.e->get<vke::MeshRendererComponent>())
+            mr->mesh = renderer().primitive(vke::Primitive::Sphere);
         setColor(fx.e, color);
         return;
     }
@@ -583,6 +624,13 @@ void CovenGame::spawnDamageNumber(const vec3& pos, float amount, bool good) {
 void CovenGame::deactivateBolt(Projectile& b) {
     b.active = false;
     b.e->transform().position = {0, -100, 0};
+    if (auto* mr = b.e->get<vke::MeshRendererComponent>()) mr->mesh = nullptr;
+}
+
+void CovenGame::deactivateEffect(Effect& fx) {
+    fx.active = false;
+    fx.e->transform().position = {0, -100, 0};
+    if (auto* mr = fx.e->get<vke::MeshRendererComponent>()) mr->mesh = nullptr;
 }
 
 void CovenGame::spawnBolts(const Wizard& w, const vec3& target) {
@@ -605,6 +653,8 @@ void CovenGame::spawnBolts(const Wizard& w, const vec3& target) {
             b.damage = damage; b.life = def.boltLife; b.trailT = 0;
             b.pos = w.pos + vec3(dir.x, 0, dir.y) * 0.7f; b.pos.y = 1.05f;
             b.vel = vec3(dir.x, 0, dir.y) * def.boltSpeed;
+            if (auto* mr = b.e->get<vke::MeshRendererComponent>())
+                mr->mesh = renderer().primitive(vke::Primitive::Sphere);
             setColor(b.e, color);
             // comet look: stretch the bolt along its flight direction
             b.e->transform().rotation = {0, glm::degrees(std::atan2(-dir.x, -dir.y)), 0};
@@ -685,6 +735,7 @@ void CovenGame::castSpell(int wi, vec3 target, bool remoteVisualOnly) {
     }
 
     spawnEffect(w.pos, 0.3f, 0.9f, 0.2f, {1, 1, 1, 1}, 0.09f);
+    sfx_.play(kCastClip[w.role], w.pos, isSpecial(w.role) ? 1.1f : 0.85f);
     w.cd = def.cooldown;
     w.castAnim = chars_[w.dressedAs >= 0 ? w.dressedAs : 0].castDur * 0.8f;
 
@@ -703,6 +754,7 @@ void CovenGame::updateBlasts(float dt) {
         const RoleDef& def = kRoles[bl.role];
         vec4 burst = bl.role == RThorn ? vec4(0.55f, 0.25f, 0.85f, 1) : vec4(0.55f, 0.80f, 1.0f, 1);
         spawnEffect(bl.pos, def.areaR * 0.4f, def.areaR, 0.35f, burst);
+        sfx_.play(Sfx::Clip::BlastResolve, bl.pos);
         if (!authority()) continue;
         for (auto& t : wizards_) {
             if (!t.used || !t.alive || t.team < 0 || t.team == bl.team) continue;
@@ -787,6 +839,7 @@ void CovenGame::handleInput() {
             wizards_[group[k]].moving = true;
         }
         spawnEffect(cursor_, 0.7f, 0.15f, 0.3f, {0.3f, 0.9f, 1.0f, 1});
+        sfx_.play(Sfx::Clip::UiClick, cursor_, 0.30f);
     }
 
     lmbWas_ = lmb; rmbWas_ = rmb;
@@ -1006,6 +1059,7 @@ void CovenGame::updateBolts(float dt) {
                         if (w.team == myTeam_) hitFlash_ = 0.3f;
                     }
                     spawnEffect(w.pos, 0.3f, 1.1f, 0.25f, {1.0f, 0.5f, 0.2f, 1});
+                    sfx_.play(Sfx::Clip::Impact, w.pos);
                     dead = true;
                     break;
                 }
@@ -1019,7 +1073,7 @@ void CovenGame::updateEffects(float dt) {
     for (auto& fx : effects_) {
         if (!fx.active) continue;
         fx.t += dt;
-        if (fx.t >= fx.dur) { fx.active = false; fx.e->transform().position = {0, -100, 0}; continue; }
+        if (fx.t >= fx.dur) { deactivateEffect(fx); continue; }
         float k = 1.0f - std::pow(1.0f - fx.t / fx.dur, 3.0f);
         float r = glm::mix(fx.r0, fx.r1, k);
         fx.e->transform().position = fx.pos;
@@ -1056,6 +1110,7 @@ void CovenGame::onRecruit(int shrineIdx, int team, bool announceEffects) {
     roster_[team].push_back(s.wizard);
     if (announceEffects) {
         spawnEffect(kShrineSpots[s.spot], 0.5f, 3.2f, 0.6f, {1.0f, 0.85f, 0.4f, 1});
+        sfx_.play(Sfx::Clip::Recruit, kShrineSpots[s.spot]);
         if (team == myTeam_) recruitFlash_ = 4.0f;
         killFeed_.emplace_back(std::string(kRoles[w.role].name) +
                                (team == myTeam_ ? " joins your coven" : " joins the enemy"), 4.0f);
@@ -1074,10 +1129,15 @@ void CovenGame::addKillFeed(const Wizard& w) {
 void CovenGame::onWizardDeath(Wizard& w) {
     w.selected = false;
     spawnEffect(w.pos, 0.4f, 1.6f, 0.5f, {0.4f, 0.4f, 0.45f, 1});
+    sfx_.play(Sfx::Clip::Death, w.pos);
     if (w.team == myTeam_) hitFlash_ = 0.5f;
     addKillFeed(w);
-    // the puppet plays its death animation and stays as the memorial
+    // the puppet plays its death animation and stays as the memorial; the
+    // ring (selection/status disc) is done for the match, so park it AND
+    // clear its mesh — it would otherwise sit as a free permanent draw call
+    // under the map for the rest of the fight (the renderer has no culling).
     w.ring->transform().position = {0, -100, 0};
+    if (auto* mr = w.ring->get<vke::MeshRendererComponent>()) mr->mesh = nullptr;
     if (w.dressedAs >= 0) {
         auto* smr = w.visual->get<vke::SkinnedMeshRendererComponent>();
         smr->loop = false;
@@ -1100,6 +1160,10 @@ void CovenGame::updateDeaths() {
     if (gameOver_ == 0) {
         if (aliveCount(0) == 0) gameOver_ = 1;
         else if (aliveCount(1) == 0) gameOver_ = 2;
+        if (gameOver_ != 0) {   // this branch only ever runs on the transition frame
+            bool won = gameOver_ == (myTeam_ == 0 ? 2 : 1);
+            sfx_.playUi(won ? Sfx::Clip::Victory : Sfx::Clip::Defeat);
+        }
     }
 }
 
@@ -1255,6 +1319,7 @@ void CovenGame::onUpdate(float dt) {
 
     updateEffects(dt);
     syncVisuals(dt);
+    sfx_.update(dt, camFocus_, camera_->transform().right(), kArenaHalf);
 
     for (auto& d : dmgNumbers_)
         if (d.active && (d.t += dt) > 1.0f) d.active = false;

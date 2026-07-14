@@ -5,11 +5,21 @@
 // the layout and collision can be unit-tested headlessly; main.cpp turns
 // each Box into an entity.
 //
-// Layout (44x44, walled, Y-up): a central 12x12 deck at y=3 with a staircase
-// on each side, four corner platforms at y=2.2 (tall enough to walk under)
-// with their own stairs, plus crates and pillars for ground cover. All steps
-// rise <= 0.5 so the movement controller's step-up assist walks them without
-// jumping; crates are jumpable (1.2 < jump apex ~1.5).
+// Layout (44x44, walled, Y-up), three levels deep:
+//   * Ground: an open midfield with chest-high L-walls on the diagonals,
+//     crates and pillars for cover, a walled-in room under the central deck
+//     ("the vault" — lantern-lit, a doorway and a window band per side), and
+//     a hallway ring around the whole perimeter: the space under the wall
+//     bridges, enclosed by an inner wall with central doorways and
+//     shoot-through window parapets, opening into the under-platform corner
+//     rooms at the intersections.
+//   * y=2.2: four corner platforms joined by the wall-side bridges (the
+//     hallway roofs) into a full elevated ring.
+//   * y=3: the central 12x12 deck with a staircase on each side.
+// All steps rise <= 0.5 so the movement controller's step-up assist walks
+// them without jumping; crates are jumpable (1.2 < jump apex ~1.5). Window
+// bands are shoot-through only: eye height 1.62 clears the 1.15 sill, but
+// the gap under the 1.9 ceiling is too short to climb through.
 
 #include <glm/glm.hpp>
 
@@ -80,6 +90,8 @@ struct Box {
     float specular  = 0.20f;
     bool  solid     = true; // false = visual trim only (no collider)
     Mat   mat       = MatPlain;
+    glm::vec3 emissive{0.0f};      // self-glow color (deck trim strips)
+    float emissivePower = 1.0f;
 };
 
 // A decorative model with a box collider: cover props (barrels, crates,
@@ -162,11 +174,16 @@ inline MapData buildMap() {
         for (int sz : {-1, 1})
             add({{4.9f * sx, 1.35f, 4.9f * sz}, {0.9f, 2.7f, 0.9f}, cPillar, 24, 0.2f,
                  true, MatWall});
-    // Glowing edge trim (visual only).
-    add({{0, 3.06f, -6.02f}, {12.3f, 0.12f, 0.14f}, cTrim, 8, 0.05f, false});
-    add({{0, 3.06f,  6.02f}, {12.3f, 0.12f, 0.14f}, cTrim, 8, 0.05f, false});
-    add({{-6.02f, 3.06f, 0}, {0.14f, 0.12f, 12.3f}, cTrim, 8, 0.05f, false});
-    add({{ 6.02f, 3.06f, 0}, {0.14f, 0.12f, 12.3f}, cTrim, 8, 0.05f, false});
+    // Glowing edge trim (visual only) — actually emissive, reads at any light.
+    const glm::vec3 eTrim{1.0f, 0.45f, 0.12f};
+    add({{0, 3.06f, -6.02f}, {12.3f, 0.12f, 0.14f}, cTrim, 8, 0.05f, false,
+         MatPlain, eTrim, 1.6f});
+    add({{0, 3.06f,  6.02f}, {12.3f, 0.12f, 0.14f}, cTrim, 8, 0.05f, false,
+         MatPlain, eTrim, 1.6f});
+    add({{-6.02f, 3.06f, 0}, {0.14f, 0.12f, 12.3f}, cTrim, 8, 0.05f, false,
+         MatPlain, eTrim, 1.6f});
+    add({{ 6.02f, 3.06f, 0}, {0.14f, 0.12f, 12.3f}, cTrim, 8, 0.05f, false,
+         MatPlain, eTrim, 1.6f});
 
     // One staircase to the deck per side: 6 solid steps, each rising 0.5,
     // 0.9 deep, flush with the deck edge (|z| or |x| = 6).
@@ -206,6 +223,118 @@ inline MapData buildMap() {
         }
     }
 
+    // Perimeter ring: a wall-side bridge along each wall at platform height
+    // (top y = 2.2, underside 1.9 — walkable under, same as the platforms),
+    // butted flush against the outer edges of the two corner platforms it
+    // joins, with 3x3 squares filling the outermost map corners. Together
+    // with the platforms this is a complete elevated ring around the arena.
+    // The open spans between platforms get a low rail (0.32 — the step-up
+    // assist walks over it, so you can drop off anywhere) topped with a cool
+    // emissive strip: the blue counterpart to the deck's orange trim.
+    const glm::vec4 cRail{0.55f, 0.60f, 0.72f, 1.0f};
+    const glm::vec3 eRail{0.40f, 0.62f, 1.00f};
+    for (int s : {-1, 1}) {
+        const float w = 20.0f * s;   // bridge centerline (spans 18.5..21.5)
+        const float r = 18.56f * s;  // rail centerline, on the inner edge
+        add({{0, 2.05f, w}, {37, 0.3f, 3}, cPlat, 28, 0.30f, true, MatMetal});   // N/S
+        add({{w, 2.05f, 0}, {3, 0.3f, 37}, cPlat, 28, 0.30f, true, MatMetal});   // E/W
+        add({{0, 2.36f, r}, {23, 0.32f, 0.12f}, cRail, 24, 0.15f});
+        add({{r, 2.36f, 0}, {0.12f, 0.32f, 23}, cRail, 24, 0.15f});
+        add({{0, 2.565f, r}, {23, 0.09f, 0.10f}, cTrim, 8, 0.05f, false,
+             MatPlain, eRail, 1.5f});
+        add({{r, 2.565f, 0}, {0.10f, 0.09f, 23}, cTrim, 8, 0.05f, false,
+             MatPlain, eRail, 1.5f});
+        for (float leg : {-7.6f, 7.6f}) { // slim legs under the open spans
+            add({{leg, 0.95f, w}, {0.5f, 1.9f, 0.5f}, cPillar, 24, 0.2f, true, MatWall});
+            add({{w, 0.95f, leg}, {0.5f, 1.9f, 0.5f}, cPillar, 24, 0.2f, true, MatWall});
+        }
+    }
+    for (int sx : {-1, 1}) // corner squares between adjacent bridges + a leg
+        for (int sz : {-1, 1}) {
+            add({{20.0f * sx, 2.05f, 20.0f * sz}, {3, 0.3f, 3}, cPlat, 28, 0.30f,
+                 true, MatMetal});
+            add({{20.0f * sx, 0.95f, 20.0f * sz}, {0.5f, 1.9f, 0.5f}, cPillar, 24,
+                 0.2f, true, MatWall});
+        }
+
+    // Hallway ring: the space under each bridge (floor 0, ceiling 1.9 = the
+    // bridge underside, outer side = the perimeter wall) gets an inner wall
+    // and becomes a corridor. Each wall is a central 1.8 doorway between
+    // full-height piers, with window parapets in the open stretches — 1.15
+    // sills you shoot over from either side but cannot climb through (the
+    // 0.75 gap below the ceiling is shorter than the 1.7 player). The
+    // corridors open into the under-platform spaces at both ends, so the
+    // ground floor is a full lap of hallways with corner rooms — bridge legs
+    // and the old wall-lane barriers land inside as obstacles. A warm
+    // emissive strip runs along each ceiling (visual only).
+    auto corridorWall = [&add, &cWall, &cTrim, &eTrim](bool alongX, int s) {
+        const float d = 18.65f * s; // wall centerline; inner face at 18.5
+        auto seg = [&](float c, float len, float h) {
+            const glm::vec3 pos = alongX ? glm::vec3{c, h * 0.5f, d}
+                                         : glm::vec3{d, h * 0.5f, c};
+            const glm::vec3 scl = alongX ? glm::vec3{len, h, 0.3f}
+                                         : glm::vec3{0.3f, h, len};
+            add({pos, scl, cWall, 24, 0.20f, true, MatWall});
+        };
+        for (float m : {-1.0f, 1.0f}) {
+            seg(1.8f * m, 1.8f, 1.9f);  // door jambs (door spans +-0.9)
+            seg(4.2f * m, 3.0f, 1.15f); // window parapet
+            seg(6.6f * m, 1.8f, 1.9f);  // mid piers
+            seg(9.0f * m, 3.0f, 1.15f); // window parapet
+            seg(11.0f * m, 1.0f, 1.9f); // end piers, flush with the mouths
+        }
+        const glm::vec3 p = alongX ? glm::vec3{0, 1.83f, 20.0f * s}
+                                   : glm::vec3{20.0f * s, 1.83f, 0};
+        const glm::vec3 sc = alongX ? glm::vec3{23, 0.07f, 0.16f}
+                                    : glm::vec3{0.16f, 0.07f, 23};
+        add({p, sc, cTrim, 8, 0.05f, false, MatPlain, eTrim, 1.4f});
+    };
+    for (int s : {-1, 1}) {
+        corridorWall(true, s);
+        corridorWall(false, s);
+    }
+
+    // The vault: the under-deck space walled into a room (ceiling 2.7 = the
+    // deck underside, already lantern-lit). Per side: a 1.6 doorway and a
+    // 2.2 window band (open 1.15..1.9), rotationally placed so every door
+    // sits beside its side's staircase instead of behind it. The z-walls
+    // span the full 11.3 width; the x-walls butt against them inside.
+    auto roomWall = [&add, &cWall](bool alongX, float at, float halfLen,
+                                   float dc, float wc) {
+        auto seg = [&](float a, float b, float y0, float y1) {
+            if (b - a < 0.05f) return;
+            const glm::vec3 pos = alongX
+                ? glm::vec3{(a + b) * 0.5f, (y0 + y1) * 0.5f, at}
+                : glm::vec3{at, (y0 + y1) * 0.5f, (a + b) * 0.5f};
+            const glm::vec3 scl = alongX ? glm::vec3{b - a, y1 - y0, 0.3f}
+                                         : glm::vec3{0.3f, y1 - y0, b - a};
+            add({pos, scl, cWall, 24, 0.20f, true, MatWall});
+        };
+        const float d0 = dc - 0.8f, d1 = dc + 0.8f;   // doorway
+        const float w0 = wc - 1.1f, w1 = wc + 1.1f;   // window band
+        seg(-halfLen, std::min(d0, w0), 0.0f, 2.7f);
+        seg(std::min(d1, w1), std::max(d0, w0), 0.0f, 2.7f);
+        seg(std::max(d1, w1), halfLen, 0.0f, 2.7f);
+        seg(w0, w1, 0.0f, 1.15f); // sill under the window
+        seg(w0, w1, 1.9f, 2.7f);  // lintel above it
+    };
+    roomWall(true, -5.5f, 5.65f, 3.3f, -3.0f);  // north wall
+    roomWall(true, 5.5f, 5.65f, -3.3f, 3.0f);   // south
+    roomWall(false, 5.5f, 5.35f, 3.3f, -3.0f);  // east
+    roomWall(false, -5.5f, 5.35f, -3.3f, 3.0f); // west
+
+    // Chest-high L-walls on the four diagonals between deck and corner
+    // platforms: hard corners to fight around in the otherwise open
+    // midfield. 1.3 high — shoot over standing (eye 1.62), hop on top
+    // (apex ~1.5). The arms butt at x = 9.75 (flush, no overlap).
+    for (int sx : {-1, 1})
+        for (int sz : {-1, 1}) {
+            add({{11.35f * sx, 0.65f, 9.5f * sz}, {3.2f, 1.3f, 0.5f}, cWall, 24,
+                 0.20f, true, MatWall});
+            add({{9.5f * sx, 0.65f, 11.1f * sz}, {0.5f, 1.3f, 3.2f}, cWall, 24,
+                 0.20f, true, MatWall});
+        }
+
     // Ground cover, all KayKit props (rotationally symmetric so no side is
     // favored). Everything low is jumpable (< 1.5 apex); barriers are 1.26
     // high — shoot over them, hide behind them.
@@ -224,9 +353,11 @@ inline MapData buildMap() {
     prop({kBoxL, { 12.0f, 0, 0}, 90,  0.8f, {1.25f, 1.2f, 1.25f}});
     prop({kBoxL, {-12.0f, 0, 0}, 270, 0.8f, {1.25f, 1.2f, 1.25f}});
 
-    // Big stacked-box piles near opposite walls (cover/vantage, not routes).
-    prop({kBoxes, { 18.0f, 0, -9.0f}, 0,   0.62f, {2.2f, 2.1f, 2.3f}});
-    prop({kBoxes, {-18.0f, 0,  9.0f}, 180, 0.62f, {2.2f, 2.1f, 2.3f}});
+    // Big stacked-box piles beside the east/west bridges (tucked inside the
+    // ring so they don't clip its 1.9 underside). Their 2.1 top is a jump
+    // away from the 2.2 bridge — a mid-wall shortcut onto the ring.
+    prop({kBoxes, { 17.0f, 0, -5.0f}, 0,   0.62f, {2.2f, 2.1f, 2.3f}});
+    prop({kBoxes, {-17.0f, 0,  5.0f}, 180, 0.62f, {2.2f, 2.1f, 2.3f}});
 
     // Mid crates flanking the north/south stair lanes.
     prop({kCrates, { 3.6f, 0, -13.5f}, 0,  0.75f, {1.60f, 1.6f, 1.70f}});
@@ -253,15 +384,16 @@ inline MapData buildMap() {
     prop({kTable, { 2.8f, 0, 0}, 0, 0.9f, {1.85f, 0.9f, 3.65f}});
     prop({kTable, {-2.8f, 0, 0}, 0, 0.9f, {1.85f, 0.9f, 3.65f}});
 
-    // Spawn points: the four corner platform tops plus the four mid-edges on
-    // the ground, all facing the center.
+    // Spawn points: the four corner platform tops plus four inside the
+    // hallway ring (behind each central doorway — protected, one step from
+    // the arena), all facing the center.
     for (int sx : {-1, 1})
         for (int sz : {-1, 1}) {
             const glm::vec3 p{15.0f * sx, 2.2f, 15.0f * sz};
             m.spawns.push_back({p, yawTowardCenter(p)});
         }
-    for (const glm::vec3 p : {glm::vec3{0, 0, -18.5f}, glm::vec3{0, 0, 18.5f},
-                              glm::vec3{-18.5f, 0, 0}, glm::vec3{18.5f, 0, 0}})
+    for (const glm::vec3 p : {glm::vec3{0, 0, -20.1f}, glm::vec3{0, 0, 20.1f},
+                              glm::vec3{-20.1f, 0, 0}, glm::vec3{20.1f, 0, 0}})
         m.spawns.push_back({p, yawTowardCenter(p)});
 
     return m;

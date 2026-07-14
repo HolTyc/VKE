@@ -74,7 +74,7 @@ void Application::run() {
         bool editorActive = config_.editor && editorVisible_;
         if (editor_ && editorActive) editor_->processInput(*this, dt);
 
-        if (VkCommandBuffer cmd = renderer_->beginFrame()) {
+        if (VkCommandBuffer cmd = renderer_->beginFrame(*scene_)) {
             if (editor_) {
                 editor_->beginFrame();
                 if (editorActive) editor_->buildUI(*this);

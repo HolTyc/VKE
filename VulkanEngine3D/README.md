@@ -10,7 +10,7 @@ top of it (`projects/`).
 ## Setup (Debian/Ubuntu)
 
 ```bash
-./setup.sh
+./scripts/setup.sh
 ```
 
 or manually:
@@ -33,13 +33,14 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j$(nproc)
 ```
 
-Every project binary lands directly in `build/`:
+Every compiled project binary lands directly in `build/`:
 
 ```bash
-./build/sandbox      # minimal example scene
 ./build/backrooms    # The Backrooms — Level 0
-./build/netdemo      # peer-to-peer multiplayer demo (host / join by PIN)
-./build/vke-editor   # project editor with hot-reloaded C++ scripting
+./build/coven        # networked action game
+./build/netdemo      # peer-to-peer networking example
+./build/shooter      # networked arena shooter
+./build/vke-editor projects/first_game
 ```
 
 Use `-DCMAKE_BUILD_TYPE=Debug` (e.g. configure a separate `build-debug/`
@@ -52,7 +53,8 @@ cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug
 cmake --build build-debug -j$(nproc)
 ```
 
-`run.sh` runs the configure/build/launch sequence for the sandbox in one go.
+`./scripts/build.sh` is the maintained configure/build shortcut. Override
+`VKE_BUILD_DIR`, `VKE_BUILD_TYPE`, or `VKE_JOBS` when needed.
 
 ## Multiplayer (peer-to-peer)
 
@@ -75,16 +77,22 @@ input, and run in Play mode.
 See [docs/Scripting.md](docs/Scripting.md) for the full scripting guide with
 examples.
 
+## Lighting and shadows
+
+VKE's core forward renderer supports up to eight directional, point, and spot
+lights with range/cone attenuation, Blinn-Phong specular lighting, normal,
+specular, albedo, and emissive maps. A double-buffered 2048x2048 depth pass
+adds filtered shadows for the first shadow-enabled directional or spot light.
+Static and skinned meshes cast and receive shadows by default; all controls,
+including distance and bias, are available on the components and in the
+Inspector. Point lights remain unshadowed because omnidirectional shadows
+require six depth views.
+
 ## Projects
 
-### sandbox
-
-A minimal scene (`projects/sandbox/`) demonstrating the basic engine API —
-a good starting point for new projects.
-
-```bash
-./build/sandbox
-```
+Every application is self-contained under `projects/<name>/`; see
+[projects/README.md](projects/README.md) for the compiled and editor project
+index.
 
 ### backrooms — The Backrooms, Level 0
 
@@ -116,34 +124,21 @@ reconfigure; new files inside an existing project do not).
 
 ```
 .
-├── CMakeLists.txt           # build + GLSL→SPIR-V compilation + FetchContent deps
-├── setup.sh                 # apt dependency installer
-├── run.sh                   # configure + build + run sandbox
-├── cmake/VkeProject.cmake   # vke_add_project() helper
-├── assets/
-│   └── shaders/             # engine GLSL sources, compiled to build/assets/shaders/*.spv
-│       ├── basic.vert/.frag # default Blinn-Phong forward shader
-│       └── toon.vert/.frag  # example custom shader
-├── engine/
-│   ├── include/vke/         # public API
-│   │   ├── vke.hpp          # single include for engine users
-│   │   ├── Application.hpp  # engine entry point + game loop / event loop
-│   │   ├── Window.hpp       # GLFW wrapper
-│   │   ├── Renderer3D.hpp   # forward renderer facade + post-processing
-│   │   ├── Scene.hpp        # entity container
-│   │   ├── Entity.hpp       # component holder
-│   │   ├── Components.hpp   # Transform, Camera, Light, MeshRenderer, Material
-│   │   ├── Mesh.hpp         # GPU mesh + OBJ loader + primitives
-│   │   ├── EditorGUI.hpp    # ImGui editor layer
-│   │   └── vulkan/          # backend (advanced users only)
-│   │       ├── Context.hpp     # instance/device/queues/helpers
-│   │       ├── Swapchain.hpp   # swapchain + depth + render pass + sync
-│   │       ├── Pipeline.hpp    # graphics pipeline from SPIR-V pair
-│   │       └── PostProcess.hpp # offscreen target + fullscreen filter pass
-│   └── src/                 # implementations (core/, vulkan/, scene/, render/, editor/)
-└── projects/
-    ├── sandbox/             # minimal example app
-    └── backrooms/           # The Backrooms — Level 0
+├── CMakeLists.txt           # repository build entry point
+├── assets/shaders/         # engine-owned GLSL
+├── cmake/                  # reusable CMake helpers
+├── docs/                   # user and scripting guides
+├── engine/                 # VKE public headers, implementation, and tests
+├── editor/                 # standalone editor and project templates
+├── projects/               # one self-contained directory per application
+│   ├── README.md           # project index and conventions
+│   ├── backrooms/
+│   ├── coven/
+│   ├── first_game/
+│   ├── netdemo/
+│   └── shooter/
+├── scripts/                # maintained setup/build automation
+└── tools/                  # standalone support tools
 ```
 
 ## Quick start (writing a new app)

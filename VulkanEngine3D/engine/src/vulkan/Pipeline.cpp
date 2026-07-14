@@ -13,7 +13,8 @@ Pipeline::Pipeline(VulkanContext& ctx,
                    VkPipelineLayout layout,
                    const std::string& vertSpvPath,
                    const std::string& fragSpvPath,
-                   bool skinned)
+                   bool skinned,
+                   bool depthOnly)
     : ctx_(ctx) {
     VkShaderModule vertModule = createShaderModule(readFile(vertSpvPath));
     VkShaderModule fragModule = createShaderModule(readFile(fragSpvPath));
@@ -30,8 +31,11 @@ Pipeline::Pipeline(VulkanContext& ctx,
 
     std::vector<VkVertexInputBindingDescription> bindings = {Vertex::bindingDescription()};
     auto baseAttrs = Vertex::attributeDescriptions();
-    std::vector<VkVertexInputAttributeDescription> attributes(baseAttrs.begin(),
-                                                              baseAttrs.end());
+    std::vector<VkVertexInputAttributeDescription> attributes;
+    if (depthOnly)
+        attributes.push_back(baseAttrs[0]); // shadow shader reads position only
+    else
+        attributes.assign(baseAttrs.begin(), baseAttrs.end());
     if (skinned) {
         bindings.push_back(SkinVertex::bindingDescription());
         for (const auto& attr : SkinVertex::attributeDescriptions())
@@ -59,9 +63,10 @@ Pipeline::Pipeline(VulkanContext& ctx,
     rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
     rasterizer.lineWidth = 1.0f;
     // No culling: keeps arbitrary OBJ files and generated meshes visible without
-    // winding-order headaches. Tighten to BACK_BIT for production scenes.
+    // winding-order headaches. Shadow casters follow the same mesh contract.
     rasterizer.cullMode = VK_CULL_MODE_NONE;
     rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    rasterizer.depthBiasEnable = depthOnly ? VK_TRUE : VK_FALSE;
 
     VkPipelineMultisampleStateCreateInfo multisample{};
     multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
@@ -81,14 +86,15 @@ Pipeline::Pipeline(VulkanContext& ctx,
 
     VkPipelineColorBlendStateCreateInfo colorBlend{};
     colorBlend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    colorBlend.attachmentCount = 1;
-    colorBlend.pAttachments = &blendAttachment;
+    colorBlend.attachmentCount = depthOnly ? 0u : 1u;
+    colorBlend.pAttachments = depthOnly ? nullptr : &blendAttachment;
 
-    std::array<VkDynamicState, 2> dynamicStates = {VK_DYNAMIC_STATE_VIEWPORT,
-                                                   VK_DYNAMIC_STATE_SCISSOR};
+    std::array<VkDynamicState, 3> dynamicStates = {
+        VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
+        VK_DYNAMIC_STATE_DEPTH_BIAS};
     VkPipelineDynamicStateCreateInfo dynamicState{};
     dynamicState.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    dynamicState.dynamicStateCount = static_cast<uint32_t>(dynamicStates.size());
+    dynamicState.dynamicStateCount = depthOnly ? 3u : 2u;
     dynamicState.pDynamicStates = dynamicStates.data();
 
     VkGraphicsPipelineCreateInfo info{};

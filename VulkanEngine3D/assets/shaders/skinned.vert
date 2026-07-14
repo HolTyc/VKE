@@ -30,6 +30,8 @@ layout(set = 0, binding = 0) uniform GlobalUBO {
     vec4 ambient;
     Light lights[8];
     int lightCount;
+    mat4 shadowViewProj;
+    vec4 shadowParams;
 } ubo;
 
 layout(set = 1, binding = 0) uniform Bones {
@@ -39,7 +41,8 @@ layout(set = 1, binding = 0) uniform Bones {
 layout(push_constant) uniform Push {
     mat4 model;
     vec4 albedo;
-    vec4 params; // x = shininess, y = specular strength
+    vec4 params;   // x = shininess, y = specular strength, z = uv scale
+    vec4 emissive; // rgb = emissive color * intensity, w = normal-map strength
 } push;
 
 void main() {

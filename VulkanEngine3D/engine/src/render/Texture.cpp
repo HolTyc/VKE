@@ -94,30 +94,35 @@ void fillImage(VulkanContext& ctx, VkImage image, const unsigned char* rgba,
 
 } // namespace
 
-Texture::Texture(VulkanContext& ctx, VkDescriptorPool pool, VkDescriptorSetLayout layout,
-                 const std::string& path)
-    : ctx_(ctx) {
+std::string Texture::pathOf(const std::shared_ptr<Texture>& t) {
+    if (t && t->source.rfind("texture:", 0) == 0) return t->source.substr(8);
+    return {};
+}
+
+Texture::Texture(VulkanContext& ctx, const std::string& path,
+                 const TextureSettings& settings)
+    : ctx_(ctx), settings_(settings) {
     int w = 0, h = 0, channels = 0;
     stbi_uc* pixels = stbi_load(path.c_str(), &w, &h, &channels, 4);
     if (!pixels)
         throw std::runtime_error("Failed to load texture '" + path + "'");
     width_ = static_cast<uint32_t>(w);
     height_ = static_cast<uint32_t>(h);
-    upload(pixels, pool, layout);
+    upload(pixels);
     stbi_image_free(pixels);
-    source = "file:" + path;
 }
 
-Texture::Texture(VulkanContext& ctx, VkDescriptorPool pool, VkDescriptorSetLayout layout,
-                 const unsigned char* rgba, uint32_t width, uint32_t height)
-    : ctx_(ctx), width_(width), height_(height) {
-    upload(rgba, pool, layout);
+Texture::Texture(VulkanContext& ctx, const unsigned char* rgba, uint32_t width,
+                 uint32_t height, const TextureSettings& settings)
+    : ctx_(ctx), settings_(settings), width_(width), height_(height) {
+    upload(rgba);
 }
 
-void Texture::upload(const unsigned char* rgba, VkDescriptorPool pool,
-                     VkDescriptorSetLayout layout) {
-    // Albedo inputs are sRGB-encoded; an SRGB view makes sampling linear.
-    const VkFormat format = VK_FORMAT_R8G8B8A8_SRGB;
+void Texture::upload(const unsigned char* rgba) {
+    // sRGB view = the shader samples linear values; UNORM = bytes pass
+    // through untouched (normal maps and other data maps need that).
+    const VkFormat format =
+        settings_.srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
 
     // Mip chain only where linear blits are supported (they are on desktop
     // drivers and lavapipe; anything exotic just gets one level).
@@ -127,9 +132,10 @@ void Texture::upload(const unsigned char* rgba, VkDescriptorPool pool,
         (props.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT) &&
         (props.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_SRC_BIT) &&
         (props.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_DST_BIT);
-    mipLevels_ = canBlit ? static_cast<uint32_t>(
-                               std::floor(std::log2(std::max(width_, height_)))) + 1
-                         : 1;
+    mipLevels_ = (settings_.mipmaps && canBlit)
+                     ? static_cast<uint32_t>(
+                           std::floor(std::log2(std::max(width_, height_)))) + 1
+                     : 1;
 
     ctx_.createImage(width_, height_, format, VK_IMAGE_TILING_OPTIMAL,
                      VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
@@ -138,34 +144,28 @@ void Texture::upload(const unsigned char* rgba, VkDescriptorPool pool,
     fillImage(ctx_, image_, rgba, width_, height_, mipLevels_);
     view_ = ctx_.createImageView(image_, format, VK_IMAGE_ASPECT_COLOR_BIT, mipLevels_);
 
+    const VkFilter filter = settings_.nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+    const VkSamplerAddressMode address = settings_.clamp
+                                             ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE
+                                             : VK_SAMPLER_ADDRESS_MODE_REPEAT;
     VkSamplerCreateInfo sampler{};
     sampler.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    sampler.magFilter = VK_FILTER_LINEAR;
-    sampler.minFilter = VK_FILTER_LINEAR;
-    sampler.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-    sampler.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    sampler.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    sampler.magFilter = filter;
+    sampler.minFilter = filter;
+    sampler.mipmapMode = settings_.nearest ? VK_SAMPLER_MIPMAP_MODE_NEAREST
+                                           : VK_SAMPLER_MIPMAP_MODE_LINEAR;
+    sampler.addressModeU = address;
+    sampler.addressModeV = address;
+    sampler.addressModeW = address;
     sampler.maxLod = static_cast<float>(mipLevels_);
-    sampler.anisotropyEnable = VK_FALSE; // feature not enabled on the device
+    // Anisotropic filtering wherever the device offers it (sharpens tiled
+    // floors seen at grazing angles); pointless for point-filtered pixel art.
+    if (ctx_.enabledFeatures.samplerAnisotropy && !settings_.nearest) {
+        sampler.anisotropyEnable = VK_TRUE;
+        sampler.maxAnisotropy =
+            std::min(8.0f, ctx_.properties.limits.maxSamplerAnisotropy);
+    }
     VK_CHECK(vkCreateSampler(ctx_.device, &sampler, nullptr, &sampler_));
-
-    VkDescriptorSetAllocateInfo alloc{};
-    alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    alloc.descriptorPool = pool;
-    alloc.descriptorSetCount = 1;
-    alloc.pSetLayouts = &layout;
-    VK_CHECK(vkAllocateDescriptorSets(ctx_.device, &alloc, &set_));
-
-    VkDescriptorImageInfo imageInfo{sampler_, view_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    VkWriteDescriptorSet write{};
-    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    write.dstSet = set_;
-    write.dstBinding = 0;
-    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    write.descriptorCount = 1;
-    write.pImageInfo = &imageInfo;
-    vkUpdateDescriptorSets(ctx_.device, 1, &write, 0, nullptr);
 }
 
 Texture::~Texture() {
@@ -173,7 +173,6 @@ Texture::~Texture() {
     vkDestroyImageView(ctx_.device, view_, nullptr);
     vkDestroyImage(ctx_.device, image_, nullptr);
     vkFreeMemory(ctx_.device, memory_, nullptr);
-    // set_ is returned to the pool when the pool is destroyed/reset.
 }
 
 } // namespace vke

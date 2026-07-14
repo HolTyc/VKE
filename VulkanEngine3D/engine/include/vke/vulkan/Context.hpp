@@ -30,6 +30,7 @@ public:
     VkCommandPool    commandPool    = VK_NULL_HANDLE;
 
     VkPhysicalDeviceProperties properties{};
+    VkPhysicalDeviceFeatures   enabledFeatures{}; // features actually enabled on `device`
 
     void waitIdle() const;
 

@@ -28,6 +28,7 @@
 // the arena (Map.hpp) is pure data; sounds (Sfx.*) are synthesized, no
 // assets. HUD and menus are ImGui via onGui().
 
+#include "Bake.hpp"
 #include "Characters.hpp"
 #include "Map.hpp"
 #include "Movement.hpp"
@@ -104,8 +105,9 @@ private:
     void onStart() override {
         using namespace vke;
 
-        renderer().ambientLight = {0.10f, 0.11f, 0.14f};
-        renderer().clearColor   = {0.050f, 0.065f, 0.10f, 1.0f};
+        renderer().ambientLight = {0.115f, 0.13f, 0.17f}; // dusk-sky bounce
+        renderer().clearColor   = {0.050f, 0.065f, 0.10f, 1.0f}; // behind the dome
+
 
         // The 9 KayKit player characters (all peers must ship the same
         // assets — they arrive with the build, like the map).
@@ -113,18 +115,46 @@ private:
 
         // Arena surfaces sample tileable textures through the "level" shader
         // (world-space box mapping — UVs in world units, no stretching on
-        // scaled cubes). params.z carries tiles-per-world-unit.
+        // scaled cubes). params.z carries tiles-per-world-unit. Normal and
+        // specular maps are baked from the photos at startup (Bake.hpp), so
+        // every surface gets per-texel relief and shine for free.
         renderer().registerShader("level", "shaders/shooter/level.vert.spv",
                                   "shaders/shooter/level.frag.spv");
+
+        // Sky dome: a huge sphere shaded by view direction only (sky.frag —
+        // dusk gradient + sun disc + stars; the sun is read from the UBO's
+        // directional light so it tracks the scene sun). We render its inside
+        // faces because back-face culling is off; radius 150 stays within the
+        // 200 far plane from anywhere a camera can be.
+        renderer().registerShader("sky", "shaders/shooter/sky.vert.spv",
+                                  "shaders/shooter/sky.frag.spv");
+        auto& sky = scene().createEntity("sky");
+        sky.transform().scale = glm::vec3(300.0f);
+        auto& skyMr = sky.add<MeshRendererComponent>();
+        skyMr.mesh = renderer().primitive(Primitive::Sphere);
+        skyMr.material.shader = "sky";
+        skyMr.castsShadows = false;
+        skyMr.receivesShadows = false;
         struct MatDef {
             std::shared_ptr<Texture> tex;
             float tiling = 1.0f;
+            sh::BakedMaps maps;
+            float bumpStrength = 1.0f;
         };
         MatDef mats[5];
-        mats[sh::MatGround] = {renderer().loadTexture("shooter/textures/ground.jpg"), 0.30f};
-        mats[sh::MatWall]   = {renderer().loadTexture("shooter/textures/wall.jpg"), 0.32f};
-        mats[sh::MatWood]   = {renderer().loadTexture("shooter/textures/wood.jpg"), 0.55f};
-        mats[sh::MatMetal]  = {renderer().loadTexture("shooter/textures/metal.jpg"), 0.45f};
+        // bake args: slope scale, then the luminance window -> specular 0..1.
+        mats[sh::MatGround] = {renderer().loadTexture("shooter/textures/ground.jpg"), 0.30f,
+                               sh::bakeMaps(renderer(), "shooter/textures/ground.jpg",
+                                            5.0f, 0.15f, 0.85f), 1.0f};
+        mats[sh::MatWall]   = {renderer().loadTexture("shooter/textures/wall.jpg"), 0.32f,
+                               sh::bakeMaps(renderer(), "shooter/textures/wall.jpg",
+                                            3.2f, 0.20f, 0.90f), 0.85f};
+        mats[sh::MatWood]   = {renderer().loadTexture("shooter/textures/wood.jpg"), 0.55f,
+                               sh::bakeMaps(renderer(), "shooter/textures/wood.jpg",
+                                            3.5f, 0.25f, 0.80f), 0.8f};
+        mats[sh::MatMetal]  = {renderer().loadTexture("shooter/textures/metal.jpg"), 0.45f,
+                               sh::bakeMaps(renderer(), "shooter/textures/metal.jpg",
+                                            3.0f, 0.10f, 0.70f), 0.7f};
 
         map_ = sh::buildMap();
         for (const sh::Box& b : map_.boxes) {
@@ -136,10 +166,18 @@ private:
             mr.material.albedo    = b.color;
             mr.material.shininess = b.shininess;
             mr.material.specular  = b.specular;
+            mr.material.emissive  = b.emissive;
+            mr.material.emissiveIntensity = b.emissivePower;
+            // Non-solid boxes are thin emissive trim, not world occluders.
+            mr.castsShadows = b.solid;
+            mr.receivesShadows = b.solid;
             if (b.mat != sh::MatPlain) {
-                mr.material.shader  = "level";
-                mr.material.texture = mats[b.mat].tex;
-                mr.material.uvScale = mats[b.mat].tiling;
+                mr.material.shader      = "level";
+                mr.material.texture     = mats[b.mat].tex;
+                mr.material.uvScale     = mats[b.mat].tiling;
+                mr.material.normalMap   = mats[b.mat].maps.normal;
+                mr.material.specularMap = mats[b.mat].maps.specular;
+                mr.material.normalStrength = mats[b.mat].bumpStrength;
             }
         }
         // Cover props: KayKit dungeon models with AABB colliders (already in
@@ -157,13 +195,34 @@ private:
         }
 
         // Lights: warm sun + cool corner points + an orange glow under the
-        // deck + the muzzle flash = 7 of the engine's 8-light budget.
+        // deck + the muzzle flash = 7 of the engine's 8-light budget. Every
+        // point light gets a small emissive orb so the glow has a visible
+        // source (purely cosmetic — no collider, not networked).
+        auto orb = [this](const glm::vec3& pos, const glm::vec3& color, float power,
+                          float radius) {
+            auto& e = scene().createEntity("lamp");
+            e.transform().position = pos;
+            e.transform().scale = glm::vec3(radius);
+            auto& mr = e.add<vke::MeshRendererComponent>();
+            mr.mesh = renderer().primitive(vke::Primitive::Sphere);
+            mr.material.albedo = glm::vec4(color * 0.2f, 1.0f); // glow does the work
+            mr.material.specular = 0.0f;
+            mr.material.emissive = color;
+            mr.material.emissiveIntensity = power;
+            mr.castsShadows = false;
+            mr.receivesShadows = false;
+        };
+
         auto& sun = scene().createEntity("sun");
         sun.transform().rotation = {-52.0f, 38.0f, 0.0f};
         auto& sl = sun.add<LightComponent>();
         sl.type = LightComponent::Type::Directional;
         sl.color = {1.0f, 0.95f, 0.85f};
         sl.intensity = 0.9f;
+        sl.castsShadows = true;
+        sl.shadowDistance = 55.0f;
+        sl.shadowBias = 0.0006f;
+        sl.shadowNormalBias = 0.02f;
 
         for (int sx : {-1, 1})
             for (int sz : {-1, 1}) {
@@ -173,6 +232,8 @@ private:
                 l.color = {0.45f, 0.60f, 0.95f};
                 l.intensity = 1.1f;
                 l.range = 13.0f;
+                l.castsShadows = false;
+                orb({15.0f * sx, 5.2f, 15.0f * sz}, {0.55f, 0.70f, 1.0f}, 2.2f, 0.34f);
             }
         auto& underDeck = scene().createEntity("decklight");
         underDeck.transform().position = {0.0f, 2.3f, 0.0f};
@@ -180,6 +241,9 @@ private:
         dl.color = {1.0f, 0.60f, 0.25f};
         dl.intensity = 1.3f;
         dl.range = 9.0f;
+        dl.castsShadows = false;
+        // Lantern hangs just under the deck slab, above head height.
+        orb({0.0f, 2.5f, 0.0f}, {1.0f, 0.58f, 0.24f}, 2.4f, 0.26f);
 
         auto& cam = scene().createEntity("eye");
         cam.transform().position = {0.0f, 9.0f, 26.0f}; // menu view of the arena
@@ -197,9 +261,16 @@ private:
         gm.material.albedo = {1.0f, 1.0f, 1.0f, 1.0f};
         gm.material.shininess = 48.0f;
         gm.material.specular = 0.45f;
+        gm.castsShadows = false;
+        gm.receivesShadows = false;
         gun.transform().position = kGraveyard;
         gun.transform().scale = glm::vec3(0.85f);
         gunId_ = gun.id();
+
+        // Warm the mesh cache so the first shot of each kind doesn't touch
+        // disk mid-match (the bolt pools create their entities lazily).
+        renderer().loadModel("shooter/models/bolt.obj");
+        renderer().loadModel("shooter/models/shell.obj");
 
         auto& flash = scene().createEntity("muzzlelight");
         flash.transform().position = kGraveyard;
@@ -207,6 +278,7 @@ private:
         fl.color = {1.0f, 0.70f, 0.35f};
         fl.intensity = 0.0f;
         fl.range = 7.0f;
+        fl.castsShadows = false;
         muzzleLightId_ = flash.id();
 
         ImGui::GetIO().FontGlobalScale =
@@ -474,9 +546,13 @@ private:
             }
 
             if (canAct && !ImGui::GetIO().WantCaptureMouse) {
-                if (heavyCooldown_ <= 0.0f && window().mouseButtonDown(vke::Mouse::Right))
+                // Dev hook (scripted smoke tests): fire both weapons on cooldown.
+                const bool autofire = std::getenv("SHOOTER_AUTOFIRE") != nullptr;
+                if (heavyCooldown_ <= 0.0f &&
+                    (window().mouseButtonDown(vke::Mouse::Right) || autofire))
                     fire(*cam, true);
-                else if (fireCooldown_ <= 0.0f && window().mouseButtonDown(vke::Mouse::Left))
+                else if (fireCooldown_ <= 0.0f &&
+                         (window().mouseButtonDown(vke::Mouse::Left) || autofire))
                     fire(*cam, false);
             }
 
@@ -556,6 +632,12 @@ private:
         flash->transform().position = barrel + fwd * 0.45f;
         if (auto* l = flash->get<vke::LightComponent>())
             l->intensity = muzzleFlash_ * 3.5f;
+        // The viewmodel itself catches the flash: a hot emissive pulse that
+        // decays with muzzleFlash_ (push-constant only — free per frame).
+        if (auto* mr = gun->get<vke::MeshRendererComponent>()) {
+            mr->material.emissive = {1.0f, 0.62f, 0.30f};
+            mr->material.emissiveIntensity = muzzleFlash_ * 0.9f;
+        }
     }
 
     // ---- bolts -----------------------------------------------------------
@@ -588,10 +670,11 @@ private:
             // mesh/material at spawn, so heavy bolts need their own entities.
             auto& e = scene().createEntity(heavy ? "hbolt" : "bolt");
             e.transform().position = origin;
-            e.transform().scale = heavy ? glm::vec3{0.30f, 0.30f, 0.78f}
-                                        : glm::vec3{0.14f, 0.14f, 0.55f};
+            // Projectile models (generated lathe OBJs, nose at -Z, authored at
+            // world size — see assets/models/bolt.obj / shell.obj).
             auto& mr = e.add<MeshRendererComponent>();
-            mr.mesh = renderer().primitive(Primitive::Sphere);
+            mr.mesh = renderer().loadModel(heavy ? "shooter/models/shell.obj"
+                                                 : "shooter/models/bolt.obj");
             const glm::vec4 c = kPlayerColors[network().peerId() % 8];
             mr.material.albedo = heavy
                 ? c * 1.1f + glm::vec4(0.75f, 0.65f, 0.45f, 0.0f) // hot, whiter core
@@ -599,6 +682,13 @@ private:
             mr.material.albedo.a = 1.0f;
             mr.material.shininess = 8.0f;
             mr.material.specular = 0.0f;
+            // Energy bolts glow: emissive is lighting-independent, so tracers
+            // read in shadow too (and it replicates with the spawn).
+            mr.material.emissive = glm::vec3(c) * (heavy ? 0.8f : 0.65f) +
+                                   glm::vec3(heavy ? 0.45f : 0.25f);
+            mr.material.emissiveIntensity = heavy ? 2.2f : 1.7f;
+            mr.castsShadows = false;
+            mr.receivesShadows = false;
             auto& nc = e.add<NetworkComponent>();
             nc.lerpRate = 25.0f;
             bolts_.push_back({e.id(), false, heavy, dir, 0.0f});
@@ -643,6 +733,8 @@ private:
             const uint8_t damage = b.heavy ? kHeavyDamage : kBoltDamage;
             glm::vec3& pos = e->transform().position;
             pos += b.dir * speed * dt;
+            if (b.heavy) // roll the shell so the tail fins read in flight
+                e->transform().rotation.z += 420.0f * dt;
 
             bool done = time_ >= b.dieAt || pos.y < -40.0f;
 

@@ -86,7 +86,7 @@ int main(int argc, char** argv) {
 
     const char* path = argc > 1
         ? argv[1]
-        : "/home/vakhaib/Desktop/VKE/VulkanEngine3D/projects/shooter/assets/models/kaykit/Knight.glb";
+        : "projects/shooter/assets/models/kaykit/Knight.glb";
 
     auto filter = [](const std::string& name) {
         static const char* drop[] = {"Sword", "Shield", "Axe", "Crossbow", "Dagger",

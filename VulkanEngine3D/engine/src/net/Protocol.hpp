@@ -13,7 +13,7 @@ namespace vke::net {
 
 constexpr uint8_t  kMagic0  = 'V';
 constexpr uint8_t  kMagic1  = 'K';
-constexpr uint8_t  kVersion = 1;
+constexpr uint8_t  kVersion = 2; // v2: InSpawn carries the full material (maps + emissive)
 
 // Hosts bind the first free port of this range so LAN discovery broadcasts
 // know where to knock. Clients bind an ephemeral port.
@@ -52,7 +52,10 @@ enum DenyReason : uint8_t { DenyBadPin = 1, DenyFull = 2, DenyVersion = 3 };
 // Messages carried inside a Reliable packet.
 enum InnerType : uint8_t {
     InSpawn = 1,   // {netId u32, owner u8, name str8, meshSource str8, shader str8,
-                   //  albedo 4f, shininess f, specular f, pos 3f, rot 3f, scale 3f}
+                   //  albedo 4f, shininess f, specular f, uvScale f, emissive 3f,
+                   //  emissiveIntensity f, normalStrength f, albedoTex str8,
+                   //  normalTex str8, specularTex str8, emissiveTex str8,
+                   //  pos 3f, rot 3f, scale 3f}
     InDespawn,     // {netId u32}
     InUser,        // {channel u8, toPeer u8, len u16, bytes}
     InPeerJoined,  // {peerId u8}

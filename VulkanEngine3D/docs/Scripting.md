@@ -23,7 +23,7 @@ cmake --build build -j$(nproc)
 Create a project from the Welcome window, or open one directly:
 
 ```bash
-./build/vke-editor projects/First_game
+./build/vke-editor projects/first_game
 ```
 
 A VKE editor project looks like this:

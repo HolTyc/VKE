@@ -5,6 +5,7 @@
 #pragma once
 
 #include "proto.hpp"
+#include "sound.hpp"
 
 #include <vke/vke.hpp>
 #include <vke/Keys.hpp>
@@ -161,6 +162,16 @@ struct Shrine {
     vke::Entity* parts[5] = {};      // disc + 3 stones + light, parked when unused
 };
 
+// one piece of static map dressing (tree, rock, crypt, ...): applyMap() parks
+// the inactive map's pieces off-world AND clears their mesh so the renderer
+// (which has no frustum/visibility culling) skips them entirely instead of
+// issuing a draw call for geometry nobody can see.
+struct WorldPiece {
+    vke::Entity* e = nullptr;
+    vec3 home{0.0f};
+    std::shared_ptr<vke::Mesh> mesh;   // remembered so it can be restored
+};
+
 struct Firefly {
     vec3  anchor{0.0f};
     float fa = 0, fb = 0, fc = 0, phase = 0;
@@ -224,6 +235,7 @@ private:
                      float y = 0.07f, bool sphere = false);
     void spawnDamageNumber(const vec3& pos, float amount, bool good);
     void deactivateBolt(Projectile& b);
+    void deactivateEffect(Effect& fx);
     void spawnBolts(const Wizard& w, const vec3& target);
     void handleInput();
     bool keyPressed(int key);
@@ -275,9 +287,9 @@ private:
     std::vector<DamageNumber> dmgNumbers_;
     std::deque<std::pair<std::string, float>> killFeed_;
 
-    // world sets: both maps are built once; the inactive one is parked.
-    // Each entry remembers its home position so applyMap can restore it.
-    std::vector<std::pair<vke::Entity*, vec3>> forestSet_, graveSet_;
+    // world sets: both maps are built once; the inactive one is parked (and
+    // has its mesh cleared — see WorldPiece).
+    std::vector<WorldPiece>   forestSet_, graveSet_;
     std::vector<Obstacle>     forestObs_, graveObs_;
     vke::Entity *ground_ = nullptr, *moon_ = nullptr;
     vke::Entity *walls_[4] = {}, *atmoLights_[2] = {};
@@ -285,6 +297,8 @@ private:
     int currentMap_ = -1;
 
     CharSet chars_[2];               // [0] friendly+neutral look, [1] hostile look
+
+    Sfx sfx_;                        // procedurally synthesized cast/impact/UI sounds
 
     // tileable textures (ambientCG, CC0) + the HUD's fantasy fonts
     std::shared_ptr<vke::Texture> texMoss_, texDead_, texStone_, texBark_;

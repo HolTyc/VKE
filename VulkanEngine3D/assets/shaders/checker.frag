@@ -22,7 +22,11 @@ layout(set = 0, binding = 0) uniform GlobalUBO {
     vec4 ambient;
     Light lights[8];
     int lightCount;
+    mat4 shadowViewProj;
+    vec4 shadowParams; // x light index, y texel size, z depth bias, w normal bias
 } ubo;
+
+layout(set = 0, binding = 1) uniform sampler2DShadow shadowMap;
 
 layout(push_constant) uniform Push {
     mat4 model;
@@ -42,6 +46,31 @@ float attenuationFor(Light l, vec3 L, float dist) {
         atten *= smoothstep(l.cone.y, l.cone.x, dot(-L, normalize(l.direction.xyz)));
 
     return atten;
+}
+
+float shadowVisibility(int lightIndex, vec3 geometricNormal) {
+    if (push.params.w < 0.5 || lightIndex != int(ubo.shadowParams.x))
+        return 1.0;
+
+    vec3 receiver = fragWorldPos + geometricNormal * ubo.shadowParams.w;
+    vec4 clip = ubo.shadowViewProj * vec4(receiver, 1.0);
+    if (clip.w <= 0.0)
+        return 1.0;
+
+    vec3 projected = clip.xyz / clip.w;
+    vec2 uv = projected.xy * 0.5 + 0.5;
+    if (projected.z <= 0.0 || projected.z >= 1.0 ||
+        any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))))
+        return 1.0;
+
+    float visibility = 0.0;
+    float referenceDepth = projected.z - ubo.shadowParams.z;
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x)
+            visibility += texture(
+                shadowMap,
+                vec3(uv + vec2(x, y) * ubo.shadowParams.y, referenceDepth));
+    return visibility / 9.0;
 }
 
 void main() {
@@ -67,7 +96,8 @@ void main() {
         float ndotl = max(dot(N, L), 0.0);
         vec3 H = normalize(L + V);
         float spec = pow(max(dot(N, H), 0.0), 48.0) * push.params.y;
-        vec3 radiance = l.color.rgb * l.color.w * atten;
+        vec3 radiance = l.color.rgb * l.color.w * atten *
+                        shadowVisibility(i, N);
         result += (albedo * ndotl + vec3(spec) * ndotl) * radiance;
     }
 
