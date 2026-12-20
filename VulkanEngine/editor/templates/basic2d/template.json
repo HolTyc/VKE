@@ -1,0 +1,5 @@
+{
+  "title": "Basic 2D",
+  "description": "A player and a spinning sprite. Press Play and move the player with WASD or the arrow keys.",
+  "order": 1
+}

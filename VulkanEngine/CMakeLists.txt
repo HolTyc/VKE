@@ -1,97 +1,147 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.21)
 project(VulkanEngine LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
 if(NOT CMAKE_BUILD_TYPE)
-    set(CMAKE_BUILD_TYPE Debug)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
-# ------------------------------------------------------------------
-# System dependencies (install via apt, see README)
-# ------------------------------------------------------------------
+# ---------------------------------------------------------------- dependencies
 find_package(Vulkan REQUIRED)
 find_package(glfw3 3.3 REQUIRED)
-find_package(glm REQUIRED)
+find_package(glm QUIET) # header-only; falls back to system include path
 
-# ------------------------------------------------------------------
-# Fetched dependencies: Dear ImGui (docking branch) + stb_image
-# ------------------------------------------------------------------
 include(FetchContent)
 
-FetchContent_Declare(
-    imgui
+FetchContent_Declare(imgui
     GIT_REPOSITORY https://github.com/ocornut/imgui.git
-    GIT_TAG        v1.91.8-docking
-)
-FetchContent_Declare(
-    stb
-    GIT_REPOSITORY https://github.com/nothings/stb.git
-    GIT_TAG        master
-)
-FetchContent_MakeAvailable(imgui stb)
+    GIT_TAG        v1.91.8
+    GIT_SHALLOW    TRUE)
 
-# ImGui has no CMakeLists of its own — build it as a static lib.
-add_library(imgui STATIC
+FetchContent_Declare(tinyobjloader
+    GIT_REPOSITORY https://github.com/tinyobjloader/tinyobjloader.git
+    GIT_TAG        v2.0.0rc13
+    GIT_SHALLOW    TRUE)
+
+FetchContent_Declare(json
+    URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+
+FetchContent_MakeAvailable(imgui tinyobjloader json)
+
+# cgltf (single header) for binary glTF (.glb) models. Download only — the
+# implementation is compiled inside engine/src/scene/Mesh.cpp.
+FetchContent_Declare(cgltf
+    GIT_REPOSITORY https://github.com/jkuhlmann/cgltf.git
+    GIT_TAG        v1.14
+    GIT_SHALLOW    TRUE)
+FetchContent_GetProperties(cgltf)
+if(NOT cgltf_POPULATED)
+    FetchContent_Populate(cgltf)
+endif()
+
+# Dear ImGui core + GLFW/Vulkan backends, built as a static library.
+add_library(imgui_vulkan STATIC
     ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_demo.cpp
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
     ${imgui_SOURCE_DIR}/imgui_tables.cpp
     ${imgui_SOURCE_DIR}/imgui_widgets.cpp
-    ${imgui_SOURCE_DIR}/imgui_demo.cpp
+    ${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp
     ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp
-)
-target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
-target_link_libraries(imgui PUBLIC Vulkan::Vulkan glfw)
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp)
+target_include_directories(imgui_vulkan PUBLIC
+    ${imgui_SOURCE_DIR}
+    ${imgui_SOURCE_DIR}/misc/cpp
+    ${imgui_SOURCE_DIR}/backends)
+target_link_libraries(imgui_vulkan PUBLIC Vulkan::Vulkan glfw)
 
-# ------------------------------------------------------------------
-# Engine executable
-# ------------------------------------------------------------------
-file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS src/*.cpp)
-add_executable(VulkanEngine ${ENGINE_SOURCES})
+# ------------------------------------------------------ shaders (GLSL -> SPIR-V)
+find_program(GLSLANG_VALIDATOR glslangValidator REQUIRED)
 
-target_include_directories(VulkanEngine PRIVATE src ${stb_SOURCE_DIR})
-target_link_libraries(VulkanEngine PRIVATE Vulkan::Vulkan glfw glm::glm imgui)
-target_compile_definitions(VulkanEngine PRIVATE
-    GLM_FORCE_RADIANS
-    GLM_FORCE_DEPTH_ZERO_TO_ONE
-    GLFW_INCLUDE_VULKAN
-)
-if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    # -Wno-missing-field-initializers: VkStruct s{ STYPE } zero-inits the rest by design
-    target_compile_options(VulkanEngine PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
-endif()
+file(GLOB SHADER_SOURCES CONFIGURE_DEPENDS
+    ${PROJECT_SOURCE_DIR}/assets/shaders/*.vert
+    ${PROJECT_SOURCE_DIR}/assets/shaders/*.frag)
 
-# ------------------------------------------------------------------
-# Shader compilation (GLSL -> SPIR-V) at build time
-# ------------------------------------------------------------------
-find_program(GLSLC glslc)
-find_program(GLSLANG_VALIDATOR glslangValidator)
-
-set(SHADER_SOURCES
-    ${CMAKE_SOURCE_DIR}/shaders/sprite.vert
-    ${CMAKE_SOURCE_DIR}/shaders/sprite.frag
-)
-set(SPIRV_OUTPUTS "")
-file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/shaders)
-
+set(SPIRV_OUTPUTS)
 foreach(SHADER ${SHADER_SOURCES})
-    get_filename_component(FNAME ${SHADER} NAME)
-    set(SPV ${CMAKE_BINARY_DIR}/shaders/${FNAME}.spv)
-    if(GLSLC)
-        add_custom_command(OUTPUT ${SPV}
-            COMMAND ${GLSLC} ${SHADER} -o ${SPV}
-            DEPENDS ${SHADER} COMMENT "Compiling ${FNAME}")
-    elseif(GLSLANG_VALIDATOR)
-        add_custom_command(OUTPUT ${SPV}
-            COMMAND ${GLSLANG_VALIDATOR} -V ${SHADER} -o ${SPV}
-            DEPENDS ${SHADER} COMMENT "Compiling ${FNAME}")
-    else()
-        message(FATAL_ERROR "No GLSL compiler found. Install 'glslc' or 'glslang-tools'.")
-    endif()
+    get_filename_component(SHADER_NAME ${SHADER} NAME)
+    set(SPV ${CMAKE_BINARY_DIR}/assets/shaders/${SHADER_NAME}.spv)
+    add_custom_command(
+        OUTPUT ${SPV}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/assets/shaders
+        COMMAND ${GLSLANG_VALIDATOR} -V ${SHADER} -o ${SPV}
+        DEPENDS ${SHADER}
+        COMMENT "Compiling shader ${SHADER_NAME}")
     list(APPEND SPIRV_OUTPUTS ${SPV})
 endforeach()
+add_custom_target(vke_shaders ALL DEPENDS ${SPIRV_OUTPUTS})
 
-add_custom_target(CompileShaders ALL DEPENDS ${SPIRV_OUTPUTS})
-add_dependencies(VulkanEngine CompileShaders)
+# ---------------------------------------------------------------- engine (vke)
+file(GLOB_RECURSE VKE_SOURCES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/engine/src/*.cpp)
+
+# Includes the 2D sprite batch and pipeline in engine/src/render/, which
+# samples/sprite2d also builds from.
+add_library(vke STATIC ${VKE_SOURCES})
+target_include_directories(vke PUBLIC ${PROJECT_SOURCE_DIR}/engine/include)
+target_include_directories(vke PRIVATE ${cgltf_SOURCE_DIR})
+target_include_directories(vke PRIVATE ${tinyobjloader_SOURCE_DIR}/examples/viewer) # stb_image.h for CPU-baked GLB base colors
+target_link_libraries(vke PUBLIC Vulkan::Vulkan glfw imgui_vulkan tinyobjloader)
+target_link_libraries(vke PRIVATE nlohmann_json::nlohmann_json) # json stays out of public headers
+if(TARGET glm::glm)
+    target_link_libraries(vke PUBLIC glm::glm)
+endif()
+target_compile_definitions(vke PUBLIC
+    GLM_FORCE_RADIANS
+    GLM_FORCE_DEPTH_ZERO_TO_ONE
+    VKE_ASSET_DIR="${CMAKE_BINARY_DIR}/assets")
+
+# ScriptHost shells out to g++ to hot-compile project scripts; it needs the
+# engine (and glm, when not on the default include path) header locations.
+set(VKE_GLM_INC "")
+if(TARGET glm::glm)
+    get_target_property(VKE_GLM_INC glm::glm INTERFACE_INCLUDE_DIRECTORIES)
+endif()
+if(NOT VKE_GLM_INC)
+    # Some glm packages (e.g. installed 1.0.1) export the target without the
+    # include property — locate the headers directly so hot-compiled editor
+    # scripts still find <glm/glm.hpp>.
+    find_path(VKE_GLM_INC glm/glm.hpp)
+endif()
+if(NOT VKE_GLM_INC)
+    set(VKE_GLM_INC "")
+endif()
+# Vulkan headers may live off the default include path too (engine headers
+# include <vulkan/vulkan.h>), so scripts get that directory as well.
+set(VKE_SCRIPT_INC "${VKE_GLM_INC}")
+if(Vulkan_INCLUDE_DIRS)
+    list(APPEND VKE_SCRIPT_INC ${Vulkan_INCLUDE_DIRS})
+endif()
+# ':'-joined ( ';' would splinter the -D value in the generated shell command)
+list(JOIN VKE_SCRIPT_INC ":" VKE_SCRIPT_INC)
+target_compile_definitions(vke PRIVATE
+    VKE_ENGINE_INCLUDE_DIR="${PROJECT_SOURCE_DIR}/engine/include"
+    VKE_GLM_INCLUDE_DIR="${VKE_SCRIPT_INC}")
+add_dependencies(vke vke_shaders)
+
+# ------------------------------------------------------------- game projects
+# Every projects/<name>/CMakeLists.txt is added automatically; inside it call
+# vke_add_project(<name>) — see cmake/VkeProject.cmake for the expected layout.
+include(cmake/VkeProject.cmake)
+
+file(GLOB VKE_PROJECT_LISTS ${PROJECT_SOURCE_DIR}/projects/*/CMakeLists.txt)
+foreach(PROJECT_LIST ${VKE_PROJECT_LISTS})
+    get_filename_component(PROJECT_DIR ${PROJECT_LIST} DIRECTORY)
+    add_subdirectory(${PROJECT_DIR})
+endforeach()
+
+# ------------------------------------------------------------------ editor
+add_subdirectory(editor)
+
+# ------------------------------------------------------------------- tools
+# vke-rendezvous: PIN introduction server for internet multiplayer (also
+# buildable standalone on a VPS — see tools/rendezvous/main.cpp).
+add_subdirectory(tools/rendezvous)
