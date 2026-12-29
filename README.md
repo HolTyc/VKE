@@ -14,20 +14,27 @@ peer-to-peer multiplayer and several sample games.
 ### One editor for 2D and 3D
 
 - **Launcher.** Start a 2D or 3D project from a template (Empty, Basic 2D,
-  Basic 3D, First Person or Multiplayer), open an existing one, or reopen one
-  of the last four projects.
-- **Scene viewport.** Click a sprite or mesh to select it. Drag axis arrows or
-  the center ring to move it, with optional half-unit snapping. Frame the
-  selection, toggle the grid and see the world axes.
-- **Hierarchy and Inspector.** Search entities, create, rename, duplicate and
-  delete them, and edit components with draggable fields.
+  Pickup Game, Basic 3D, First Person or Multiplayer), open an existing one, or
+  reopen one of the last four projects.
+- **Scene viewport.** Select one or several objects and move, rotate or scale
+  them with handles, along world or local axes and with configurable snapping.
+- **Hierarchy and Inspector.** Drop entities on each other to group them, search,
+  copy, duplicate and delete them, and edit components with draggable fields.
+- **Prefabs.** Save an entity and its children as a file and place it many
+  times. Instances follow the file and keep their own changes, which you can
+  revert or apply one by one.
+- **Crash recovery.** Saves never leave a half-written file. Unsaved work is
+  mirrored to disk, and the editor offers it after a crash.
 - **Undo and redo.** Scene edits keep up to 64 steps. The status bar marks
   unsaved changes, and the editor asks before discarding them.
 - **Project panel.** Browse the project's files in a folder tree and icon grid.
-  Create scripts, scenes and folders, rename and delete files, and add models
-  or images to the scene from the context menu.
-- **Play mode.** Play runs scripts against a snapshot of the scene. Stop
-  restores the scene exactly as it was.
+  Images show previews. Drag models, images, sounds and prefabs into the scene
+  or onto Inspector fields. Scenes keep working when you rename or move files,
+  and missing files are reported.
+- **Play mode.** Play runs the game against a snapshot of the scene, with pause
+  and single steps. Stop restores the scene exactly as it was.
+- **Packaging.** Turn a project into a folder and a `.tar.gz` that run on other
+  Linux computers without the editor.
 
 ### 2D
 
@@ -50,12 +57,18 @@ peer-to-peer multiplayer and several sample games.
 ### C++ scripting
 
 - Scripts are plain C++ files in a project's `scripts/` folder.
-- The editor compiles them with g++ and loads them without restarting.
-  **Ctrl+R** reloads them and keeps the values you set in the Inspector.
-- `VKE_PROPERTY` exposes float, int, bool, vec3 and string members in the
-  Inspector and saves them with the scene.
-- Scripts can read the keyboard and mouse, find and spawn entities, and use
-  the network.
+- The editor compiles changed files in the background when you save them and
+  keeps the values you set in the Inspector. Click an error to open its line.
+- `VKE_PROPERTY` exposes float, int, bool, vec3, string and entity members in
+  the Inspector and saves them with the scene.
+
+### Gameplay
+
+- Named input actions for keyboard, mouse and gamepad, set per project.
+- Rigid bodies, box and sphere colliders, triggers and collision callbacks in 2D
+  and 3D, simulated 60 times per second whatever the frame rate. Bodies do not
+  tumble: rotation is up to scripts.
+- Audio sources and one-off sounds from `.wav`, `.mp3` and `.flac` files.
 
 ### Peer-to-peer multiplayer
 
@@ -118,18 +131,27 @@ editor compiles and runs their C++ scripts.
 ## Edit a scene
 
 Click a sprite or mesh in the scene, or search for it in **Hierarchy**. Use
-**+** beside the hierarchy title to create an entity. Drag a colored arrow to
-move the selection along an axis, or drag the center ring to move it across
-the view. In 2D you can drag sprites directly. Hold **Ctrl** or enable
-**Snap** for half-unit steps.
+**+** beside the hierarchy title to create an entity. Shift-click to select
+several. Drag a colored handle to move, rotate or scale along one axis, or the
+center for all of them. In 2D you can drag sprites directly. Hold **Ctrl** or
+enable **Snap** for fixed steps, and right-click **Snap** to choose them.
+
+In the hierarchy, drop an entity on another to make it a child. It stays where
+it is in the scene. Right-click it and choose **Create prefab** to reuse it. The
+Inspector of an instance lists what differs from the prefab.
 
 In the **Inspector**, drag numeric fields or Ctrl-click them to type a value.
-Rotation and scale are edited here. Right-click a component header to remove
+Right-click a component header to remove
 the component. Drag the borders between panels to resize them. **View**
 restores the default sizes and **Help** lists common interactions.
 
 | Action | Shortcut |
 | --- | --- |
+| Select / move / rotate / scale | Q / W / E / R |
+| Switch between world and local handles | X |
+| Cancel a drag | Esc |
+| Add to the selection / select all | Shift-click / Ctrl+A |
+| Copy / paste | Ctrl+C / Ctrl+V |
 | Frame the selection / reset the editor camera | F / Home |
 | Toggle grid / bottom panel | G / Ctrl+J |
 | Rename / duplicate / delete a scene entity | F2 / Ctrl+D / Delete |
@@ -137,11 +159,26 @@ restores the default sizes and **Help** lists common interactions.
 | Save scene / open project | Ctrl+S / Ctrl+O |
 | Reload C++ scripts | Ctrl+R |
 | Play / stop and restore edits | F5 / Esc |
+| Pause / advance one step | F6 / F7 |
+| Package the game | Ctrl+B |
 
 Undo history belongs to the current scene and keeps up to 64 steps within a
 32 MiB budget. Changes to files in the Project panel happen on disk and can't
 be undone from the editor. **File → New Project** lets you pick 2D or 3D again
 without restarting.
+
+## Share a game
+
+**File → Package game** saves the scene and writes `build/<name>/` and
+`build/<name>-linux.tar.gz` inside the project. The package contains the player,
+your assets and the compiled scripts, but no sources. Set the window size under
+**Edit → Project settings**. Build servers can use
+`./build/vke-editor --package <project> [output folder]`.
+
+Players need a Vulkan driver and a distribution at least as new as the one you
+packaged on. The game contains open-source libraries, so ship their license
+texts with it. In a packaged game F11 toggles fullscreen, and Esc quits unless
+one of your input actions uses it.
 
 ## Write a game in C++
 
@@ -179,10 +216,11 @@ containing `vke_add_project(<name>)`, and run the CMake configure again. The
 .
 ├── CMakeLists.txt          # root build: engine, editor, games and tests
 ├── run.sh                  # configure, build and launch the editor
-├── tests/                  # editor core and template script tests
+├── tests/                  # engine and editor tests, all without a window
 └── VulkanEngine/
     ├── engine/             # the vke library: public headers in include/vke/
     ├── editor/             # vke-editor and its project templates
+    ├── player/             # vke-player, which runs packaged games
     ├── assets/shaders/     # engine GLSL shaders, 2D sprite shaders included
     ├── projects/           # sample games, one folder each
     ├── samples/sprite2d/   # the original standalone 2D engine sample
@@ -205,12 +243,17 @@ cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug
 cmake --build build-debug -j"$(nproc)"
 ```
 
-The scene history, picking, grid and starter script tests run without a window:
+The tests run without opening a window:
 
 ```bash
-cmake --build build --target vke-editor editor-core-tests
-ctest --test-dir build --output-on-failure
+cmake --build build
+ctest --test-dir build -j4 --output-on-failure
 ```
+
+The `editor_*` tests drive the real editor with synthetic mouse and keyboard
+input. They need GLFW 3.4 and a driver with `VK_EXT_headless_surface`, which
+Mesa has, and are skipped otherwise. `VKE_TEST_SHOTS=<folder>` makes them save
+screenshots. `VKE_HEADLESS=1` runs any VKE program this way.
 
 ## About this project
 

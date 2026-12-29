@@ -214,6 +214,43 @@ void icon(Icon type, ImVec2 c, ImU32 col) {
         stroke(2, -5, 7, 0);
         stroke(7, 0, 2, 5);
         break;
+    case Cursor:
+        dl->AddTriangleFilled(p(-4, -7), p(6, 2), p(-4, 6), col);
+        dl->AddLine(p(0, 1), p(3, 7), col, 2.4f);
+        break;
+    case Rotate:
+        dl->PathArcTo(p(0, 0), 6.5f, -2.2f, 2.9f, 22);
+        dl->PathStroke(col, 0, 1.7f);
+        dl->AddTriangleFilled(p(-8, -7), p(-1, -8), p(-4, -2), col);
+        break;
+    case Scale:
+        rect(-7, 1, -1, 7);
+        stroke(0, 0, 6, -6);
+        stroke(1, -7, 7, -7);
+        stroke(7, -7, 7, -1);
+        break;
+    case Axes:
+        stroke(-5, 5, -5, -7);
+        stroke(-5, 5, 7, 5);
+        stroke(-5, 5, 3, -2);
+        dl->AddCircleFilled(p(-5, 5), 2.2f, col);
+        break;
+    case Prefab:
+        dl->AddQuadFilled(p(0, -8), p(7, -4), p(0, 0), p(-7, -4), col);
+        for (float s : {-1.f, 1.f}) {
+            stroke(7 * s, -4, 7 * s, 4);
+            stroke(7 * s, 4, 0, 8);
+        }
+        stroke(0, 0, 0, 8);
+        break;
+    case Pause:
+        dl->AddRectFilled(p(-5, -6), p(-1, 6), col, 1);
+        dl->AddRectFilled(p(2, -6), p(6, 6), col, 1);
+        break;
+    case Step:
+        dl->AddTriangleFilled(p(-6, -6), p(3, 0), p(-6, 6), col);
+        dl->AddRectFilled(p(4, -6), p(7, 6), col, 1);
+        break;
     }
 }
 

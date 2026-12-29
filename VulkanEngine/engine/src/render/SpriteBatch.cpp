@@ -57,6 +57,15 @@ void SpriteBatch::Begin(VkCommandBuffer cmd, uint32_t frame, VkPipelineLayout la
 
 void SpriteBatch::DrawQuad(glm::vec2 position, glm::vec2 size, float rotationRadians,
                            const glm::vec4& color, VkDescriptorSet texture) {
+    const float c = std::cos(rotationRadians), s = std::sin(rotationRadians);
+    glm::mat4 model(1.0f);
+    model[0] = {c * size.x, s * size.x, 0, 0};
+    model[1] = {-s * size.y, c * size.y, 0, 0};
+    model[3] = {position, 0, 1};
+    DrawQuad(model, color, texture);
+}
+
+void SpriteBatch::DrawQuad(const glm::mat4& model, const glm::vec4& color, VkDescriptorSet texture) {
     if (!m_Cmd) return;
     if (m_Stats.QuadCount >= MaxQuads) {
         if (!m_WarnedFull)
@@ -64,23 +73,18 @@ void SpriteBatch::DrawQuad(glm::vec2 position, glm::vec2 size, float rotationRad
         m_WarnedFull = true;
         return;
     }
+
     if (texture != m_Texture) {
         Flush();
         m_Texture = texture;
     }
 
-    float c = std::cos(rotationRadians);
-    float s = std::sin(rotationRadians);
-    glm::vec2 half = size * 0.5f;
-
-    static constexpr glm::vec2 kCorners[4] = { {-1,-1}, {1,-1}, {1,1}, {-1,1} };
+    static constexpr glm::vec2 kCorners[4] = { {-.5f,-.5f}, {.5f,-.5f}, {.5f,.5f}, {-.5f,.5f} };
     static constexpr glm::vec2 kUVs[4]     = { {0,1},  {1,1},  {1,0}, {0,0} };
-
+    const glm::vec2 x(model[0]), y(model[1]), origin(model[3]);
     QuadVertex* v = m_Mapped + (size_t)m_Stats.QuadCount * 4;
     for (int i = 0; i < 4; i++) {
-        glm::vec2 local = kCorners[i] * half;
-        v[i].Position = { position.x + local.x * c - local.y * s,
-                          position.y + local.x * s + local.y * c };
+        v[i].Position = origin + x * kCorners[i].x + y * kCorners[i].y;
         v[i].UV = kUVs[i];
         v[i].Color = color;
     }

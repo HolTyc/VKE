@@ -9,56 +9,101 @@
 
 namespace vke {
 
-// Flat container of entities. Lightweight by design: no hierarchy, no serialization.
+// Owns the entities, in creation order. Parents are optional; destroying an
+// entity destroys everything below it.
 class Scene {
 public:
+    Scene() = default;
+    ~Scene() { clear(); }
+    Scene(Scene&& other) noexcept { *this = std::move(other); }
+    Scene& operator=(Scene&& other) noexcept;
+
+    // An empty scene of the same kind whose entity ids continue after this
+    // one's, for building a replacement without reusing ids.
+    Scene successor() const {
+        Scene next;
+        next.is2D = is2D;
+        next.nextId_ = nextId_;
+        return next;
+    }
+
     // Set by the project, retained across scene loads and Play/Stop.
     bool is2D = false;
 
-    Entity& createEntity(const std::string& name = "Entity") {
-        entities_.push_back(std::make_unique<Entity>(nextId_++, name));
-        return *entities_.back();
-    }
+    // uuid 0 picks a fresh one. A uuid that is already taken is also replaced.
+    Entity& createEntity(const std::string& name = "Entity", uint64_t uuid = 0);
 
-    void destroyEntity(uint32_t id) {
-        std::erase_if(entities_, [id](const auto& e) { return e->id() == id; });
-    }
+    // Safe while iterating with forEach, including on the current entity: it
+    // disappears from every lookup at once and is freed when the loop ends.
+    void destroyEntity(uint32_t id);
 
     // Destroys every entity. Same contract as destroyEntity: call
     // renderer().waitIdle() first if any entity owned a mesh drawn recently.
-    void clear() { entities_.clear(); }
+    void clear();
+
+    // Moves `child` below `parent` (nullptr = top level). By default its world
+    // pose is kept and its local transform recomputed. Returns false and
+    // changes nothing if that would put an entity below itself.
+    bool setParent(Entity& child, Entity* parent, bool keepWorldPose = true);
 
     Entity* find(uint32_t id) {
         for (auto& e : entities_)
-            if (e->id() == id) return e.get();
+            if (e->id() == id && !e->destroyed_) return e.get();
+        return nullptr;
+    }
+
+    Entity* findByUuid(uint64_t uuid) {
+        if (!uuid) return nullptr;
+        for (auto& e : entities_)
+            if (e->uuid() == uuid && !e->destroyed_) return e.get();
         return nullptr;
     }
 
     Entity* findByName(const std::string& name) {
         for (auto& e : entities_)
-            if (e->name == name) return e.get();
+            if (e->name == name && !e->destroyed_) return e.get();
         return nullptr;
     }
 
     // First entity with a CameraComponent marked primary.
     Entity* primaryCamera() {
         for (auto& e : entities_)
-            if (auto* cam = e->get<CameraComponent>(); cam && cam->primary) return e.get();
+            if (auto* cam = e->get<CameraComponent>(); cam && cam->primary && !e->destroyed_)
+                return e.get();
         return nullptr;
     }
 
-    // Invokes fn(Entity&, T&) for every entity that has component T.
+    // Invokes fn(Entity&, T&) for every entity that has component T. fn may
+    // create and destroy entities; new ones are visited too.
     template <typename T, typename F>
     void forEach(F&& fn) {
-        for (auto& e : entities_)
-            if (auto* c = e->get<T>()) fn(*e, *c);
+        IterationGuard guard(*this);
+        for (size_t i = 0; i < entities_.size(); ++i) {
+            Entity& e = *entities_[i];
+            if (e.destroyed_) continue;
+            if (auto* c = e.get<T>()) fn(e, *c);
+        }
     }
 
     std::vector<std::unique_ptr<Entity>>& entities() { return entities_; }
 
+    static uint64_t newUuid();
+
 private:
+    struct IterationGuard {
+        explicit IterationGuard(Scene& s) : scene(s) { ++scene.iterating_; }
+        ~IterationGuard() {
+            if (--scene.iterating_ == 0 && scene.pendingDestroy_) scene.flushDestroyed();
+        }
+        Scene& scene;
+    };
+    void markDestroyed(Entity& entity);
+    void flushDestroyed();
+
     std::vector<std::unique_ptr<Entity>> entities_;
     uint32_t nextId_ = 1;
+    int iterating_ = 0;
+    bool pendingDestroy_ = false;
 };
 
 } // namespace vke

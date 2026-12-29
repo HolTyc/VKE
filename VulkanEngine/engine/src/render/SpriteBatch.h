@@ -33,6 +33,8 @@ public:
                const Camera2D& camera, float aspect);
     void DrawQuad(glm::vec2 position, glm::vec2 size, float rotationRadians,
                   const glm::vec4& color, VkDescriptorSet texture);
+    // Unit quad through an arbitrary matrix, for sprites below a parent.
+    void DrawQuad(const glm::mat4& model, const glm::vec4& color, VkDescriptorSet texture);
     void End();
     const Stats& GetStats() const { return m_Stats; }
 

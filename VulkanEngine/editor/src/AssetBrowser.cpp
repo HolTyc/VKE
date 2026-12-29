@@ -1,6 +1,9 @@
 #include "AssetBrowser.hpp"
 #include "EditorStyle.hpp"
 
+#include <vke/Assets.hpp>
+#include <vke/Texture.hpp>
+
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
@@ -8,6 +11,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <fstream>
+#include <utility>
 
 namespace fs = std::filesystem;
 
@@ -19,15 +23,6 @@ std::string toLower(std::string s) {
 }
 
 std::string extOf(const fs::path& p) { return toLower(p.extension().string()); }
-
-bool isImageExtension(const std::string& ext) {
-    return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" || ext == ".tga";
-}
-
-bool isModelFile(const fs::path& p) {
-    const std::string e = extOf(p); // what Renderer3D::loadModel actually handles
-    return e == ".obj" || e == ".glb";
-}
 
 bool isIdentifier(const std::string& s) {
     if (s.empty() || (!std::isalpha(static_cast<unsigned char>(s[0])) && s[0] != '_')) return false;
@@ -68,11 +63,12 @@ std::string ellipsize(const std::string& s, float maxWidth) {
 
 ImU32 typeColor(const std::string& ext) {
     if (ext == ".scene") return IM_COL32(226, 150, 60, 255);
+    if (ext == ".prefab") return IM_COL32(86, 150, 226, 255);
     if (ext == ".cpp" || ext == ".hpp" || ext == ".h" || ext == ".c") return IM_COL32(78, 142, 224, 255);
     if (ext == ".vert" || ext == ".frag" || ext == ".spv" || ext == ".glsl") return IM_COL32(158, 106, 222, 255);
     if (ext == ".obj" || ext == ".glb" || ext == ".gltf" || ext == ".fbx") return IM_COL32(96, 186, 116, 255);
     if (ext == ".json") return IM_COL32(70, 170, 168, 255);
-    if (isImageExtension(ext))
+    if (vke::assetKind("x" + ext) == vke::AssetKind::Image)
         return IM_COL32(200, 120, 160, 255);
     return IM_COL32(128, 134, 142, 255);
 }
@@ -217,6 +213,7 @@ void AssetBrowser::draw() {
     ImGui::PopStyleVar();
     drawFooter();
     drawModals();
+    if (!moveFrom_.empty()) move(std::exchange(moveFrom_, {}), std::exchange(moveTo_, {}));
 }
 
 void AssetBrowser::drawToolbar() {
@@ -293,6 +290,7 @@ void AssetBrowser::drawTree(const fs::path& dir, bool isRoot) {
     const bool open = ImGui::TreeNodeEx(label.c_str(), flags);
     if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
         navigateTo(dir);
+    folderDropTarget(dir);
     if (open) {
         for (const fs::path& sub : subs) drawTree(sub, false);
         ImGui::TreePop();
@@ -384,8 +382,7 @@ void AssetBrowser::drawGridCell(const Entry& e, float cellW, float cellH) {
     }
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    drawGlyph(dl, {tl.x + (cellW - iconSize_) * 0.5f, tl.y + 2.0f}, iconSize_,
-              e.path, e.isDir);
+    drawPreview(e, tl.x + (cellW - iconSize_) * 0.5f, tl.y + 2.0f, iconSize_);
     if (!renaming) {
         const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
         dl->AddText({tl.x + (cellW - ts.x) * 0.5f, tl.y + iconSize_ + 6.0f},
@@ -409,10 +406,45 @@ void AssetBrowser::drawListRow(const Entry& e) {
         ImGui::GetWindowDrawList()->AddText(
             {tl.x + glyph + 8.0f, tl.y}, ImGui::GetColorU32(ImGuiCol_Text), e.name.c_str());
     }
-    drawGlyph(ImGui::GetWindowDrawList(), {tl.x + 2.0f, tl.y}, glyph, e.path, e.isDir);
+    drawPreview(e, tl.x + 2.0f, tl.y, glyph);
+}
+
+void AssetBrowser::drawPreview(const Entry& e, float x, float y, float size) {
+    auto* dl = ImGui::GetWindowDrawList();
+    const vke::Texture* image =
+        thumbnail && vke::assetKind(e.path) == vke::AssetKind::Image ? thumbnail(e.path) : nullptr;
+    if (!image) return drawGlyph(dl, {x, y}, size, e.path, e.isDir);
+    const float scale = size / static_cast<float>(std::max(image->width(), image->height()));
+    const float w = image->width() * scale, h = image->height() * scale;
+    const ImVec2 from{x + (size - w) / 2, y + (size - h) / 2};
+    dl->AddRectFilled(from, {from.x + w, from.y + h}, IM_COL32(52, 52, 62, 255));
+    dl->AddImage((ImTextureID)image->descriptorSet(), from, {from.x + w, from.y + h});
+}
+
+void AssetBrowser::folderDropTarget(const fs::path& dir) {
+    if (!ImGui::BeginDragDropTarget()) return;
+    if (const auto* payload = ImGui::AcceptDragDropPayload("vke.asset")) {
+        const fs::path from = root_ / static_cast<const char*>(payload->Data);
+        if (from.parent_path() != dir && from != dir && !isUnder(dir, from)) {
+            moveFrom_ = from;
+            moveTo_ = dir / from.filename();
+        }
+    }
+    ImGui::EndDragDropTarget();
 }
 
 void AssetBrowser::itemInteractions(const Entry& e, bool truncated) {
+    if (ImGui::BeginDragDropSource()) {
+        const std::string rel = relative(e.path).generic_string();
+        ImGui::SetDragDropPayload("vke.asset", rel.c_str(), rel.size() + 1);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        ImGui::Dummy({32, 32});
+        drawPreview(e, p.x, p.y, 32);
+        ImGui::SameLine();
+        ImGui::TextUnformatted(e.name.c_str());
+        ImGui::EndDragDropSource();
+    }
+    if (e.isDir) folderDropTarget(e.path);
     if (ImGui::IsItemHovered()) {
         if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) activate(e);
         if (truncated && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
@@ -427,10 +459,12 @@ void AssetBrowser::drawItemContextMenu(const Entry& e) {
 
     const char* openLabel = e.isDir             ? "Open"
                             : extOf(e.path) == ".scene" ? "Open Scene"
+                            : extOf(e.path) == ".prefab" ? "Open Prefab"
                                                         : "Open Externally";
     if (ImGui::MenuItem(openLabel)) activate(e);
     if (!e.isDir && onAddAsset &&
-        (is2D_ ? isImageExtension(extOf(e.path)) : isModelFile(e.path)) &&
+        (extOf(e.path) == ".prefab" || vke::assetKind(e.path) == vke::AssetKind::Audio ||
+         vke::assetKind(e.path) == (is2D_ ? vke::AssetKind::Image : vke::AssetKind::Model)) &&
         ImGui::MenuItem("Add to Scene"))
         onAddAsset(relative(e.path));
     ImGui::Separator();
@@ -483,7 +517,7 @@ void AssetBrowser::activate(const Entry& e) {
         navigateTo(e.path);
         return;
     }
-    if (extOf(e.path) == ".scene" && onOpenScene) {
+    if ((extOf(e.path) == ".scene" || extOf(e.path) == ".prefab") && onOpenScene) {
         onOpenScene(relative(e.path));
         return;
     }
@@ -521,10 +555,13 @@ void AssetBrowser::finishRename(bool commit) {
         return;
     }
 
-    const fs::path newPath = oldPath.parent_path() / renameBuf_;
+    move(oldPath, oldPath.parent_path() / renameBuf_);
+}
+
+void AssetBrowser::move(const fs::path& oldPath, const fs::path& newPath) {
     std::error_code ec;
     if (fs::exists(newPath, ec)) {
-        log("Rename failed: " + renameBuf_ + " already exists");
+        log("Rename failed: " + relative(newPath).generic_string() + " already exists");
         return;
     }
     fs::rename(oldPath, newPath, ec);
@@ -533,6 +570,7 @@ void AssetBrowser::finishRename(bool commit) {
         return;
     }
     if (selected_ == oldPath) selected_ = newPath;
+    if (current_ == oldPath || isUnder(current_, oldPath)) current_ = newPath;
     lastQuery_.clear(); // stale search results would still show the old name
     if (onFileRenamed) onFileRenamed(relative(oldPath), relative(newPath));
     if (onScriptsChanged && (underScripts(oldPath) || underScripts(newPath)) &&
@@ -663,6 +701,7 @@ void AssetBrowser::refreshSearch() {
 
 void AssetBrowser::drawModals() {
     if (requestDeletePopup_) {
+        deleteUsers_ = usersOf ? usersOf(relative(deleteTarget_)) : std::vector<fs::path>{};
         ImGui::OpenPopup("Delete Asset");
         requestDeletePopup_ = false;
     }
@@ -677,6 +716,14 @@ void AssetBrowser::drawModals() {
         ImGui::Text("Delete \"%s\"?", deleteTarget_.filename().string().c_str());
         if (fs::is_directory(deleteTarget_, ec))
             ImGui::TextDisabled("The folder and everything inside it will be deleted.");
+        if (!deleteUsers_.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::coral);
+            ImGui::TextUnformatted("Still used by");
+            ImGui::PopStyleColor();
+            for (size_t i = 0; i < std::min<size_t>(deleteUsers_.size(), 6); ++i)
+                ImGui::BulletText("%s", deleteUsers_[i].c_str());
+            if (deleteUsers_.size() > 6) ImGui::BulletText("and %zu more", deleteUsers_.size() - 6);
+        }
         ImGui::TextDisabled("This cannot be undone.");
         ImGui::Spacing();
 

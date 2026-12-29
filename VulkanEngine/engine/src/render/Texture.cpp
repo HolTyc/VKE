@@ -109,15 +109,15 @@ Texture::Texture(VulkanContext& ctx, VkDescriptorPool pool, VkDescriptorSetLayou
 }
 
 Texture::Texture(VulkanContext& ctx, VkDescriptorPool pool, VkDescriptorSetLayout layout,
-                 const unsigned char* rgba, uint32_t width, uint32_t height)
+                 const unsigned char* rgba, uint32_t width, uint32_t height, bool srgb)
     : ctx_(ctx), width_(width), height_(height) {
-    upload(rgba, pool, layout);
+    upload(rgba, pool, layout, srgb);
 }
 
 void Texture::upload(const unsigned char* rgba, VkDescriptorPool pool,
-                     VkDescriptorSetLayout layout) {
+                     VkDescriptorSetLayout layout, bool srgb) {
     // Albedo inputs are sRGB-encoded; an SRGB view makes sampling linear.
-    const VkFormat format = VK_FORMAT_R8G8B8A8_SRGB;
+    const VkFormat format = srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
 
     // Mip chain only where linear blits are supported (they are on desktop
     // drivers and lavapipe; anything exotic just gets one level).
@@ -152,7 +152,7 @@ void Texture::upload(const unsigned char* rgba, VkDescriptorPool pool,
 
     VkDescriptorSetAllocateInfo alloc{};
     alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    alloc.descriptorPool = pool;
+    alloc.descriptorPool = pool_ = pool;
     alloc.descriptorSetCount = 1;
     alloc.pSetLayouts = &layout;
     VK_CHECK(vkAllocateDescriptorSets(ctx_.device, &alloc, &set_));
@@ -173,7 +173,34 @@ Texture::~Texture() {
     vkDestroyImageView(ctx_.device, view_, nullptr);
     vkDestroyImage(ctx_.device, image_, nullptr);
     vkFreeMemory(ctx_.device, memory_, nullptr);
-    // set_ is returned to the pool when the pool is destroyed/reset.
+    if (set_) vkFreeDescriptorSets(ctx_.device, pool_, 1, &set_);
+}
+
+Image loadImage(const std::string& path, uint32_t maxSize) {
+    int w = 0, h = 0, channels = 0;
+    stbi_uc* pixels = stbi_load(path.c_str(), &w, &h, &channels, 4);
+    if (!pixels) return {};
+    Image out;
+    const uint32_t largest = static_cast<uint32_t>(std::max(w, h));
+    const float scale = maxSize && largest > maxSize ? float(maxSize) / largest : 1.f;
+    out.width = std::max(1u, static_cast<uint32_t>(w * scale));
+    out.height = std::max(1u, static_cast<uint32_t>(h * scale));
+    out.rgba.resize(size_t(out.width) * out.height * 4);
+    // Average the source pixels below each target pixel.
+    for (uint32_t y = 0; y < out.height; ++y)
+        for (uint32_t x = 0; x < out.width; ++x) {
+            const uint64_t x0 = uint64_t(x) * w / out.width, x1 = std::max(x0 + 1, uint64_t(x + 1) * w / out.width);
+            const uint64_t y0 = uint64_t(y) * h / out.height, y1 = std::max(y0 + 1, uint64_t(y + 1) * h / out.height);
+            uint64_t sum[4] = {};
+            for (uint64_t sy = y0; sy < y1; ++sy)
+                for (uint64_t sx = x0; sx < x1; ++sx)
+                    for (int c = 0; c < 4; ++c) sum[c] += pixels[(sy * w + sx) * 4 + c];
+            for (int c = 0; c < 4; ++c)
+                out.rgba[(size_t(y) * out.width + x) * 4 + c] =
+                    static_cast<unsigned char>(sum[c] / ((x1 - x0) * (y1 - y0)));
+        }
+    stbi_image_free(pixels);
+    return out;
 }
 
 } // namespace vke

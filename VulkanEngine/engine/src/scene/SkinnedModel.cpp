@@ -81,6 +81,16 @@ T sampleTrack(const std::vector<float>& times, const std::vector<T>& vals,
 
 } // namespace
 
+bool SkinnedModel::isRigged(const std::string& path) {
+    cgltf_options options{};
+    cgltf_data* data = nullptr;
+    if (!path.ends_with(".glb") || cgltf_parse_file(&options, path.c_str(), &data) != cgltf_result_success)
+        return false;
+    const bool rigged = data->skins_count > 0;
+    cgltf_free(data);
+    return rigged;
+}
+
 SkinnedModel::SkinnedModel(VulkanContext& ctx, const std::string& path,
                            const std::function<bool(const std::string&)>& nodeFilter)
     : ctx_(ctx) {

@@ -383,12 +383,18 @@ struct Network::Impl {
         return std::move(w.buf);
     }
 
+    // Replicas have no parent on the other peers, so send the final pose.
+    static Transform replicated(const Entity& e) {
+        return e.parent() ? Transform::fromMatrix(e.worldMatrix(), e.transform()) : e.transform();
+    }
+
     std::string encodeSpawnLive(const NetObject& o, Scene& scene) const {
         glm::vec3 pos = o.tPos, rot = o.tRot, scale = o.tScale;
         if (Entity* e = scene.find(o.entityId)) {
-            pos = e->transform().position;
-            rot = e->transform().rotation;
-            scale = e->transform().scale;
+            const Transform t = replicated(*e);
+            pos = t.position;
+            rot = t.rotation;
+            scale = t.scale;
         }
         return encodeSpawn(o, pos, rot, scale);
     }
@@ -524,14 +530,7 @@ struct Network::Impl {
             } else {
                 auto& mr = e.add<MeshRendererComponent>();
                 try {
-                    if (o.meshSource == "primitive:cube")
-                        mr.mesh = renderer.primitive(Primitive::Cube);
-                    else if (o.meshSource == "primitive:sphere")
-                        mr.mesh = renderer.primitive(Primitive::Sphere);
-                    else if (o.meshSource == "primitive:plane")
-                        mr.mesh = renderer.primitive(Primitive::Plane);
-                    else if (o.meshSource.rfind("model:", 0) == 0)
-                        mr.mesh = renderer.loadModel(o.meshSource.substr(6));
+                    mr.mesh = renderer.loadMesh(o.meshSource);
                 } catch (const std::exception& ex) {
                     netLog(std::string("replica mesh load failed: ") + ex.what());
                 }
@@ -1090,9 +1089,8 @@ struct Network::Impl {
                     o.shininess = mr->material.shininess;
                     o.specular = mr->material.specular;
                 }
-                broadcastReliable(encodeSpawn(o, e.transform().position,
-                                              e.transform().rotation, e.transform().scale),
-                                  myPeer);
+                const Transform t = replicated(e);
+                broadcastReliable(encodeSpawn(o, t.position, t.rotation, t.scale), myPeer);
                 objects[nc.netId] = std::move(o);
             }
             if (auto it = objects.find(nc.netId); it != objects.end())
@@ -1125,8 +1123,8 @@ struct Network::Impl {
             if (o.owner != myPeer) continue;
             Entity* e = scene.find(o.entityId);
             if (!e) continue;
-            mine.push_back({netId, e->transform().position, e->transform().rotation,
-                            e->transform().scale});
+            const Transform t = replicated(*e);
+            mine.push_back({netId, t.position, t.rotation, t.scale});
         }
         if (mine.empty()) return;
 

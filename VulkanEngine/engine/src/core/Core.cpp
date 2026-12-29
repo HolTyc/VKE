@@ -2,12 +2,17 @@
 
 namespace vke {
 
-std::string assetPath(const std::string& relative) {
-#ifdef VKE_ASSET_DIR
-    return std::string(VKE_ASSET_DIR) + "/" + relative;
-#else
-    return "assets/" + relative;
-#endif
+namespace {
+std::string& assetDir() {
+    static std::string dir = buildPaths().assets;
+    return dir;
 }
+} // namespace
+
+std::string assetPath(const std::string& relative) {
+    return assetDir().empty() ? relative : assetDir() + "/" + relative;
+}
+
+void setAssetDir(const std::string& dir) { assetDir() = dir; }
 
 } // namespace vke

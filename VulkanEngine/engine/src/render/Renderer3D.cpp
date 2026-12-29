@@ -184,6 +184,7 @@ void Renderer3D::createDescriptorResources() {
     };
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    poolInfo.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT; // see Texture
     poolInfo.poolSizeCount = 3;
     poolInfo.pPoolSizes = poolSizes;
     poolInfo.maxSets = 2 * MAX_FRAMES_IN_FLIGHT + kMaxTextures + 1;
@@ -291,7 +292,7 @@ void Renderer3D::renderSprites(Scene& scene, Entity* camera) {
 
     Camera2D view;
     if (camera) {
-        view.Position = glm::vec2(camera->transform().position);
+        view.Position = glm::vec2(camera->worldMatrix(true)[3]);
         view.OrthoSize = std::max(0.01f, camera->get<CameraComponent>()->orthoSize);
     }
     auto cmd = currentCommandBuffer();
@@ -299,19 +300,18 @@ void Renderer3D::renderSprites(Scene& scene, Entity* camera) {
     spriteBatch_->Begin(cmd, frameIndex_, spritePipeline_->GetLayout(), view, sceneAspect_);
 
     // Preserve insertion order within each layer, including transparent sprites.
-    struct Draw { const Transform* transform; const SpriteComponent* sprite; };
+    struct Draw { const Entity* entity; const SpriteComponent* sprite; };
     std::vector<Draw> draws;
     draws.reserve(scene.entities().size());
     scene.forEach<SpriteComponent>([&](Entity& entity, SpriteComponent& sprite) {
-        draws.push_back({&entity.transform(), &sprite});
+        draws.push_back({&entity, &sprite});
     });
     std::stable_sort(draws.begin(), draws.end(), [](const Draw& a, const Draw& b) {
         return a.sprite->layer < b.sprite->layer;
     });
-    for (auto [transform, sprite] : draws) {
+    for (auto [entity, sprite] : draws) {
         auto& texture = sprite->texture ? sprite->texture : whiteTexture_;
-        spriteBatch_->DrawQuad(glm::vec2(transform->position), glm::vec2(transform->scale),
-                               glm::radians(transform->rotation.z), sprite->color, texture->descriptorSet());
+        spriteBatch_->DrawQuad(entity->worldMatrix(true), sprite->color, texture->descriptorSet());
     }
     spriteBatch_->End();
 }
@@ -331,13 +331,13 @@ void Renderer3D::renderScene(Scene& scene) {
     glm::vec3 camPos{4.0f, 4.0f, 8.0f};
 
     if (camEntity) {
-        const auto& t = camEntity->transform();
+        const glm::mat4 pose = camEntity->worldPose();
         const auto* cam = camEntity->get<CameraComponent>();
-        ubo.view = glm::inverse(t.matrix());
+        ubo.view = glm::inverse(pose);
         fov = cam->fov;
         nearClip = cam->nearClip;
         farClip = cam->farClip;
-        camPos = t.position;
+        camPos = glm::vec3(pose[3]);
     } else {
         ubo.view = glm::lookAt(camPos, glm::vec3{0.0f}, glm::vec3{0, 1, 0});
     }
@@ -351,9 +351,10 @@ void Renderer3D::renderScene(Scene& scene) {
     scene.forEach<LightComponent>([&](Entity& e, LightComponent& light) {
         if (lightCount >= MAX_LIGHTS) return;
         GpuLight& g = ubo.lights[lightCount++];
-        g.position = glm::vec4(e.transform().position, static_cast<float>(light.type));
+        const glm::mat4 pose = e.worldPose();
+        g.position = glm::vec4(glm::vec3(pose[3]), static_cast<float>(light.type));
         g.color = glm::vec4(light.color, light.intensity);
-        g.direction = glm::vec4(e.transform().forward(), light.range);
+        g.direction = glm::vec4(-glm::vec3(pose[2]), light.range);
         g.cone = glm::vec4(std::cos(glm::radians(light.innerAngle)),
                            std::cos(glm::radians(light.outerAngle)), 0.0f, 0.0f);
     });
@@ -390,7 +391,7 @@ void Renderer3D::renderScene(Scene& scene) {
         bindTexture(mr.material);
 
         PushData push{};
-        push.model = e.transform().matrix();
+        push.model = e.worldMatrix();
         push.albedo = mr.material.albedo;
         push.params = glm::vec4(mr.material.shininess, mr.material.specular,
                                 mr.material.uvScale, 0.0f);
@@ -428,7 +429,7 @@ void Renderer3D::renderScene(Scene& scene) {
         bindTexture(smr.material);
 
         PushData push{};
-        push.model = e.transform().matrix();
+        push.model = e.worldMatrix();
         push.albedo = smr.material.albedo;
         push.params = glm::vec4(smr.material.shininess, smr.material.specular,
                                 smr.material.uvScale, 0.0f);
@@ -606,6 +607,14 @@ std::shared_ptr<Mesh> Renderer3D::primitive(Primitive p) {
     return mesh;
 }
 
+std::shared_ptr<Mesh> Renderer3D::loadMesh(const std::string& source) {
+    if (source == "primitive:cube") return primitive(Primitive::Cube);
+    if (source == "primitive:sphere") return primitive(Primitive::Sphere);
+    if (source == "primitive:plane") return primitive(Primitive::Plane);
+    if (source.starts_with("model:")) return loadModel(source.substr(6));
+    throw std::runtime_error("Unknown mesh '" + source + "'");
+}
+
 std::shared_ptr<Mesh> Renderer3D::loadModel(const std::string& modelPath) {
     const std::string resolved = resolvePath(modelPath);
     if (auto it = models_.find(resolved); it != models_.end()) return it->second;
@@ -641,6 +650,11 @@ void Renderer3D::registerSkinnedShader(const std::string& name,
 std::shared_ptr<Texture> Renderer3D::loadTexture(const std::string& texturePath) {
     const std::string resolved = resolvePath(texturePath);
     if (auto it = textures_.find(resolved); it != textures_.end()) return it->second;
+    if (textures_.size() >= kMaxTextures) {
+        // Make room by dropping textures nothing uses any more.
+        waitIdle();
+        std::erase_if(textures_, [](const auto& entry) { return entry.second.use_count() == 1; });
+    }
     if (textures_.size() >= kMaxTextures)
         throw std::runtime_error("Texture budget exhausted (" +
                                  std::to_string(kMaxTextures) + ")");
@@ -653,10 +667,11 @@ std::shared_ptr<Texture> Renderer3D::loadTexture(const std::string& texturePath)
 std::shared_ptr<SkinnedModel> Renderer3D::loadSkinnedModel(
     const std::string& modelPath,
     const std::function<bool(const std::string&)>& nodeFilter) {
-    if (auto it = skinnedModels_.find(modelPath); it != skinnedModels_.end())
+    const std::string resolved = resolvePath(modelPath);
+    if (auto it = skinnedModels_.find(resolved); it != skinnedModels_.end())
         return it->second;
-    auto model = std::make_shared<SkinnedModel>(*ctx_, resolvePath(modelPath), nodeFilter);
-    skinnedModels_[modelPath] = model;
+    auto model = std::make_shared<SkinnedModel>(*ctx_, resolved, nodeFilter);
+    skinnedModels_[resolved] = model;
     return model;
 }
 

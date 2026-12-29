@@ -1,5 +1,6 @@
 #include "EditorApp.hpp"
 #include "EditorStyle.hpp"
+#include "Recovery.hpp"
 
 #include <imgui_stdlib.h>
 
@@ -300,6 +301,26 @@ void EditorApp::drawProjectDialogs() {
         cancel();
         ImGui::EndPopup();
     }
+    drawProjectSettings();
+    if (!recovered_.empty() && state_ == State::Edit) {
+        if (!ImGui::IsPopupOpen("Recover changes")) ImGui::OpenPopup("Recover changes");
+        centerPopup(450);
+        if (ImGui::BeginPopupModal("Recover changes", nullptr, flags)) {
+            ImGui::TextWrapped("The editor closed before changes to %s were saved. Restore them?",
+                               currentScene_.filename().c_str());
+            ImGui::TextDisabled("Undo returns to the saved scene.");
+            const bool restore = ui::button(Icon::Reload, "Restore", false, true, 112, 32);
+            ImGui::SameLine();
+            const bool discard = ImGui::Button("Discard", {112, 32});
+            if (restore || discard) {
+                if (discard) recovery::clear(project_.dir, currentScene_);
+                else if (replaceScene(recovered_, selectedUuids())) commitEdit();
+                recovered_.clear();
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
+        }
+    }
     if (confirm_) {
         ImGui::OpenPopup("Unsaved changes");
         confirm_ = false;
@@ -315,6 +336,7 @@ void EditorApp::drawProjectDialogs() {
         }
         ImGui::SameLine();
         if (ImGui::Button("Discard", {112, 32})) {
+            recovery::clear(project_.dir, currentScene_);
             ImGui::CloseCurrentPopup();
             proceed();
         }

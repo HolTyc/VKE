@@ -2,6 +2,7 @@
 
 #include <GLFW/glfw3.h>
 
+#include <cstdlib>
 #include <stdexcept>
 
 namespace vke {
@@ -12,6 +13,12 @@ int s_windowCount = 0;
 
 Window::Window(uint32_t width, uint32_t height, const std::string& title, bool fullscreen) {
     if (s_windowCount++ == 0) {
+#ifdef GLFW_PLATFORM_NULL // GLFW 3.4
+        // Render without a display server, for tests and scripted screenshots.
+        // Needs a driver with VK_EXT_headless_surface (Mesa has it).
+        if (const char* headless = std::getenv("VKE_HEADLESS"); headless && *headless == '1')
+            glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_NULL);
+#endif
         if (!glfwInit())
             throw std::runtime_error("Failed to initialize GLFW");
         if (!glfwVulkanSupported())
@@ -99,7 +106,32 @@ void Window::setFullscreen(bool fullscreen) {
     resized_ = true; // force a swapchain rebuild even if the callback is missed
 }
 
+bool Window::headless() {
+#ifdef GLFW_PLATFORM_NULL // GLFW 3.4
+    return glfwGetPlatform() == GLFW_PLATFORM_NULL;
+#else
+    return false;
+#endif
+}
+
+std::vector<const char*> Window::instanceExtensions() {
+    // GLFW 3.4 has no surface for its null platform, so createSurface() makes one.
+    if (headless()) return {VK_KHR_SURFACE_EXTENSION_NAME, VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME};
+    uint32_t count = 0;
+    const char** names = glfwGetRequiredInstanceExtensions(&count);
+    return {names, names + count};
+}
+
 void Window::createSurface(VkInstance instance, VkSurfaceKHR* surface) {
+    if (headless()) {
+        auto create = reinterpret_cast<PFN_vkCreateHeadlessSurfaceEXT>(
+            vkGetInstanceProcAddr(instance, "vkCreateHeadlessSurfaceEXT"));
+        VkHeadlessSurfaceCreateInfoEXT info{};
+        info.sType = VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT;
+        if (!create || create(instance, &info, nullptr, surface) != VK_SUCCESS)
+            throw std::runtime_error("Failed to create headless surface");
+        return;
+    }
     if (glfwCreateWindowSurface(instance, window_, nullptr, surface) != VK_SUCCESS)
         throw std::runtime_error("Failed to create window surface");
 }

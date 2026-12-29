@@ -68,6 +68,11 @@ public:
     void renderScene(Scene& scene);
     void endFrame();
     void waitIdle() const;
+    // Writes the next frame, UI included, to a .ppm file.
+    void screenshot(const std::string& path) {
+        screenshotPath_ = path;
+        screenshotAtFrame_ = static_cast<int>(frameCounter_) + 1;
+    }
 
     // ---- resources -----------------------------------------------------
     std::shared_ptr<Mesh> primitive(Primitive p);
@@ -75,6 +80,9 @@ public:
     // Paths are relative to assets/ unless absolute. Loaded models are cached
     // by path, so repeated loads share one GPU mesh.
     std::shared_ptr<Mesh> loadModel(const std::string& modelPath);
+
+    // Turns a Mesh::source ("primitive:cube", "model:<path>") back into its mesh.
+    std::shared_ptr<Mesh> loadMesh(const std::string& source);
 
     // Loads a rigged .glb (skin + animation clips) for use with
     // SkinnedMeshRendererComponent. Path rules as loadModel; cached by path
@@ -93,6 +101,9 @@ public:
     // build-time asset dir. Empty string disables it.
     void setAssetRoot(const std::string& dir) { assetRoot_ = dir; }
     const std::string& assetRoot() const { return assetRoot_; }
+    // Where a relative asset path leads: the asset root if the file exists
+    // there, else the engine's own assets.
+    std::string resolvePath(const std::string& path) const;
 
     // Renders the scene from this entity's camera instead of primaryCamera()
     // (0 = off). Lets an editor fly its own camera without touching which
@@ -148,7 +159,6 @@ private:
     void renderSprites(Scene& scene, Entity* camera);
     void createDescriptorResources();
     void recreateSwapchain();
-    std::string resolvePath(const std::string& path) const;
     void recordScreenshotCopy(VkCommandBuffer cmd);
     void writeScreenshot();
 

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "{{NAME}}",
+  "dimension": "2D",
+  "mainScene": "scenes/main.scene",
+  "gravity": [0, -20, 0],
+  "input": {
+    "move_x": {
+      "positive": ["D", "Right", "PadRight", "LeftStickRight"],
+      "negative": ["A", "Left", "PadLeft", "LeftStickLeft"]
+    },
+    "jump": ["Space", "W", "Up", "PadA"]
+  }
+}

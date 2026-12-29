@@ -1,8 +1,11 @@
 #include "Project.hpp"
 
+#include <vke/File.hpp>
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <sstream>
 
@@ -15,14 +18,7 @@ using json = nlohmann::json;
 
 namespace {
 
-bool readFile(const fs::path& path, std::string& out) {
-    std::ifstream in(path);
-    if (!in) return false;
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    out = ss.str();
-    return true;
-}
+using vke::readFile;
 
 bool writeFile(const fs::path& path, const std::string& content) {
     std::ofstream out(path);
@@ -78,7 +74,55 @@ bool Project::load(const fs::path& dir, Project& out, std::string& error) {
         for (const json& s : j["shaders"])
             out.shaders.push_back({s.value("name", ""), s.value("vert", ""), s.value("frag", "")});
 
+    if (auto g = j.find("gravity"); g != j.end() && g->is_array() && g->size() >= 3)
+        for (int i = 0; i < 3; ++i)
+            if ((*g)[i].is_number()) out.gravity[i] = (*g)[i].get<float>();
+    if (auto window = j.find("window"); window != j.end() && window->is_object()) {
+        auto size = [&](const char* key, uint32_t& out) {
+            if (auto it = window->find(key); it != window->end() && it->is_number())
+                out = static_cast<uint32_t>(std::clamp(it->get<double>(), 160.0, 16384.0));
+        };
+        size("width", out.width);
+        size("height", out.height);
+        if (auto it = window->find("fullscreen"); it != window->end() && it->is_boolean()) out.fullscreen = it->get<bool>();
+    }
+    if (auto input = j.find("input"); input != j.end() && input->is_object()) {
+        auto names = [](const json& list) {
+            std::vector<std::string> out;
+            if (list.is_array())
+                for (const json& name : list)
+                    if (name.is_string()) out.push_back(name.get<std::string>());
+            return out;
+        };
+        out.input.clear();
+        for (const auto& [name, value] : input->items()) {
+            // A button is a plain list, an axis has two sides.
+            if (value.is_object())
+                out.input.push_back({name, names(value.value("positive", json())), names(value.value("negative", json()))});
+            else
+                out.input.push_back({name, names(value), {}});
+        }
+    }
     return true;
+}
+
+bool Project::saveSettings(std::string& error) const {
+    std::string text;
+    readFile(dir / "project.json", text);
+    auto j = nlohmann::ordered_json::parse(text, nullptr, false);
+    if (!j.is_object()) {
+        error = "project.json is not readable";
+        return false;
+    }
+    j["gravity"] = nlohmann::ordered_json::array();
+    for (int i = 0; i < 3; ++i) j["gravity"].push_back(std::round(double(gravity[i]) * 1000) / 1000);
+    j["window"] = {{"width", width}, {"height", height}, {"fullscreen", fullscreen}};
+    auto& actions = j["input"] = nlohmann::ordered_json::object();
+    for (const auto& action : input) {
+        if (action.negative.empty()) actions[action.name] = action.positive;
+        else actions[action.name] = {{"positive", action.positive}, {"negative", action.negative}};
+    }
+    return vke::writeFileAtomic(dir / "project.json", j.dump(2) + "\n", error);
 }
 
 std::vector<ProjectTemplate> Project::listTemplates(const fs::path& templatesRoot) {
@@ -134,6 +178,7 @@ bool Project::scaffold(const fs::path& dir, const std::string& name,
         if (!entry.is_regular_file(ec)) continue;
         const fs::path rel = entry.path().lexically_relative(templateDir);
         if (rel == "template.json") continue; // manifest, not project content
+        if (*rel.begin() == ".vke") continue; // build output of the template itself
 
         fs::path dst = dir / rel;
         // Stored undotted so template folders don't gitignore the engine repo.

@@ -13,6 +13,10 @@
 #include <string>
 #include <vector>
 
+namespace vke {
+class Texture;
+}
+
 class AssetBrowser {
 public:
     // Host hooks, all optional. Paths handed out are project-relative.
@@ -22,6 +26,9 @@ public:
         onFileRenamed;                          // old rel -> new rel
     std::function<void()> onScriptsChanged;     // something under scripts/ changed
     std::function<void(const std::string&)> onLog;
+    // Scenes and prefabs that would lose something if this file went away.
+    std::function<std::vector<std::filesystem::path>(const std::filesystem::path&)> usersOf;
+    std::function<const vke::Texture*(const std::filesystem::path&)> thumbnail; // absolute path
 
     // (Re)points the browser at a project folder; call when a project opens.
     void open(const std::filesystem::path& projectDir, std::string projectName, bool is2D);
@@ -31,6 +38,7 @@ public:
     void draw();
 
 private:
+    friend struct EditorDriver; // tests/EditorDriver.hpp
     bool is2D_ = false;
     struct Entry {
         std::filesystem::path path; // absolute
@@ -62,6 +70,10 @@ private:
     void beginRename(const std::filesystem::path& path);
     void drawRenameField(float width);
     void finishRename(bool commit);
+    void move(const std::filesystem::path& from, const std::filesystem::path& to);
+    // Drops files dragged inside the panel into a folder.
+    void folderDropTarget(const std::filesystem::path& dir);
+    void drawPreview(const Entry& e, float x, float y, float size);
     void createFolder();
     void createScene();
     void createScript(const std::string& className);
@@ -84,8 +96,12 @@ private:
     std::string renameBuf_;
     bool renameFocus_ = false;
 
+    // a file dropped on a folder, moved once the panel is done drawing
+    std::filesystem::path moveFrom_, moveTo_;
+
     // delete confirmation
     std::filesystem::path deleteTarget_;
+    std::vector<std::filesystem::path> deleteUsers_;
     bool requestDeletePopup_ = false;
 
     // new script dialog

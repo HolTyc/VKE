@@ -40,7 +40,11 @@ cmake --build build -j$(nproc)
 - **Rendering is verifiable without eyes**: `VKE_SCREENSHOT=/tmp/f.ppm` dumps
   one frame (HUD included) to a PPM after `VKE_SCREENSHOT_FRAME` frames
   (default 90) and logs `[vke] screenshot written`. `VKE_DEBUG=1` prints the
-  skinned-draw count every 120 frames.
+  skinned-draw count every 120 frames. `VKE_HEADLESS=1` runs without opening a
+  window or sound device (GLFW 3.4 and a Mesa driver) — use it for both.
+- Tests: `ctest --test-dir build -j4` from the repo root. `tests/EditorDriver.hpp`
+  drives the real editor with synthetic input; extend `tests/EditorWorkflow.cpp`
+  when you change the editor.
 - Engine shaders in `assets/shaders/*.{vert,frag}` (and per-project shaders in
   `projects/<name>/shaders/`) are compiled to `build/assets/shaders/` **at build
   time** by CMake (glslangValidator).
@@ -92,10 +96,24 @@ key, pausing your own camera/input controller while the editor is visible (see
 
 ## Scene & components
 
-`Scene` is a flat list of `Entity` (no parent/child hierarchy — compose
-transforms yourself if you need attachment). Entities are identified by
-`uint32_t id()`; **store ids, not pointers**, across frames if entities can be
-deleted (`scene().find(id)` returns nullptr after deletion).
+`Scene` owns every `Entity`. Entities are identified by `uint32_t id()`;
+**store ids, not pointers**, across frames if entities can be deleted
+(`scene().find(id)` returns nullptr after deletion). `id()` is only valid while
+the program runs. `uuid()` (`uint64_t`, `findByUuid`) is saved with the scene;
+`vke::EntityRef` stores one.
+
+Entities can have a parent. `transform()` is relative to it:
+
+```cpp
+scene().setParent(sword, &hand);          // keeps the world pose; false if it would make a cycle
+scene().setParent(sword, nullptr);        // back to the top level
+sword.worldPosition(); sword.worldMatrix(); sword.setWorldPosition(p);
+sword.parent(); sword.children();         // destroying an entity destroys its children
+```
+
+A non-uniformly scaled parent with a rotated child would need shear, which
+`Transform` cannot hold: `setParent` keeps the closest pose. Entities may be
+created and destroyed inside `forEach`; destruction takes effect after the loop.
 
 ```cpp
 auto& e = scene().createEntity("Player");      // every entity gets a Transform automatically
@@ -113,7 +131,7 @@ e.get<T>() / e.has<T>() / e.remove<T>();   // component access; get returns T* o
 scene().forEach<T>([](vke::Entity& e, T& c){ ... });   // iterate all entities with component T
 ```
 
-The five built-in components (`Components.hpp`):
+The built-in components (`Components.hpp`):
 - `Transform` — position/rotation/scale, plus `matrix()`, `forward()`, `right()`, `up()`.
 - `MeshRendererComponent` — `shared_ptr<Mesh>` + `Material`. No mesh ⇒ skipped silently.
 - `CameraComponent` — `fov` (vertical, degrees), `nearClip`, `farClip`, `primary`.
@@ -125,7 +143,10 @@ The five built-in components (`Components.hpp`):
   degrees — e.g. a flashlight), with `color` and `intensity`. **Max 8 lights
   are uploaded per frame**; extras are silently dropped.
 - `SkinnedMeshRendererComponent` — rigged glTF model + animation playback
-  (below). Not replicated by NetworkComponent and not scene-serialized.
+  (below). Not replicated by NetworkComponent. Scenes store `modelPath` and the
+  clip's name.
+- `ColliderComponent` / `RigidBodyComponent` / `AudioSourceComponent` — see
+  "Input, physics and audio".
 
 ## Skinned models & animation
 
@@ -177,8 +198,36 @@ albedo x vertex color; materials without a texture bind a 1x1 white, so
 untextured content renders exactly as before. Custom shaders opt in by
 declaring `layout(set = 2, binding = 0) uniform sampler2D albedoTex;`. For
 world-space tiling on scaled cube maps see the box-mapped
-`projects/shooter/shaders/level.frag`. Budget: 64 textures; texture and
-uvScale are not replicated and not scene-serialized.
+`projects/shooter/shaders/level.frag`. Budget: 64 textures in use at a time;
+texture and uvScale are not replicated. Scenes store `texturePath` and uvScale, so
+set `texturePath` along with `texture` if the scene will be saved.
+
+## Input, physics and audio
+
+```cpp
+input().axis("move_x");            // -1..1; also held / pressed / released("jump")
+input().setActions({{"dash", {"LeftShift", "PadB"}, {}}});   // Input::bindings() lists the names
+
+auto& body = e.add<vke::RigidBodyComponent>();   // velocity, mass, gravityScale, damping, kinematic, grounded
+auto& box = e.add<vke::ColliderComponent>();     // Box/Sphere, size, radius, offset, trigger, friction, bounciness
+
+audio().play("assets/hit.wav", 0.8f);            // once
+e.add<vke::AudioSourceComponent>().clip = "assets/music.mp3";  // loop, volume, pitch, spatial, range
+```
+
+- `GameRuntime` runs a frame: as many fixed steps of 1/60 s as time allows
+  (`onFixedUpdate`, then `Physics::step`, then contact callbacks), then
+  `onUpdate`, with bodies drawn between their last two positions. The editor's
+  Play and `vke-player` both use it. Compiled games own a `GameRuntime` or call
+  `physics().step(scene(), dt)` with a constant dt and read `physics().events()`.
+- Set `velocity` in fixed steps. Writing a body's position teleports it.
+- **Bodies translate but never rotate by themselves.** Rotated colliders
+  (ramps) work. There are no mesh or capsule colliders and no joints.
+- A collider without a body on itself or above it is static. Colliders on
+  children belong to the parent's body, e.g. a trigger as a ground sensor.
+- Triggers and collisions need a body on at least one side.
+- Friction applies to surfaces that carry weight, not to walls.
+- `pressed()` inside a fixed step reports each press exactly once.
 
 ## Conventions (get these right)
 
@@ -293,8 +342,8 @@ When `cfg.editor = true`: main menu bar (render-mode switch, quit), Hierarchy
 (spawn primitives/lights/cameras, right-click → Delete), Inspector (edit any
 built-in component, add/remove components, switch material shader), Stats
 overlay. **RMB-hold + WASD/QE** (Shift = fast) flies the primary camera. Editor
-panels and your `onGui()` windows coexist. The editor edits live state only —
-there is no save/load; "authoring" a scene means writing `onStart()` code.
+panels and your `onGui()` windows coexist. This overlay edits live state only;
+use `vke::SceneSerializer` to save or load a scene yourself.
 
 ## Gotchas
 
@@ -323,16 +372,34 @@ there is no save/load; "authoring" a scene means writing `onStart()` code.
 *project* is a folder anywhere on disk:
 
 ```
-project.json        # { "name", "mainScene": "scenes/main.scene",
-                    #   "shaders"?: [{name, vert, frag}], "postProcess"?: {vert, frag, strength, params} }
-scenes/*.scene      # JSON scenes (vke::SceneSerializer format)
+project.json        # { "name", "dimension": "2D"|"3D", "mainScene": "scenes/main.scene",
+                    #   "shaders"?: [{name, vert, frag}], "postProcess"?: {vert, frag, strength, params},
+                    #   "gravity"?: [x, y, z], "window"?: {width, height, fullscreen},
+                    #   "input"?: { "jump": ["Space", "PadA"], "move_x": {"positive": [...], "negative": [...]} } }
+scenes/*.scene      # JSON scenes (vke::SceneSerializer format, version 2; version 1 is migrated on load)
+prefabs/*.prefab    # the same format with exactly one top-level entity
 scripts/*.cpp       # hot-reloaded C++ scripts (compiled to .vke/scripts.so)
 assets/             # models etc.; relative paths resolve here first (Renderer3D::setAssetRoot)
-.vke/               # build artifacts, gitignored
+.vke/               # script builds and recovery copies, gitignored
+build/              # packaged games, gitignored
 ```
 
-- File > New Project offers **templates** — Empty, Basic 3D (spinning cube +
-  Rotator), First Person (WASD + mouse-look PlayerController), Multiplayer
+- **Prefabs**: a scene stores an instance as `{"id", "prefab", "overrides",
+  "removed"}`, only what differs from the file. `SceneSerializer` has
+  `createPrefab`, `instantiate`, `overrides`, `revert`, `apply` and `unpack`.
+  Limits: a prefab cannot contain other prefabs, the members of an instance
+  cannot be reparented before **Unpack**, and **Apply all** leaves out children
+  that were added in the scene.
+- **References** between files are paths relative to the project. Renaming or
+  moving files in the Project panel updates every scene, prefab, `project.json`
+  and the undo history (`vke/Assets.hpp`). Paths inside `.cpp` files are only
+  reported in the Console. A missing file never drops the reference.
+- **Saving** replaces files atomically. Unsaved edits are mirrored to
+  `.vke/recovery/` and offered the next time the scene opens.
+
+- File > New Project offers **templates** — Empty, Basic 2D, Pickup Game (2D
+  platformer using bodies, triggers, a prefab, input actions and sound), Basic 3D
+  (spinning cube + Rotator), First Person (WASD + mouse-look PlayerController), Multiplayer
   (PIN host/join + synced player cubes via NetPlayer). Each is a folder in
   `editor/templates/<t>/` holding a `template.json` manifest
   (`{"title","description","order"}`) plus the project files; scaffolding
@@ -348,7 +415,8 @@ assets/             # models etc.; relative paths resolve here first (Renderer3D
   save/discard prompt; Ctrl+S then saves to *that* file, not `mainScene`),
   anything else opens via `xdg-open`. Right-click for Create (Folder /
   C++ Script / Scene), Rename (F2), Delete (Del), Show in File Manager, and
-  "Add to Scene" on `.obj`/`.glb` models. Creating, renaming or deleting
+  "Add to Scene". Files can be dragged into the scene, onto Inspector fields and
+  into other folders. Creating, renaming or deleting
   anything under `scripts/` triggers an automatic script reload. The panel
   rescans the disk every frame, so external file changes show up immediately
   (implementation: `editor/src/AssetBrowser.*`).
@@ -356,14 +424,19 @@ assets/             # models etc.; relative paths resolve here first (Renderer3D
   panels, enables the project post-process and runs scripts; Stop (or Esc)
   restores the snapshot exactly. Scripts never run in Edit mode and post-process
   is Play-only.
+  F6 pauses and F7 advances one fixed step. Play waits for a running script build.
 - **Scripts**: subclass `vke::Script` (include `<vke/Script.hpp>`, key codes in
-  `<vke/Keys.hpp>`; input helpers `keyDown`/`mouseButtonDown`/`mousePosition`
+  `<vke/Keys.hpp>`; hooks `onStart`, `onFixedUpdate`, `onUpdate`,
+  `onCollisionEnter/Exit`, `onTriggerEnter/Exit`, `onDestroy`; helpers `input()`,
+  `physics()`, `audio()`, `body()`, `spawn(prefab, position)`, `drawText(...)`, `keyDown`/`mouseButtonDown`/`mousePosition`
   plus `setCursorCaptured(bool)` for mouse look — Stop releases the capture
   automatically), expose inspector/serialized members with
-  `VKE_SCRIPT(Class, VKE_PROPERTY(member)...)` (float/int/bool/vec3/string).
-  "Reload Scripts" (Ctrl+R) recompiles `scripts/*.cpp` with g++, dlopens the
-  result and re-instantiates with property values preserved; compile errors go
-  to the Console panel. Multiple scripts per entity live in one
+  `VKE_SCRIPT(Class, VKE_PROPERTY(member)...)` (float/int/bool/vec3/string/EntityRef).
+  Saving a file recompiles what changed in the background (Ctrl+R forces a
+  check), then re-instantiates with property values preserved. If it fails, the
+  last working library stays loaded and the Console lists errors that open their
+  line on click (`$VKE_SCRIPT_EDITOR`, e.g. `code -g {file}:{line}`, picks the
+  program). Multiple scripts per entity live in one
   `vke::ScriptComponent` (vector of slots).
 - Mechanics: scripts resolve engine symbols from the editor binary
   (`ENABLE_EXPORTS` + whole-archive in `editor/CMakeLists.txt`); mesh
@@ -373,6 +446,11 @@ assets/             # models etc.; relative paths resolve here first (Renderer3D
 - Headless CI check: `./build/vke-editor --compile-test <projectDir>` compiles
   + dlopens the project's scripts and prints `Class: prop(type)...` (exit 1 on
   compile/load failure) — no window/Vulkan needed.
+- **Packaging**: File > Package game, or `./build/vke-editor --package
+  <projectDir> [outDir]`. The package is `vke-player` renamed, `lib/`, engine
+  `assets/` and the project in `game/` without sources. `vke-player` defines its
+  own `vke::buildPaths()` so that no path of the build machine ends up in games.
+  Bump `VKE_SCRIPT_ABI` whenever `Script.hpp` changes layout.
 
 ## Extension points (in rough order of effort)
 

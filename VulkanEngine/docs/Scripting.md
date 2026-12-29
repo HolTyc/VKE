@@ -7,8 +7,8 @@ while Play mode is running.
 
 The scripting layer is deliberately small. There is no Lua, Python, visual
 scripting, or separate CMake target for scripts. Put `.cpp` files in your
-project's `scripts/` folder, reload them in the editor, and attach the
-registered classes to entities.
+project's `scripts/` folder and attach the registered classes to entities. The
+editor compiles them whenever you save.
 
 ## Quick Start
 
@@ -40,7 +40,7 @@ my_project/
 ```
 
 The editor compiles every `scripts/**/*.cpp` file into `.vke/scripts.so`. Build
-errors appear in the Console panel.
+errors appear in the Console panel. Click one to open the file at that line.
 
 ## Your First Script
 
@@ -71,8 +71,9 @@ In the editor:
 6. Edit `speed` in the Inspector.
 7. Press `Play`.
 
-Change the `.cpp` file and click the reload icon beside **Play**, or press `Ctrl+R`, to rebuild
-without restarting the editor.
+Change the `.cpp` file and save it. The editor rebuilds it in the background and
+swaps in the new version. While a build fails, the last working version stays
+available. **Play** waits for a build that is still running.
 
 ## Script Anatomy
 
@@ -88,12 +89,23 @@ public:
         // Called once when the game enters Play mode.
     }
 
-    void onUpdate(float dt) override {
-        // Called every frame while Play mode is running.
+    void onFixedUpdate(float dt) override {
+        // Called exactly 60 times per second of game time. Move bodies here.
     }
 
+    void onUpdate(float dt) override {
+        // Called once for every drawn frame. Use it for everything visual.
+    }
+
+    void onCollisionEnter(const vke::Collision& hit) override {
+        // Touched hit.other. hit.normal points towards this entity.
+    }
+    void onCollisionExit(vke::Entity& other) override {}
+    void onTriggerEnter(vke::Entity& other) override {}
+    void onTriggerExit(vke::Entity& other) override {}
+
     void onDestroy() override {
-        // Called before the script instance is destroyed or reloaded.
+        // Called when a started script's entity is destroyed or Play stops.
     }
 
     VKE_SCRIPT(MyScript)
@@ -108,10 +120,11 @@ to `VKE_SCRIPT` is the name shown in the editor and stored in scene files.
 | Moment | What happens |
 | --- | --- |
 | Open project | The editor compiles `scripts/**/*.cpp`, loads `.vke/scripts.so`, and creates script instances for existing script slots. |
-| Edit mode | Script instances exist so the Inspector can edit their properties, but `onStart` and `onUpdate` do not run. |
-| Play | `onStart` runs once, then `onUpdate(dt)` runs every frame. |
+| Edit mode | Script instances exist so the Inspector can edit their properties, but no hook runs. |
+| Play | `onStart` runs once. Each frame then runs as many `onFixedUpdate` and physics steps as time allows, collision callbacks after each, and one `onUpdate`. |
+| Pause | Nothing runs. **F7** runs one fixed step and one `onUpdate`. |
 | Stop | The exact pre-play scene snapshot is restored. Runtime changes made by scripts are discarded. |
-| Reload Scripts | The editor captures property values, unloads old instances, recompiles, reloads, recreates instances, and reapplies matching properties. |
+| Save a script | The editor recompiles changed files in the background, then captures property values, swaps the library, recreates instances and reapplies matching properties. |
 
 Reloading preserves properties by name and type. If you rename a property or
 change its type, existing saved values for that member are skipped and the C++
@@ -130,6 +143,10 @@ Supported property types:
 | `bool` | checkbox |
 | `glm::vec3` | three float fields |
 | `std::string` | text field |
+| `vke::EntityRef` | entity list, or drop an entity from the Hierarchy |
+
+An `EntityRef` keeps pointing to the same entity across saving, duplicating and
+prefabs, unlike a name. `ref.get(scene())` returns the entity or null.
 
 Example with all supported types:
 
@@ -186,6 +203,12 @@ These helpers are available inside every `vke::Script`:
 | `app()` | Access to the running `vke::Application`. |
 | `window()` | Access to the engine window. |
 | `renderer()` | Access to the renderer facade. |
+| `input()` | Named actions: `axis("move_x")`, `held`, `pressed` and `released("jump")`. |
+| `body()` | The `RigidBodyComponent` that moves this entity, or null. |
+| `physics()` | Gravity and the simulation. |
+| `audio()` | `audio().play("assets/hit.wav", volume, pitch)` plays a sound once. |
+| `spawn(prefab, position)` | Adds an instance of a prefab. Returns null if it cannot be read. |
+| `drawText(text, at, size, color)` | Shows text for one frame. `at` runs from `{0, 0}` (top left) to `{1, 1}`. |
 | `keyDown(code)` | True while a key is held. Include `<vke/Keys.hpp>` for key names. |
 | `mouseButtonDown(code)` | True while a mouse button is held. Include `<vke/Keys.hpp>` for mouse names. |
 
@@ -210,6 +233,52 @@ glm::vec3 forward = transform().forward();
 glm::vec3 right = transform().right();
 glm::vec3 up = transform().up();
 ```
+
+Transforms are relative to the entity's parent. Use `entity().worldPosition()`
+and `entity().setWorldPosition(p)` for entities that have one.
+
+## Input, Physics and Sound
+
+Set up actions under **Edit → Project settings**. New projects have `move_x`,
+`move_y`, `jump` and `fire` for keyboard, mouse and gamepad.
+
+Add a **Collider** to everything solid and a **Rigid Body** to what moves. This
+is the player of the Pickup Game template, slightly shortened:
+
+```cpp
+#include <vke/Script.hpp>
+
+class Player : public vke::Script {
+public:
+    float speed = 5.0f;
+    float jump = 9.5f;
+
+    void onFixedUpdate(float) override {
+        auto* body = this->body();
+        if (!body) return;
+        body->velocity.x = input().axis("move_x") * speed;
+        if (body->grounded && input().pressed("jump")) {
+            body->velocity.y = jump;
+            audio().play("assets/jump.wav");
+        }
+    }
+
+    void onTriggerEnter(vke::Entity& other) override {
+        if (other.name == "Coin") scene().destroyEntity(other.id());
+    }
+
+    VKE_SCRIPT(Player, VKE_PROPERTY(speed), VKE_PROPERTY(jump))
+};
+```
+
+- Set velocities in `onFixedUpdate`, so that the game plays the same at every
+  frame rate. Writing a body's position teleports it.
+- Check **Trigger** on a collider to be told about overlap instead of blocking.
+- A **Kinematic** body moves only by its velocity and carries what stands on it.
+- Bodies do not rotate by themselves. Turn them with `transform().rotation`.
+- One of the two entities needs a Rigid Body for any callback to happen.
+- Colliders on children belong to the parent's body, and its scripts are called
+  too. The exit callbacks are not called when the other entity was destroyed.
 
 ## Example: Keyboard Movement
 
@@ -326,12 +395,15 @@ Entity names are not required to be unique. `findByName` returns the first match
 | Action | Where |
 | --- | --- |
 | Compile and load scripts | Opening a project does this automatically. |
-| Reload scripts | Reload icon beside **Play**, or `Ctrl+R` in Edit mode. |
+| Reload scripts | Happens when you save a file. The icon beside **Play** or `Ctrl+R` checks again. |
+| Choose the program that opens errors | Set `VKE_SCRIPT_EDITOR`, for example to `code -g {file}:{line}`. |
 | Attach script | Select entity -> `Add Component` -> `Script` -> choose class. |
 | Edit properties | Select entity, then edit the script panel in the Inspector. |
 | Save scene | `File` -> `Save Scene`, or `Ctrl+S`. |
 | Run scripts | Press `Play`. |
+| Pause, or advance one step | `F6`, `F7`. |
 | Stop play mode | Press `Stop` or `Esc`. |
+| Package the game | **File → Package game**. |
 | See compiler errors | Select **Console** in the bottom panel or **View → Console**. |
 
 You can validate scripts without opening a Vulkan window:
@@ -366,7 +438,7 @@ KeyboardMover: speed(float) turnSpeed(float)
 | Problem | Check |
 | --- | --- |
 | Script class is not in the Add Component menu | Open the Console. The project may not have compiled, or the class may be missing `VKE_SCRIPT`. |
-| `scripts.so has no vkeGetScriptRegistry` | At least one compiled script class must include `VKE_SCRIPT(ClassName, ...)`. |
+| `the library has no VKE_SCRIPT classes` | At least one compiled script class must include `VKE_SCRIPT(ClassName, ...)`. |
 | Inspector says `Class missing from script library` | The scene references a script type that is no longer registered. Restore the class or remove the script slot. |
 | Property value reset after reload | The property name or type changed. Matching is by property name and exact supported type. |
 | Key names do not compile | Add `#include <vke/Keys.hpp>`. |

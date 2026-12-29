@@ -1,6 +1,9 @@
 #include "vke/Script.hpp"
 
 #include "vke/Application.hpp"
+#include "vke/SceneSerializer.hpp"
+
+#include <cstdio>
 
 namespace vke {
 
@@ -17,6 +20,29 @@ Renderer3D& Script::renderer() const {
 
 Network& Script::network() const {
     return app_->network();
+}
+
+Input& Script::input() const { return app_->input(); }
+Physics& Script::physics() const { return app_->physics(); }
+Audio& Script::audio() const { return app_->audio(); }
+
+RigidBodyComponent* Script::body() const {
+    for (const Entity* e = entity_; e; e = e->parent())
+        if (auto* found = e->get<RigidBodyComponent>()) return found;
+    return nullptr;
+}
+
+Entity* Script::spawn(const std::string& prefab, const glm::vec3& position) const {
+    std::string error;
+    SceneSerializer io(*scene_, app_->renderer());
+    Entity* e = scene_->find(io.instantiate(prefab, error));
+    if (e) e->transform().position = position;
+    else std::fprintf(stderr, "[vke] Cannot spawn %s: %s\n", prefab.c_str(), error.c_str());
+    return e;
+}
+
+void Script::drawText(const std::string& text, glm::vec2 at, float size, const glm::vec4& color) const {
+    app_->drawText(text, at, size, color);
 }
 
 bool Script::keyDown(int key) const {

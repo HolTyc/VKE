@@ -1,0 +1,405 @@
+// Physics, input and audio without a window or GPU.
+#include "Check.hpp"
+
+#include <vke/Audio.hpp>
+#include <vke/File.hpp>
+#include <vke/Input.hpp>
+#include <vke/Physics.hpp>
+#include <vke/Scene.hpp>
+#include <vke/Window.hpp>
+
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <unistd.h>
+
+using namespace vke;
+using glm::vec3;
+
+namespace {
+constexpr float step = 1.f / 60;
+using Type = ContactEvent::Type;
+
+struct World {
+    Scene scene;
+    Physics physics;
+    int events[4] = {};
+
+    explicit World(bool flat) { scene.is2D = flat; }
+
+    Entity& block(const char* name, vec3 position, vec3 size, float turn = 0) {
+        auto& e = scene.createEntity(name);
+        e.transform().position = position;
+        e.transform().scale = size;
+        e.transform().rotation.z = turn;
+        e.add<ColliderComponent>();
+        return e;
+    }
+    Entity& body(const char* name, vec3 position, vec3 size = vec3(1), bool ball = false) {
+        auto& e = block(name, position, size);
+        if (ball) e.get<ColliderComponent>()->shape = ColliderComponent::Shape::Sphere;
+        e.add<RigidBodyComponent>();
+        return e;
+    }
+    template <typename Each>
+    void run(float seconds, Each&& each) {
+        for (int i = 0; i < int(std::round(seconds / step)); ++i) {
+            each();
+            physics.step(scene, step);
+            for (const auto& event : physics.events()) ++events[int(event.type)];
+        }
+    }
+    void run(float seconds) { run(seconds, [] {}); }
+    int count(Type type) const { return events[int(type)]; }
+};
+RigidBodyComponent& rb(Entity& e) { return *e.get<RigidBodyComponent>(); }
+vec3& at(Entity& e) { return e.transform().position; }
+bool near(float a, float b, float tolerance = .02f) { return std::abs(a - b) <= tolerance; }
+
+void resting(bool flat) {
+    World w(flat);
+    w.block("Ground", {0, -.5f, 0}, {20, 1, 20});
+    auto& box = w.body("Box", {0, 3, 0});
+    auto& ball = w.body("Ball", {3, 3, 0}, vec3(1), true);
+    w.run(.2f);
+    check(!rb(box).grounded && rb(box).velocity.y < -1.5f, "Fall");
+    w.run(3);
+    check(near(at(box).y, .5f, .01f) && near(at(ball).y, .5f, .01f), "Land on the ground");
+    check(rb(box).grounded && rb(ball).grounded, "and know it");
+    check(w.count(Type::CollisionEnter) == 2 && w.count(Type::CollisionExit) == 0, "One event for each landing");
+    const float y = at(box).y;
+    w.run(2);
+    check(near(at(box).y, y, 1e-4f) && glm::length(rb(box).velocity) < .01f, "Rest without jitter");
+    rb(box).velocity.y = 5;
+    w.run(step);
+    check(!rb(box).grounded && w.count(Type::CollisionExit) == 1, "Leave the ground at once");
+    w.run(.3f);
+    check(at(box).y > 1.3f, "Jump");
+}
+
+void fast(bool flat) {
+    for (const bool ball : {false, true})
+        for (const float speed : {30.f, 200.f, 3000.f}) {
+            World w(flat);
+            w.physics.gravity = vec3(0);
+            w.block("Wall", {10, 0, 0}, {.05f, 4, 4});
+            auto& shot = w.body("Shot", {0, .3f, 0}, vec3(.2f), ball);
+            rb(shot).velocity.x = speed;
+            w.run(1);
+            check(at(shot).x < 10 && at(shot).x > 9.5f, "Fast bodies stop at a thin wall");
+
+            World t(flat);
+            t.physics.gravity = vec3(0);
+            t.block("Gate", {10, 0, 0}, {.05f, 4, 4}).get<ColliderComponent>()->trigger = true;
+            auto& runner = t.body("Runner", {0, 0, 0}, vec3(.2f), ball);
+            rb(runner).velocity.x = speed;
+            t.run(1);
+            check(near(at(runner).x, speed, speed * .01f), "Triggers do not block");
+            check(t.count(Type::TriggerEnter) == 1 && t.count(Type::TriggerExit) == 1 && !t.count(Type::CollisionEnter),
+                  "A fast body still sets off a thin trigger, once");
+        }
+}
+
+// The classic trouble with tile maps: catching on the seams between them.
+void tiles(bool flat) {
+    for (const bool ball : {false, true})
+        for (const float speed : {1.7f, 5.f, 11.3f}) {
+            World w(flat);
+            for (int i = 0; i < 40; ++i) w.block("Tile", {float(i), -.5f, 0}, vec3(1, 1, 3));
+            auto& runner = w.body("Runner", {1, .5f, 0}, vec3(.8f), ball);
+            runner.get<ColliderComponent>()->friction = 0;
+            w.run(.5f);
+            const float start = at(runner).x;
+            float lowest = 1e9f;
+            w.run(2, [&] {
+                rb(runner).velocity.x = speed;
+                lowest = std::min(lowest, at(runner).y);
+            });
+            check(near(at(runner).x, start + speed * 2, .02f + speed * step) && lowest > .39f, "Run over a row of tiles");
+
+            World v(flat);
+            for (int i = 0; i < 40; ++i) v.block("Tile", {1, 4 - float(i), 0}, vec3(1, 1, 3));
+            auto& faller = v.body("Faller", {.05f, 2, 0}, vec3(.8f), ball);
+            at(faller).x = .05f;
+            v.run(1.5f, [&] { rb(faller).velocity.x = speed; });
+            const float expected = 2 - .5f * 9.81f * 1.5f * 1.5f;
+            check(near(at(faller).y, expected, .2f), "Slide down a wall of tiles while pushing against it");
+            check(at(faller).x < .11f, "without entering it");
+        }
+}
+
+void motion(bool flat) {
+    {
+        World w(flat);
+        w.block("Ground", {0, -.5f, 0}, {20, 1, 20});
+        auto& ball = w.body("Ball", {0, 3, 0}, vec3(1), true);
+        ball.get<ColliderComponent>()->bounciness = 1;
+        float highest = 0;
+        int bounces = 0;
+        w.run(4, [&] {
+            if (rb(ball).velocity.y > 5) highest = std::max(highest, at(ball).y);
+        });
+        bounces = w.count(Type::CollisionEnter);
+        check(bounces >= 2 && bounces <= 4, "Bounce");
+        w.run(1.5f, [&] { highest = std::max(highest, at(ball).y); });
+        check(near(highest, 3, .35f), "Full bounciness keeps the height");
+    }
+    {
+        World w(flat);
+        auto& platform = w.body("Platform", {0, 0, 0}, {4, .5f, 4});
+        rb(platform).kinematic = true;
+        auto& rider = w.body("Rider", {0, 1, 0});
+        w.run(.5f);
+        rb(platform).velocity = {1.5f, 1, 0};
+        w.run(3);
+        check(near(at(platform).x, 4.5f) && near(at(platform).y, 3), "Kinematic bodies follow their velocity");
+        check(near(at(rider).x, 4.5f, .4f) && near(at(rider).y, 3.75f, .02f), "and carry what stands on them");
+    }
+    {
+        World w(flat);
+        w.block("Ground", {0, -.5f, 0}, {60, 1, 20});
+        std::vector<Entity*> stack;
+        for (int i = 0; i < 6; ++i) stack.push_back(&w.body("Box", {0, .5f + i * 1.05f, 0}));
+        w.run(6);
+        for (int i = 0; i < 6; ++i)
+            check(near(at(*stack[i]).y, .5f + i, .05f) && near(at(*stack[i]).x, 0), "Stacks stand still");
+        auto& pusher = w.body("Pusher", {-5, .5f, 0});
+        rb(pusher).mass = 50;
+        w.run(3, [&] { rb(pusher).velocity.x = 3; });
+        check(at(*stack[0]).x > 3 && at(pusher).x < at(*stack[0]).x - .9f, "Push another body");
+    }
+    {
+        World w(flat);
+        w.block("Ramp", {0, 0, 0}, {20, 1, 20}, -30);
+        auto& ball = w.body("Ball", {-2, 3, 0}, vec3(1), true);
+        ball.get<ColliderComponent>()->friction = 0;
+        auto& box = w.body("Box", {-2, 5, 0});
+        box.get<ColliderComponent>()->friction = 0;
+        w.run(1.5f);
+        check(rb(ball).velocity.x > 3 && near(rb(ball).velocity.y, -rb(ball).velocity.x * std::tan(glm::radians(30.f)), .2f),
+              "Roll down a slope");
+        check(rb(box).velocity.x > 2 && rb(box).velocity.y < -1, "Slide down a slope");
+        auto& grip = w.body("Grip", {4, 3, 0});
+        grip.get<ColliderComponent>()->friction = 2;
+        w.scene.findByName("Ramp")->get<ColliderComponent>()->friction = 2;
+        w.run(1);
+        const vec3 held = at(grip);
+        w.run(1);
+        check(glm::length(at(grip) - held) < .05f, "Friction holds a body on a slope");
+    }
+    {
+        // Inside something at the start: get out, do not explode.
+        World w(flat);
+        w.block("Ground", {0, -.5f, 0}, {20, 1, 20});
+        auto& box = w.body("Box", {0, .1f, 0});
+        float fastest = 0;
+        w.run(2, [&] { fastest = std::max(fastest, glm::length(rb(box).velocity)); });
+        check(near(at(box).y, .5f, .02f) && fastest < 1, "Leave an overlap gently");
+    }
+}
+
+void structure() {
+    World w(true);
+    w.block("Ground", {0, -.5f, 0}, {20, 1, 1});
+    // A body made of two parts, with a sensor below it.
+    auto& body = w.scene.createEntity("Body");
+    at(body) = {0, 3, 0};
+    body.add<RigidBodyComponent>();
+    auto& part = w.block("Part", {0, 0, 0}, {1, 1, 1});
+    auto& foot = w.block("Foot", {0, -1, 0}, {.5f, 1, 1});
+    w.scene.setParent(part, &body, false);
+    w.scene.setParent(foot, &body, false);
+    w.run(2);
+    check(near(at(body).y, 1.5f, .02f), "Colliders on children belong to the body");
+    check(at(foot) == vec3(0, -1, 0), "Children keep their local position");
+    check(rb(body).grounded, "Any part can stand on something");
+
+    // Two static things never report each other. A trigger needs a body.
+    check(w.count(Type::CollisionEnter) == 1, "Parts of one body ignore each other");
+    foot.get<ColliderComponent>()->trigger = true;
+    w.run(2);
+    check(w.count(Type::TriggerEnter) == 1 && w.count(Type::CollisionExit) == 1 && near(at(body).y, .5f, .02f),
+          "A collider can turn into a trigger");
+
+    // Destroying a body while it touches something is not an event.
+    const int before = w.count(Type::TriggerExit) + w.count(Type::CollisionExit);
+    w.scene.destroyEntity(body.id());
+    w.run(.1f);
+    check(w.count(Type::TriggerExit) + w.count(Type::CollisionExit) >= before, "Survive destroyed entities");
+}
+
+void interpolation() {
+    World w(true);
+    w.physics.gravity = vec3(0);
+    auto& body = w.body("Body", {0, 0, 0});
+    rb(body).velocity.x = 6;
+    float remaining = 0, last = 0, simulated = 0;
+    const float dt = 1.f / 144;
+    for (int frame = 0; frame < 288; ++frame) {
+        w.physics.prepare(w.scene);
+        for (remaining += dt; remaining >= step - 1e-5f; remaining = std::max(remaining - step, 0.f)) {
+            w.physics.step(w.scene, step);
+            simulated = at(body).x;
+        }
+        w.physics.interpolate(w.scene, remaining / step);
+        // After the first steps the body has to advance evenly every frame.
+        if (frame > 10) check(near(at(body).x - last, 6 * dt, .002f), "Smooth motion between steps");
+        last = at(body).x;
+    }
+    check(near(simulated, 12, .15f), "The same speed at any frame rate");
+    at(body).x = 50; // a script teleports it
+    w.physics.prepare(w.scene);
+    check(at(body).x == 50, "Scripts can move bodies between steps");
+    w.physics.interpolate(w.scene, .5f);
+    check(at(body).x == 50, "without being pulled back");
+}
+
+void repeatable() {
+    auto play = [] {
+        World w(false);
+        w.block("Ground", {0, -.5f, 0}, {20, 1, 20});
+        for (int i = 0; i < 40; ++i)
+            w.body("Body", {std::sin(i * 1.3f) * 2, 1 + i * .4f, std::cos(i * 2.1f) * 2}, vec3(.5f + .02f * i), i % 2);
+        w.run(4);
+        std::vector<vec3> out;
+        for (const auto& e : w.scene.entities()) out.push_back(at(*e));
+        return out;
+    };
+    const auto first = play();
+    check(first == play(), "The same start gives the same result");
+    for (size_t i = 1; i < first.size(); ++i) check(first[i].y > .1f && std::isfinite(first[i].x), "Nothing falls through");
+}
+
+void inputs() {
+    Window window(64, 64, "input");
+    Input input;
+    std::string down;
+    input.source = [&](const std::string& name) { return name == down ? 1.f : name == "LeftStickLeft" && down == "half" ? .4f : 0.f; };
+    int seen = 0;
+    auto fixed = [&](int count) {
+        for (int i = 0; i < count; ++i) {
+            input.beginFixed();
+            seen += input.pressed("jump");
+            input.endFixed();
+        }
+    };
+    input.poll(window);
+    down = "Space";
+    input.poll(window);
+    check(input.pressed("jump") && input.held("jump") && !input.released("jump"), "Press an action");
+    fixed(0); // a frame without a fixed step
+    input.poll(window);
+    check(!input.pressed("jump") && input.held("jump"), "Pressed lasts one frame");
+    fixed(2);
+    check(seen == 1, "A fixed step sees a press exactly once");
+    down = "";
+    input.poll(window);
+    check(input.released("jump") && !input.held("jump"), "Release an action");
+    down = "A";
+    input.poll(window);
+    check(input.axis("move_x") == -1 && input.held("move_x"), "Negative side of an axis");
+    down = "half";
+    input.poll(window);
+    check(near(input.axis("move_x"), -.4f) && !input.held("move_x"), "Analog axis");
+    check(input.axis("nothing") == 0 && !input.pressed("nothing"), "Unknown actions are silent");
+    for (const auto& action : Input::defaults())
+        for (const auto* side : {&action.positive, &action.negative})
+            for (const auto& name : *side)
+                check(std::find(Input::bindings().begin(), Input::bindings().end(), name) != Input::bindings().end(),
+                      "Default bindings exist");
+}
+
+void sounds(const std::filesystem::path& dir) {
+    // Half a second of a 440 Hz tone.
+    const int rate = 48000, count = rate / 2;
+    std::string wav(44 + count * 2, '\0');
+    auto put = [&](size_t offset, uint32_t value, int bytes) { std::memcpy(&wav[offset], &value, bytes); };
+    std::memcpy(&wav[0], "RIFF", 4);
+    put(4, uint32_t(wav.size() - 8), 4);
+    std::memcpy(&wav[8], "WAVEfmt ", 8);
+    put(16, 16, 4), put(20, 1, 2), put(22, 1, 2), put(24, rate, 4), put(28, rate * 2, 4), put(32, 2, 2), put(34, 16, 2);
+    std::memcpy(&wav[36], "data", 4);
+    put(40, count * 2, 4);
+    for (int i = 0; i < count; ++i) put(44 + i * 2, uint16_t(int16_t(std::sin(i * 440 * 6.2831853 / rate) * 16000)), 2);
+    std::string error;
+    check(writeFileAtomic(dir / "tone.wav", wav, error), "Write a sound");
+
+    Audio audio([&](const std::string& path) { return (dir / path).string(); });
+    Scene scene;
+    auto& e = scene.createEntity("Speaker");
+    auto& source = e.add<AudioSourceComponent>();
+    source.clip = "tone.wav";
+    check(audio.render(.05f) == 0, "Silence");
+    audio.update(scene);
+    check(source.playing() && audio.render(.1f) > .3f, "Play on start");
+    source.volume = .25f;
+    audio.update(scene);
+    audio.render(.05f);
+    check(near(audio.render(.1f), .12f, .03f), "Change the volume");
+    audio.render(.6f);
+    check(!source.playing() && audio.render(.1f) == 0, "End");
+    source.loop = true;
+    source.play();
+    audio.update(scene);
+    audio.render(1.2f);
+    check(source.playing() && audio.render(.1f) > .05f, "Loop");
+    source.stop();
+    audio.update(scene);
+    check(!source.playing(), "Stop");
+
+    source.volume = 1;
+    source.spatial = true;
+    source.range = 10;
+    auto& camera = scene.createEntity("Camera");
+    camera.add<CameraComponent>();
+    e.transform().position.z = -2;
+    source.play();
+    audio.update(scene);
+    audio.render(.1f);
+    const float close = audio.render(.1f);
+    e.transform().position.z = -9;
+    audio.update(scene);
+    audio.render(.1f);
+    const float far = audio.render(.1f);
+    check(close > far * 3 && far > 0, "Distance makes spatial sounds quieter");
+    audio.stopAll(scene);
+    check(audio.render(.05f) == 0, "Stop everything");
+
+    audio.play("tone.wav", .5f);
+    check(near(audio.render(.1f), .25f, .03f), "Play a sound once");
+    audio.play("missing.wav");
+    source.clip = "missing.wav";
+    source.play();
+    audio.update(scene);
+    check(!source.playing(), "Missing files are silent");
+    check(writeFileAtomic(dir / "broken.wav", "RIFF this is not a sound", error), "Write a broken sound");
+    audio.stopAll(scene); // the last tone is still fading
+    audio.play("broken.wav");
+    source.clip = "broken.wav";
+    source.play();
+    audio.update(scene);
+    check(!source.playing() && audio.render(.05f) == 0, "Broken files are silent");
+    audio.play("tone.wav");
+    check(audio.render(.1f) > .3f, "and do not affect other sounds");
+}
+} // namespace
+
+int main() {
+    ::setenv("VKE_HEADLESS", "1", 1);
+    char pattern[] = "/tmp/vke-gameplay-XXXXXX";
+    const std::filesystem::path dir = ::mkdtemp(pattern);
+    for (const bool flat : {true, false}) {
+        resting(flat);
+        fast(flat);
+        tiles(flat);
+        motion(flat);
+    }
+    structure();
+    interpolation();
+    repeatable();
+    inputs();
+    sounds(dir);
+    std::filesystem::remove_all(dir);
+    return failures ? 1 : 0;
+}

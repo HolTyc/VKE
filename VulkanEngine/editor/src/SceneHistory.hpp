@@ -1,17 +1,19 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <string>
 #include <utility>
+#include <vector>
 
 // Store the same representation as Play/Stop, never live script or GPU objects.
-// Selection uses the order in the scene file since a reload creates fresh IDs.
+// Selection uses persistent ids since a reload creates fresh session ids.
 class SceneHistory {
 public:
     struct Entry {
         std::string json;
-        int selection = -1;
+        std::vector<uint64_t> selection;
     };
 
     void reset(Entry first) {
@@ -26,7 +28,7 @@ public:
     bool canUndo() const { return cursor_ > 0; }
     bool canRedo() const { return cursor_ + 1 < entries_.size(); }
     const Entry& current() const { return entries_[cursor_]; }
-    void select(int selection) { entries_[cursor_].selection = selection; }
+    void select(std::vector<uint64_t> selection) { entries_[cursor_].selection = std::move(selection); }
     void markSaved() {
         saved_ = current().json;
         dirty_ = false;
@@ -35,7 +37,7 @@ public:
 
     void commit(Entry next) {
         if (next.json == current().json) {
-            select(next.selection);
+            select(std::move(next.selection));
             return;
         }
         while (canRedo()) {
@@ -51,6 +53,19 @@ public:
             entries_.pop_front();
             --cursor_;
         }
+    }
+
+    // Applies the same change to every step, such as a renamed file. Undo then
+    // still works and the saved state stays the saved state.
+    template <typename Rewrite>
+    void rewrite(Rewrite&& change) {
+        bytes_ = 0;
+        for (Entry& entry : entries_) {
+            entry.json = change(entry.json);
+            bytes_ += entry.json.size();
+        }
+        saved_ = change(saved_);
+        dirty_ = current().json != saved_;
     }
 
     const Entry& target(bool redo) const { return entries_[redo ? cursor_ + 1 : cursor_ - 1]; }

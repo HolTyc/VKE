@@ -57,6 +57,9 @@ public:
                  const std::function<bool(const std::string& nodeName)>& nodeFilter = {});
     ~SkinnedModel();
 
+    // Whether a file has a skeleton. Reads only its structure, not the meshes.
+    static bool isRigged(const std::string& path);
+
     SkinnedModel(const SkinnedModel&) = delete;
     SkinnedModel& operator=(const SkinnedModel&) = delete;
 

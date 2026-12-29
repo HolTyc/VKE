@@ -11,13 +11,17 @@ namespace vke {
 class Mesh;
 class SkinnedModel;
 class Texture;
+struct PrefabSource;
 
 // Base class for all components attached to an Entity.
 struct Component {
     virtual ~Component() = default;
+    // Called while the entity is still complete, just before it is destroyed.
+    virtual void onEntityDestroyed() {}
 };
 
 // Position / rotation (Euler angles, degrees) / scale. Every entity has one.
+// Values are relative to the entity's parent, or to the world without one.
 struct Transform : Component {
     glm::vec3 position{0.0f};
     glm::vec3 rotation{0.0f}; // pitch (x), yaw (y), roll (z) in degrees
@@ -39,6 +43,23 @@ struct Transform : Component {
     glm::vec3 forward() const { return glm::vec3(rotationMatrix() * glm::vec4(0, 0, -1, 0)); }
     glm::vec3 right()   const { return glm::vec3(rotationMatrix() * glm::vec4(1, 0, 0, 0)); }
     glm::vec3 up()      const { return glm::vec3(rotationMatrix() * glm::vec4(0, 1, 0, 0)); }
+
+    // The transform 2D scenes use: XY position and scale, Z rotation.
+    Transform flat() const {
+        Transform t;
+        t.position = {position.x, position.y, 0.0f};
+        t.rotation.z = rotation.z;
+        t.scale = {scale.x, scale.y, 1.0f};
+        return t;
+    }
+
+    // Splits a matrix into position, rotation and scale. Many Euler angles and
+    // scale signs describe the same pose, so the result stays as close as it
+    // can to `near`. Shear (a rotated child of a non-uniformly scaled parent)
+    // has no equivalent here and is dropped.
+    static Transform fromMatrix(const glm::mat4& m, const Transform& near);
+    // Euler angles for a pure rotation, picked closest to `near`.
+    static glm::vec3 eulerFrom(const glm::mat3& rotation, const glm::vec3& near);
 };
 
 // Perspective in 3D, orthographic in 2D. The renderer uses the first entity whose camera has primary == true.
@@ -80,13 +101,16 @@ struct Material {
     // Albedo texture (Renderer3D::loadTexture), multiplied with albedo and
     // vertex color by shaders that sample set 2 ("basic"/"skinned" do); null
     // = the renderer's 1x1 white. uvScale multiplies the UVs (push params.z)
-    // for tiling. Neither is replicated by NetworkComponent or serialized.
+    // for tiling. Neither is replicated by NetworkComponent. Scenes store
+    // texturePath, which stays set when the image is missing.
     std::shared_ptr<Texture> texture;
+    std::string texturePath;
     float       uvScale   = 1.0f;
 };
 
 struct MeshRendererComponent : Component {
     std::shared_ptr<Mesh> mesh;
+    std::string meshSource; // Mesh::source of a mesh that could not be loaded
     Material material;
 };
 
@@ -97,6 +121,8 @@ struct MeshRendererComponent : Component {
 // Not replicated by NetworkComponent: attach the visual locally on each peer.
 struct SkinnedMeshRendererComponent : Component {
     std::shared_ptr<SkinnedModel> model;
+    std::string modelPath; // saved in scenes, together with the clip's name
+    std::string clipName;  // clip to pick once the model is available
     Material material;
     int   clip    = 0;     // index into model->clips(); -1 = bind pose
     float time    = 0.0f;  // seconds into the clip
@@ -111,6 +137,65 @@ struct SkinnedMeshRendererComponent : Component {
             time = 0.0f;
         }
     }
+};
+
+// What a collider touches with. Without a RigidBodyComponent on the entity or
+// above it, the collider is part of the static level. Colliders on children
+// belong to their parent's body.
+struct ColliderComponent : Component {
+    enum class Shape { Box, Sphere };
+    Shape shape = Shape::Box;   // a sphere is a circle in 2D
+    glm::vec3 size{1.0f};       // box edges, before the entity's scale
+    float radius = 0.5f;
+    glm::vec3 offset{0.0f};
+    bool  trigger    = false;   // reports overlap instead of blocking
+    float friction   = 0.4f;
+    float bounciness = 0.0f;    // 1 = keeps its speed
+};
+
+// Moves an entity with vke::Physics while the game runs. Set `velocity` from
+// scripts, preferably in onFixedUpdate.
+struct RigidBodyComponent : Component {
+    glm::vec3 velocity{0.0f};
+    float mass = 1.0f;
+    float gravityScale = 1.0f;
+    float damping = 0.0f;       // how quickly motion fades
+    bool  kinematic = false;    // follows `velocity` and pushes others, but nothing pushes it
+    bool  grounded = false;     // standing on something, updated every step
+
+    // Positions of the last two steps and the one being shown (Physics).
+    glm::vec3 previous{0.0f}, current{0.0f}, shown{0.0f};
+    bool placed = false;
+};
+
+struct AudioVoice; // a sound being played, see Audio.hpp
+
+struct AudioSourceComponent : Component {
+    std::string clip;           // .wav, .mp3 or .flac, relative to the project
+    float volume = 1.0f;
+    float pitch  = 1.0f;
+    float range  = 20.0f;       // distance at which a spatial sound fades out
+    bool  loop        = false;
+    bool  playOnStart = true;
+    bool  spatial     = false;  // heard from the entity's position
+
+    void play() { command = Command::Play; } // from the beginning
+    void stop() { command = Command::Stop; }
+    bool playing() const;
+
+    enum class Command { Start, None, Play, Stop } command = Command::Start;
+    std::shared_ptr<AudioVoice> voice;
+};
+
+// Marks an entity that came from a prefab file. Scenes store only what differs
+// from the file, so later changes to the prefab reach every instance. See
+// SceneSerializer for creating and unpacking instances.
+struct PrefabLink : Component {
+    std::string path;      // the .prefab file, relative to the project
+    uint64_t instance = 0; // uuid of the instance's root entity
+    uint64_t source = 0;   // this entity's id inside the prefab file
+    std::shared_ptr<const PrefabSource> base; // null while the file is missing
+    std::string unresolved; // the scene's own data, kept while it is missing
 };
 
 } // namespace vke

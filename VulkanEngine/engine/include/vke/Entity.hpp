@@ -8,14 +8,18 @@
 #include <typeindex>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace vke {
+
+class Scene;
 
 // A named object in the scene holding an arbitrary set of components.
 // Every entity is created with a Transform.
 class Entity {
 public:
-    Entity(uint32_t id, std::string name) : name(std::move(name)), id_(id) {
+    Entity(uint32_t id, std::string name, uint64_t uuid = 0)
+        : name(std::move(name)), id_(id), uuid_(uuid) {
         add<Transform>();
     }
 
@@ -47,14 +51,58 @@ public:
         components_.erase(std::type_index(typeid(T)));
     }
 
+    // Relative to the parent. See worldMatrix() for the final placement.
     Transform& transform() const { return *get<Transform>(); }
+
+    // Valid until the scene is reloaded. uuid() is the one stored in files.
     uint32_t id() const { return id_; }
+    uint64_t uuid() const { return uuid_; }
+
+    // ---- hierarchy: change it with Scene::setParent ---------------------------
+    Entity* parent() const { return parent_; }
+    const std::vector<Entity*>& children() const { return children_; }
+    bool isDescendantOf(const Entity& other) const {
+        for (const Entity* e = parent_; e; e = e->parent_)
+            if (e == &other) return true;
+        return false;
+    }
+
+    // `flat` combines only what a 2D scene uses, see Transform::flat().
+    glm::mat4 worldMatrix(bool flat = false) const {
+        const glm::mat4 local = flat ? transform().flat().matrix() : transform().matrix();
+        return parent_ ? parent_->worldMatrix(flat) * local : local;
+    }
+    // World matrix without scale, for cameras, lights and listeners.
+    glm::mat4 worldPose() const;
+    glm::vec3 worldPosition() const { return glm::vec3(worldMatrix()[3]); }
+    void setWorldPosition(const glm::vec3& position);
+    void setWorldMatrix(const glm::mat4& world, bool flat = false);
 
     std::string name;
 
 private:
+    friend class Scene;
+
     uint32_t id_;
+    uint64_t uuid_;
+    bool destroyed_ = false; // removal is pending until Scene::forEach returns
+    Entity* parent_ = nullptr;
+    std::vector<Entity*> children_;
     std::unordered_map<std::type_index, std::unique_ptr<Component>> components_;
+};
+
+// A reference to another entity that survives saving, duplicating and
+// prefabs. Usable as a script property.
+struct EntityRef {
+    uint64_t uuid = 0;
+
+    EntityRef() = default;
+    explicit EntityRef(uint64_t uuid) : uuid(uuid) {}
+    EntityRef(const Entity& entity) : uuid(entity.uuid()) {}
+
+    Entity* get(Scene& scene) const; // nullptr when empty or destroyed
+    explicit operator bool() const { return uuid != 0; }
+    bool operator==(const EntityRef&) const = default;
 };
 
 } // namespace vke

@@ -7,6 +7,8 @@
 //   <dir>/assets/         models etc., resolved via Renderer3D::setAssetRoot
 //   <dir>/.vke/           build artifacts (compiled scripts.so), gitignored
 
+#include <vke/Input.hpp>
+
 #include <glm/glm.hpp>
 
 #include <filesystem>
@@ -40,6 +42,13 @@ struct Project {
     glm::vec4 postParams{0.0f};
 
     std::vector<ShaderEntry> shaders;
+
+    std::vector<vke::InputAction> input = vke::Input::defaults();
+    glm::vec3 gravity{0, -9.81f, 0};
+    uint32_t width = 1280, height = 720; // of the packaged game's window
+    bool fullscreen = false;
+    // Writes input, gravity and window to project.json and keeps everything else.
+    bool saveSettings(std::string& error) const;
 
     // Parses <dir>/project.json.
     static bool load(const std::filesystem::path& dir, Project& out, std::string& error);

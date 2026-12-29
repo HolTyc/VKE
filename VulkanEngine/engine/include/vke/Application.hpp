@@ -1,13 +1,18 @@
 #pragma once
 
+#include "Audio.hpp"
 #include "EditorGUI.hpp"
+#include "Input.hpp"
 #include "Network.hpp"
+#include "Physics.hpp"
 #include "Renderer3D.hpp"
 #include "Scene.hpp"
 #include "Window.hpp"
 
+#include <chrono>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace vke {
 
@@ -39,8 +44,15 @@ public:
     Application(const Application&) = delete;
     Application& operator=(const Application&) = delete;
 
+    // Blocks until the window closes: start(), step() in a loop, finish().
     void run();
     void close() { running_ = false; }
+
+    // The same loop one frame at a time, for tools and tests. A positive dt
+    // replaces the measured frame time. step() returns false once closed.
+    void start();
+    bool step(float dt = 0);
+    void finish();
 
     Scene&      scene() { return *scene_; }
     Renderer3D& renderer() { return *renderer_; }
@@ -48,6 +60,14 @@ public:
     // Peer-to-peer multiplayer (see Network.hpp). Pumped automatically every
     // frame; call network().host() / .join(pin) to start a session.
     Network&    network() { return *network_; }
+    Input&      input() { return input_; }     // polled before every onUpdate
+    Physics&    physics() { return physics_; } // stepped by GameRuntime
+    Audio&      audio() { return *audio_; }
+    // Shows text for one frame, with `at` from 0,0 (top left) to 1,1. Text
+    // grows away from the nearest edge. Needs config.gui or config.editor.
+    void drawText(const std::string& text, glm::vec2 at, float size, const glm::vec4& color) {
+        texts_.push_back({text, at, size, color});
+    }
     // The editor layer, or nullptr when neither config.editor nor config.gui is set.
     EditorGUI*  editorGui() { return editor_.get(); }
 
@@ -67,6 +87,12 @@ public:
     void setEditorVisible(bool visible) { editorVisible_ = visible; }
     bool editorVisible() const { return editorVisible_; }
 
+    // Freezes animations and sound. onUpdate still runs, with the real dt.
+    void setPaused(bool paused);
+    bool paused() const { return paused_; }
+    // Moves skinned animations on by hand, for single steps while paused.
+    void advanceAnimations(float dt);
+
 protected:
     virtual void onStart() {}
     virtual void onUpdate(float /*dt*/) {}
@@ -74,13 +100,26 @@ protected:
     virtual void onGui() {} // extra ImGui windows (called when config.editor or config.gui is set)
 
 private:
+    void drawTexts();
+    struct Text {
+        std::string text;
+        glm::vec2 at;
+        float size;
+        glm::vec4 color;
+    };
+
     AppConfig config_;
     std::unique_ptr<Window>     window_;
     std::unique_ptr<Renderer3D> renderer_;
+    std::unique_ptr<Audio>      audio_; // outlives the sounds in the scene
     std::unique_ptr<Scene>      scene_;
     std::unique_ptr<EditorGUI>  editor_;
     std::unique_ptr<Network>    network_;
-    bool running_ = false;
+    Input input_;
+    Physics physics_;
+    std::vector<Text> texts_;
+    bool running_ = false, paused_ = false;
+    std::chrono::steady_clock::time_point lastTime_;
     bool editorVisible_ = true; // initialized from config.editor
 };
 

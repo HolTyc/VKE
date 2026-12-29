@@ -2,8 +2,6 @@
 
 #include "vke/Window.hpp"
 
-#include <GLFW/glfw3.h>
-
 #include <cstring>
 #include <iostream>
 #include <set>
@@ -93,9 +91,7 @@ void VulkanContext::createInstance() {
     appInfo.engineVersion = VK_MAKE_VERSION(0, 1, 0);
     appInfo.apiVersion = VK_API_VERSION_1_1;
 
-    uint32_t glfwCount = 0;
-    const char** glfwExtensions = glfwGetRequiredInstanceExtensions(&glfwCount);
-    std::vector<const char*> extensions(glfwExtensions, glfwExtensions + glfwCount);
+    std::vector<const char*> extensions = Window::instanceExtensions();
     if (validationEnabled_)
         extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
 

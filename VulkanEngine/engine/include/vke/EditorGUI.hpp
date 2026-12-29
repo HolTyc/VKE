@@ -2,8 +2,12 @@
 
 #include <vulkan/vulkan.h>
 
+#include "Assets.hpp"
+
 #include <cstdint>
 #include <functional>
+#include <string>
+#include <vector>
 
 namespace vke {
 
@@ -12,6 +16,8 @@ class Renderer3D;
 class Application;
 class Entity;
 class ScriptHost;
+class Texture;
+struct Material;
 
 // Lightweight Dear ImGui editor layer: scene hierarchy, component inspector,
 // stats overlay and a fly camera. Deliberately minimal — no asset browser,
@@ -44,6 +50,10 @@ public:
     // draws the name and transform. Returns true when component data changes.
     bool drawComponentFields(Application& app, Entity& entity, float labelWidth = 0);
 
+    // Lets asset fields offer the project's files and show small previews.
+    std::function<std::vector<std::string>(AssetKind)> listAssets;
+    std::function<const Texture*(const std::string& path)> preview;
+
     // Enables script slots in the Inspector and the Add Component menu.
     void setScriptHost(ScriptHost* host) { scriptHost_ = host; }
 
@@ -52,6 +62,11 @@ private:
     void drawHierarchy(Application& app);
     void drawInspector(Application& app);
     void drawStats(Application& app);
+    // Shows a file and replaces it from a list or by drag and drop. Returns
+    // true and the new path (empty = none) in `path` when it was changed.
+    // `builtin` names are listed first.
+    bool assetField(const char* label, AssetKind kind, bool loaded, std::string& path,
+                    std::initializer_list<const char*> builtin = {});
 
     Window& window_;
     Renderer3D& renderer_;

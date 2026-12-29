@@ -43,6 +43,17 @@ if(NOT cgltf_POPULATED)
     FetchContent_Populate(cgltf)
 endif()
 
+# miniaudio (single header) for vke::Audio. Some projects use it directly.
+FetchContent_Declare(miniaudio
+    GIT_REPOSITORY https://github.com/mackron/miniaudio.git
+    GIT_TAG        0.11.21
+    GIT_SHALLOW    TRUE)
+FetchContent_GetProperties(miniaudio)
+if(NOT miniaudio_POPULATED)
+    FetchContent_Populate(miniaudio)
+endif()
+find_package(Threads REQUIRED)
+
 # Dear ImGui core + GLFW/Vulkan backends, built as a static library.
 add_library(imgui_vulkan STATIC
     ${imgui_SOURCE_DIR}/imgui.cpp
@@ -88,16 +99,17 @@ file(GLOB_RECURSE VKE_SOURCES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/engine/src
 add_library(vke STATIC ${VKE_SOURCES})
 target_include_directories(vke PUBLIC ${PROJECT_SOURCE_DIR}/engine/include)
 target_include_directories(vke PRIVATE ${cgltf_SOURCE_DIR})
+target_include_directories(vke SYSTEM PRIVATE ${miniaudio_SOURCE_DIR})
 target_include_directories(vke PRIVATE ${tinyobjloader_SOURCE_DIR}/examples/viewer) # stb_image.h for CPU-baked GLB base colors
 target_link_libraries(vke PUBLIC Vulkan::Vulkan glfw imgui_vulkan tinyobjloader)
 target_link_libraries(vke PRIVATE nlohmann_json::nlohmann_json) # json stays out of public headers
+target_link_libraries(vke PRIVATE Threads::Threads ${CMAKE_DL_LIBS} m) # audio
 if(TARGET glm::glm)
     target_link_libraries(vke PUBLIC glm::glm)
 endif()
 target_compile_definitions(vke PUBLIC
     GLM_FORCE_RADIANS
-    GLM_FORCE_DEPTH_ZERO_TO_ONE
-    VKE_ASSET_DIR="${CMAKE_BINARY_DIR}/assets")
+    GLM_FORCE_DEPTH_ZERO_TO_ONE)
 
 # ScriptHost shells out to g++ to hot-compile project scripts; it needs the
 # engine (and glm, when not on the default include path) header locations.
@@ -122,9 +134,14 @@ if(Vulkan_INCLUDE_DIRS)
 endif()
 # ':'-joined ( ';' would splinter the -D value in the generated shell command)
 list(JOIN VKE_SCRIPT_INC ":" VKE_SCRIPT_INC)
-target_compile_definitions(vke PRIVATE
+add_library(vke-paths STATIC ${PROJECT_SOURCE_DIR}/engine/paths/BuildPaths.cpp)
+target_include_directories(vke-paths PRIVATE ${PROJECT_SOURCE_DIR}/engine/include)
+target_link_libraries(vke-paths PRIVATE Vulkan::Vulkan)
+target_compile_definitions(vke-paths PRIVATE
+    VKE_ASSET_DIR="${CMAKE_BINARY_DIR}/assets"
     VKE_ENGINE_INCLUDE_DIR="${PROJECT_SOURCE_DIR}/engine/include"
     VKE_GLM_INCLUDE_DIR="${VKE_SCRIPT_INC}")
+target_link_libraries(vke PUBLIC vke-paths)
 add_dependencies(vke vke_shaders)
 
 # ------------------------------------------------------------- game projects
@@ -140,6 +157,7 @@ endforeach()
 
 # ------------------------------------------------------------------ editor
 add_subdirectory(editor)
+add_subdirectory(player)
 
 # ------------------------------------------------------------------- tools
 # vke-rendezvous: PIN introduction server for internet multiplayer (also

@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 struct GLFWwindow;
 
@@ -45,6 +46,10 @@ public:
     void clearResized() { resized_ = false; }
 
     void createSurface(VkInstance instance, VkSurfaceKHR* surface);
+    // Instance extensions createSurface() needs. Valid once a window exists.
+    static std::vector<const char*> instanceExtensions();
+    // True when started with VKE_HEADLESS=1: everything renders, nothing is shown.
+    static bool headless();
 
     bool keyDown(int glfwKey) const;
     bool mouseButtonDown(int glfwButton) const;

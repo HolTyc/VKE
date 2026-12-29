@@ -1,0 +1,161 @@
+#include "vke/Audio.hpp"
+
+#include "vke/Scene.hpp"
+
+// Private to this file: projects may bring their own copy of miniaudio.
+#define MA_API static
+#define MINIAUDIO_IMPLEMENTATION
+#define MA_NO_ENCODING
+#define MA_NO_GENERATION
+#ifdef __GNUC__
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
+#include <miniaudio.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <utility>
+
+namespace vke {
+
+struct Audio::Engine {
+    ma_engine engine{};
+    bool ready = false, silent = false;
+
+    Engine() {
+        const char* headless = std::getenv("VKE_HEADLESS");
+        silent = headless && *headless == '1';
+        ready = !silent && ma_engine_init(nullptr, &engine) == MA_SUCCESS;
+        if (ready) return;
+        if (!silent) std::fprintf(stderr, "[vke] No sound device, playing silently\n");
+        silent = true;
+        ma_engine_config config = ma_engine_config_init();
+        config.noDevice = MA_TRUE;
+        config.channels = 2;
+        config.sampleRate = 48000;
+        ready = ma_engine_init(&config, &engine) == MA_SUCCESS;
+    }
+    ~Engine() {
+        if (ready) ma_engine_uninit(&engine);
+    }
+};
+
+struct AudioVoice {
+    std::shared_ptr<void> engine; // outlives the sound
+    ma_sound sound{};
+    bool ready = false;
+
+    ~AudioVoice() {
+        if (ready) ma_sound_uninit(&sound);
+    }
+    bool playing() const { return ready && ma_sound_is_playing(&sound) && !ma_sound_at_end(&sound); }
+};
+
+bool AudioSourceComponent::playing() const { return voice && voice->playing(); }
+
+Audio::Audio(std::function<std::string(const std::string&)> resolve) : resolve_(std::move(resolve)) {}
+Audio::~Audio() = default;
+
+std::shared_ptr<Audio::Engine> Audio::engine() {
+    if (!engine_) engine_ = std::make_shared<Engine>();
+    return engine_;
+}
+
+std::shared_ptr<AudioVoice> Audio::start(const std::string& clip, float volume, float pitch, bool loop, bool spatial) {
+    auto owner = engine();
+    if (!owner->ready || clip.empty()) return nullptr;
+    auto voice = std::make_shared<AudioVoice>();
+    voice->engine = owner;
+    // Effects are decoded up front, music is read while it plays.
+    const std::string file = resolve_(clip);
+    std::error_code ec;
+    const bool large = std::filesystem::file_size(file, ec) > 1024 * 1024 && !ec;
+    const ma_uint32 flags = (large ? MA_SOUND_FLAG_STREAM : MA_SOUND_FLAG_DECODE) |
+                            (spatial ? 0 : MA_SOUND_FLAG_NO_SPATIALIZATION);
+    // miniaudio 0.11.21 reads freed memory when a sound cannot be decoded, so
+    // only give it files that open as audio.
+    ma_decoder probe;
+    const bool readable = ma_decoder_init_file(file.c_str(), nullptr, &probe) == MA_SUCCESS;
+    if (readable) ma_decoder_uninit(&probe);
+    voice->ready = readable && ma_sound_init_from_file(&owner->engine, file.c_str(), flags, nullptr, nullptr, &voice->sound) ==
+                   MA_SUCCESS;
+    if (!voice->ready) {
+        std::fprintf(stderr, "[vke] Cannot play '%s'\n", clip.c_str());
+        return voice; // remembered, so a looping source does not retry every frame
+    }
+    ma_sound_set_volume(&voice->sound, std::max(volume, 0.f));
+    ma_sound_set_pitch(&voice->sound, std::max(pitch, .01f));
+    ma_sound_set_looping(&voice->sound, loop);
+    return voice;
+}
+
+void Audio::play(const std::string& clip, float volume, float pitch) {
+    std::erase_if(once_, [](const auto& voice) { return !voice->playing(); });
+    if (auto voice = start(clip, volume, pitch, false, false); voice && voice->ready) {
+        ma_sound_start(&voice->sound);
+        once_.push_back(std::move(voice));
+    }
+}
+
+void Audio::update(Scene& scene) {
+    const Entity* camera = scene.primaryCamera();
+    scene.forEach<AudioSourceComponent>([&](Entity& e, AudioSourceComponent& source) {
+        using Command = AudioSourceComponent::Command;
+        Command command = std::exchange(source.command, Command::None);
+        if (command == Command::Start && source.playOnStart) command = Command::Play;
+        if (command == Command::Play || command == Command::Stop) source.voice.reset();
+        const bool begin = command == Command::Play;
+        if (begin) source.voice = start(source.clip, source.volume, source.pitch, source.loop, source.spatial);
+        if (!source.voice || !source.voice->ready) return;
+
+        ma_sound& sound = source.voice->sound;
+        ma_sound_set_volume(&sound, std::max(source.volume, 0.f));
+        ma_sound_set_pitch(&sound, std::max(source.pitch, .01f));
+        ma_sound_set_looping(&sound, source.loop);
+        if (source.spatial) {
+            const glm::vec3 p = e.worldPosition();
+            ma_sound_set_position(&sound, p.x, p.y, scene.is2D ? 0 : p.z);
+            ma_sound_set_attenuation_model(&sound, ma_attenuation_model_linear);
+            ma_sound_set_min_distance(&sound, source.range * .05f);
+            ma_sound_set_max_distance(&sound, std::max(source.range, .01f));
+        }
+        if (begin) ma_sound_start(&sound);
+    });
+    if (engine_ && engine_->ready && camera) {
+        const glm::mat4 pose = camera->worldPose();
+        const glm::vec3 p(pose[3]), forward = -glm::vec3(pose[2]), up(pose[1]);
+        ma_engine_listener_set_position(&engine_->engine, 0, p.x, p.y, scene.is2D ? 0 : p.z);
+        ma_engine_listener_set_direction(&engine_->engine, 0, forward.x, forward.y, forward.z);
+        ma_engine_listener_set_world_up(&engine_->engine, 0, up.x, up.y, up.z);
+    }
+    std::erase_if(once_, [](const auto& voice) { return !voice->playing(); });
+}
+
+void Audio::stopAll(Scene& scene) {
+    once_.clear();
+    scene.forEach<AudioSourceComponent>([](Entity&, AudioSourceComponent& source) {
+        source.voice.reset();
+        source.command = AudioSourceComponent::Command::Start;
+    });
+}
+
+void Audio::setPaused(bool paused) {
+    if (!engine_ || !engine_->ready || engine_->silent) return;
+    if (paused) ma_engine_stop(&engine_->engine);
+    else ma_engine_start(&engine_->engine);
+}
+
+float Audio::render(float seconds) {
+    auto owner = engine();
+    if (!owner->ready || !owner->silent) return 0;
+    std::vector<float> samples(static_cast<size_t>(48000 * seconds) * 2);
+    ma_engine_read_pcm_frames(&owner->engine, samples.data(), samples.size() / 2, nullptr);
+    float peak = 0;
+    for (float s : samples) peak = std::max(peak, std::abs(s));
+    return peak;
+}
+
+} // namespace vke

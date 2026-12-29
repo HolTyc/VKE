@@ -27,7 +27,7 @@ sudo apt install -y build-essential cmake git pkg-config \
     glslang-tools spirv-tools libglfw3-dev libglm-dev
 ```
 
-Dear ImGui, tinyobjloader and (for the Backrooms) miniaudio are fetched
+Dear ImGui, tinyobjloader, cgltf, nlohmann/json and miniaudio are fetched
 automatically by CMake (`FetchContent`) — the first configure needs network
 access.
 
@@ -138,7 +138,12 @@ reconfigure; new files inside an existing project do not).
 │   │   ├── Renderer3D.hpp   # forward renderer facade + post-processing
 │   │   ├── Scene.hpp        # entity container
 │   │   ├── Entity.hpp       # component holder
-│   │   ├── Components.hpp   # Transform, Camera, Light, MeshRenderer, Material
+│   │   ├── Components.hpp   # Transform, Camera, Light, MeshRenderer, RigidBody, ...
+│   │   ├── SceneSerializer.hpp # scene files, prefabs, copy and paste
+│   │   ├── Assets.hpp       # which scenes use which files
+│   │   ├── Script.hpp       # base class of editor project scripts
+│   │   ├── GameRuntime.hpp  # fixed steps, scripts and physics in order
+│   │   ├── Input.hpp / Physics.hpp / Audio.hpp
 │   │   ├── Mesh.hpp         # GPU mesh + OBJ loader + primitives
 │   │   ├── EditorGUI.hpp    # ImGui editor layer
 │   │   └── vulkan/          # backend (advanced users only)
@@ -149,6 +154,7 @@ reconfigure; new files inside an existing project do not).
 │   └── src/                 # implementations (core/, vulkan/, scene/, render/, editor/)
 │                            #   render/ also holds the 2D SpriteBatch + SpritePipeline
 ├── editor/                  # vke-editor: launcher, workspace, viewport, templates/
+├── player/                  # vke-player: runs a packaged project without the editor
 ├── docs/                    # scripting guide, editor plan, screenshots
 ├── tools/rendezvous/        # PIN introduction server for internet multiplayer
 ├── samples/

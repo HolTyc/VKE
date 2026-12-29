@@ -3,35 +3,102 @@
 // Scene <-> JSON. Mesh references round-trip through Mesh::source
 // ("primitive:cube" / "model:<path>"); script slots serialize their type and
 // property values only — instances are recreated afterwards by ScriptHost.
+//
+// A .prefab file has the same format as a scene, with one top-level entity.
+// Scenes store an instance as the prefab's path plus explicit overrides.
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <memory>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 namespace vke {
 
+class Entity;
 class Scene;
 class Renderer3D;
+struct PrefabSource;
+struct ScriptSlot;
+
+// One difference between a prefab instance and its file.
+struct PrefabOverride {
+    uint64_t source = 0;    // entity id inside the prefab
+    std::string entity;     // its name
+    std::string field;      // JSON pointer such as "/transform/scale"; empty = entity removed
+    bool placement = false; // position and rotation of the root belong to the instance
+};
 
 class SceneSerializer {
 public:
-    SceneSerializer(Scene& scene, Renderer3D& renderer)
-        : scene_(scene), renderer_(renderer) {}
+    SceneSerializer(Scene& scene, Renderer3D& renderer) : scene_(scene), renderer_(&renderer) {}
+    // Reads and writes scenes without loading any asset, for tools and tests.
+    // Prefab paths are relative to `root`.
+    SceneSerializer(Scene& scene, std::filesystem::path root)
+        : scene_(scene), root_(std::move(root)) {}
 
-    // skipEntityId: an entity to leave out (the editor's own camera).
+    // An entity that is never written, such as the editor's own camera.
+    uint32_t skipEntity = 0;
+    // Adds properties a prefab file does not mention yet, so that new script
+    // members do not look like changes made to the instance.
+    std::function<void(ScriptSlot&)> completeScript;
+
     // Callers with live script instances must ScriptHost::captureProps first.
-    std::string serialize(uint32_t skipEntityId = 0) const;
+    std::string serialize() const;
 
-    // Replaces the scene (waitIdle + clear) with the JSON's contents. Script
-    // slots come back without instances — call ScriptHost::instantiate after.
+    // Replaces the scene (waitIdle + clear) with the JSON's contents, or
+    // changes nothing and returns false. Script slots come back without
+    // instances — call ScriptHost::instantiate after.
     bool deserialize(const std::string& json, std::string& error);
 
-    bool saveToFile(const std::filesystem::path& path, uint32_t skipEntityId = 0) const;
+    // Saving is atomic: a crash or full disk leaves the previous file intact.
+    bool saveToFile(const std::filesystem::path& path, std::string& error) const;
     bool loadFromFile(const std::filesystem::path& path, std::string& error);
 
+    // Assets that could not be loaded and other repairs made by the last
+    // deserialize or paste. The scene keeps the original references.
+    const std::vector<std::string>& warnings() const { return warnings_; }
+
+    // ---- copies --------------------------------------------------------------
+    // The entities and everything below them.
+    std::string copy(const std::vector<uint32_t>& ids) const;
+    // Adds copied entities with new ids and returns the top-level ones.
+    // References and parents inside the copy point to the new entities, other
+    // ones stay as they are.
+    std::vector<uint32_t> paste(const std::string& json, std::string& error);
+
+    // ---- prefabs -------------------------------------------------------------
+    // Paths are relative to the project (Renderer3D::setAssetRoot).
+    uint32_t instantiate(const std::string& prefabPath, std::string& error); // 0 on failure
+
+    // Writes `root` and everything below it to a prefab file. Returns the
+    // scene's JSON with an instance in its place, or "" on failure.
+    std::string createPrefab(const Entity& root, const std::string& prefabPath,
+                             std::string& error);
+    std::vector<PrefabOverride> overrides(const Entity& instance) const;
+    // The scene's JSON without this override.
+    std::string revert(const Entity& instance, const PrefabOverride& change) const;
+    // Writes the instance's overrides to the prefab file. Deserialize the
+    // scene again to update every instance.
+    bool apply(const Entity& instance, std::string& error);
+    // Turns the instance into ordinary entities.
+    void unpack(const Entity& instance);
+
 private:
+    std::filesystem::path resolve(const std::string& path) const;
+    std::filesystem::path destination(const std::string& path) const;
+    std::shared_ptr<const PrefabSource> loadPrefab(const std::string& path, std::string& error);
+    std::string write(const std::vector<const Entity*>& entities) const;
+    std::vector<Entity*> build(const std::string& json, Scene& scene);
+    void loadAssets(Entity& entity);
+
     Scene& scene_;
-    Renderer3D& renderer_;
+    Renderer3D* renderer_ = nullptr;
+    std::filesystem::path root_;
+    std::vector<std::string> warnings_;
+    std::unordered_map<std::string, std::shared_ptr<const PrefabSource>> prefabs_;
 };
 
 } // namespace vke

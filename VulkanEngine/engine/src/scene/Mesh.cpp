@@ -105,6 +105,15 @@ void Mesh::draw(VkCommandBuffer cmd) const {
 
 // ------------------------------------------------------------------ OBJ load
 
+std::shared_ptr<Mesh> Mesh::imported(VulkanContext& ctx, const std::vector<Vertex>& vertices,
+                                     std::vector<uint32_t> indices) {
+    auto mesh = std::make_shared<Mesh>(ctx, vertices, indices);
+    mesh->positions_.reserve(vertices.size());
+    for (const auto& v : vertices) mesh->positions_.push_back(v.position);
+    mesh->triangles_ = std::move(indices);
+    return mesh;
+}
+
 std::shared_ptr<Mesh> Mesh::loadOBJ(VulkanContext& ctx, const std::string& path) {
     tinyobj::ObjReaderConfig config;
     config.triangulate = true;
@@ -169,7 +178,7 @@ std::shared_ptr<Mesh> Mesh::loadOBJ(VulkanContext& ctx, const std::string& path)
         }
     }
 
-    return std::make_shared<Mesh>(ctx, vertices, indices);
+    return imported(ctx, vertices, std::move(indices));
 }
 
 // ------------------------------------------------------------------ GLB load
@@ -261,7 +270,7 @@ std::shared_ptr<Mesh> Mesh::loadGLB(VulkanContext& ctx, const std::string& path)
     }
 
     cgltf_free(data);
-    return std::make_shared<Mesh>(ctx, vertices, indices);
+    return imported(ctx, vertices, std::move(indices));
 }
 
 // ----------------------------------------------------------------- primitives

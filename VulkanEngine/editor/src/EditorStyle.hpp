@@ -38,7 +38,14 @@ enum class Icon {
     Save,
     Console,
     Move,
-    Arrow
+    Arrow,
+    Cursor,
+    Rotate,
+    Scale,
+    Axes,
+    Prefab,
+    Pause,
+    Step
 };
 
 void initStyle();

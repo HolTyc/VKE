@@ -11,6 +11,33 @@ if(BUILD_TESTING AND TARGET vke-editor)
     target_link_libraries(editor-core-tests PRIVATE vke)
     add_test(NAME editor_core COMMAND editor-core-tests)
 
+    add_executable(scene-format-tests tests/SceneFormat.cpp)
+    target_compile_features(scene-format-tests PRIVATE cxx_std_20)
+    target_link_libraries(scene-format-tests PRIVATE vke)
+    add_test(NAME scene_format COMMAND scene-format-tests)
+
+    add_executable(gameplay-tests tests/Gameplay.cpp)
+    target_compile_features(gameplay-tests PRIVATE cxx_std_20)
+    target_link_libraries(gameplay-tests PRIVATE vke)
+    add_test(NAME gameplay COMMAND gameplay-tests)
+
+    # Drives the real editor with synthetic input, without opening a window.
+    add_executable(editor-workflow-tests tests/EditorWorkflow.cpp $<TARGET_OBJECTS:vke-editor-objects>)
+    set_target_properties(editor-workflow-tests PROPERTIES ENABLE_EXPORTS ON)
+    target_compile_features(editor-workflow-tests PRIVATE cxx_std_20)
+    add_dependencies(editor-workflow-tests vke-player)
+    target_link_libraries(editor-workflow-tests PRIVATE
+        -Wl,--whole-archive vke -Wl,--no-whole-archive nlohmann_json::nlohmann_json)
+    target_include_directories(editor-workflow-tests PRIVATE VulkanEngine/editor/src)
+    target_compile_definitions(editor-workflow-tests PRIVATE
+        VKE_EDITOR_TEMPLATE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/VulkanEngine/editor/templates"
+        VKE_PLAYER_DIR="${CMAKE_BINARY_DIR}/player"
+        VKE_TEST_MODEL="${CMAKE_CURRENT_SOURCE_DIR}/VulkanEngine/projects/shooter/assets/models/kaykit/Knight.glb")
+    foreach(suite IN ITEMS transform recovery hierarchy prefab assets gameplay scripts package)
+        add_test(NAME editor_${suite} COMMAND editor-workflow-tests ${suite})
+        set_tests_properties(editor_${suite} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+    endforeach()
+
     foreach(template IN ITEMS basic2d basic3d)
         add_test(NAME ${template}_scripts
             COMMAND ${CMAKE_COMMAND}

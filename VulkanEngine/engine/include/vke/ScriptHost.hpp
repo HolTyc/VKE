@@ -8,6 +8,8 @@
 #include "Script.hpp"
 
 #include <filesystem>
+#include <future>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -29,21 +31,43 @@ public:
     // Project directory containing scripts/; build artifacts go to <dir>/.vke/.
     void setProjectDir(const std::filesystem::path& dir);
 
-    // g++ -shared over scripts/**.cpp. Returns false on failure with the full
-    // compiler output in `log` (also filled on success, for warnings).
+    // ---- compiling -----------------------------------------------------------
+    struct Build {
+        bool ok = false;
+        bool empty = false; // the project has no scripts
+        std::string log;    // compiler output, also for warnings
+        float seconds = 0;
+    };
+    // Compiles scripts/**.cpp of a project into one library, rebuilding only
+    // what changed. Leaves the old library in place when it fails. `release`
+    // is for packaged games: no debug information.
+    static Build build(const std::filesystem::path& project, const std::filesystem::path& library, bool release);
+    // The same on this thread, for .vke/scripts.so.
     bool compile(std::string& log);
 
-    // dlopens the last compiled library (via a fresh per-generation copy so
-    // dlopen never hands back a stale cached handle) and fetches its registry.
+    // In the background. A call during a build starts another one after it.
+    void startBuild();
+    bool building() const { return build_.valid(); }
+    // The result of a finished build, once. Follow up with swap().
+    std::optional<Build> finishedBuild();
+    // Changes whenever a script or header is added, edited or removed.
+    size_t sourceStamp() const;
+
+    // ---- loading ---------------------------------------------------------------
+    // Opens the last compiled library.
     bool load(std::string& log);
+    // Opens a library directly, without making a copy next to it.
+    bool loadLibrary(const std::filesystem::path& library, std::string& log);
+
+    // Replaces the loaded library with the last compiled one. Scripts keep
+    // their property values. If the new library cannot be loaded, the old one
+    // stays. Call only in edit mode (stop play first).
+    bool swap(Scene& scene, std::string& log);
+    // compile() and swap().
+    bool reload(Scene& scene, std::string& log);
 
     // Destroys every script instance in the scene, then dlcloses the library.
     void unload(Scene& scene);
-
-    // captureProps(all) -> unload -> compile -> load -> instantiate. On compile
-    // failure the library stays unloaded and slots keep their data. Call only
-    // in edit mode (stop play first).
-    bool reload(Scene& scene, std::string& log);
 
     // Creates instances for every slot whose class exists in the registry and
     // applies the slot's saved property values.
@@ -54,23 +78,40 @@ public:
 
     // Play-mode hooks. update() also starts instances added during play.
     void start(Scene& scene);
+    void fixedUpdate(Scene& scene, float dt);
     void update(Scene& scene, float dt);
+    // Tells the scripts of an entity, and of the body it belongs to.
+    void contact(Entity& self, Entity& other, ContactEvent::Type type, const glm::vec3& normal, float speed);
 
     // Live instance members -> slot.props / slot.props -> live members.
     void captureProps(ScriptSlot& slot) const;
     void applyProps(ScriptSlot& slot) const;
+    // Adds the class defaults of properties the slot has no value for.
+    void completeProps(ScriptSlot& slot) const;
 
-    bool loaded() const { return handle_ != nullptr; }
+    bool loaded() const { return library_.handle != nullptr; }
     std::vector<const ScriptClassDesc*> classes() const;
     const ScriptClassDesc* findClass(const std::string& name) const;
 
 private:
+    // Creates and starts scripts that were added while the game runs.
+    bool ready(Entity& entity, ScriptSlot& slot);
+
+    struct Library {
+        void* handle = nullptr;
+        const ScriptRegistry* registry = nullptr;
+        std::filesystem::path copy; // removed again when the library closes
+    };
+    static bool open(const std::filesystem::path& path, Library& out, std::string& log);
+    bool openCopy(Library& out, std::string& log);
+    static void close(Library& library);
+
     Application* app_;
     std::filesystem::path projectDir_;
-    void* handle_ = nullptr;
-    std::filesystem::path loadedLib_; // the per-generation copy currently open
-    const ScriptRegistry* registry_ = nullptr;
+    Library library_;
     int generation_ = 0;
+    std::future<Build> build_;
+    bool buildAgain_ = false;
 };
 
 } // namespace vke

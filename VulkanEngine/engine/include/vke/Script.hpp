@@ -4,7 +4,10 @@
 // compile against engine headers only and resolve engine symbols from the
 // running editor when their shared library is dlopen'ed.
 
+#include "Audio.hpp"
 #include "Entity.hpp"
+#include "Input.hpp"
+#include "Physics.hpp"
 #include "Scene.hpp"
 
 #include <glm/glm.hpp>
@@ -26,7 +29,7 @@ class Network;
 
 // Bumped whenever Script / ScriptRegistry layout changes; the editor refuses
 // to load a scripts.so built against a different ABI.
-inline constexpr uint32_t VKE_SCRIPT_ABI = 1;
+inline constexpr uint32_t VKE_SCRIPT_ABI = 3;
 
 // Base class for game scripts. Subclass it, override the lifecycle hooks and
 // expose inspector-editable members with VKE_SCRIPT / VKE_PROPERTY:
@@ -38,15 +41,32 @@ inline constexpr uint32_t VKE_SCRIPT_ABI = 1;
 //         VKE_SCRIPT(Rotator, VKE_PROPERTY(speed))
 //     };
 //
-// onStart/onUpdate run only while the game is playing; instances also exist in
-// edit mode so the Inspector can edit live members.
+// The hooks run only while the game is playing; instances also exist in edit
+// mode so the Inspector can edit live members.
+//
+// Move things with a RigidBodyComponent in onFixedUpdate, which always runs 60
+// times per second. Use onUpdate, once per drawn frame, for everything visual.
+struct Collision {
+    Entity& other;
+    glm::vec3 normal; // points from the other collider to this one
+    float speed;      // how fast they met
+};
+
 class Script {
 public:
     virtual ~Script() = default;
 
     virtual void onStart() {}
+    virtual void onFixedUpdate(float /*dt*/) {}
     virtual void onUpdate(float /*dt*/) {}
     virtual void onDestroy() {}
+
+    // Called for scripts on the entity with the collider and on the body it
+    // belongs to. Exit is not reported when the other entity was destroyed.
+    virtual void onCollisionEnter(const Collision&) {}
+    virtual void onCollisionExit(Entity& /*other*/) {}
+    virtual void onTriggerEnter(Entity& /*other*/) {}
+    virtual void onTriggerExit(Entity& /*other*/) {}
 
     Entity&    entity() const    { return *entity_; }
     Transform& transform() const { return entity_->transform(); }
@@ -58,6 +78,16 @@ public:
     Window&     window() const;
     Renderer3D& renderer() const;
     Network&    network() const;            // multiplayer, see vke/Network.hpp
+    Input&      input() const;              // named actions: input().pressed("jump")
+    Physics&    physics() const;
+    Audio&      audio() const;              // audio().play("assets/hit.wav")
+    // The rigid body that moves this entity: its own or the nearest above it.
+    RigidBodyComponent* body() const;
+    // Adds an instance of a prefab. Null if the file cannot be read.
+    Entity* spawn(const std::string& prefab, const glm::vec3& position) const;
+    // Shows text for one frame. `at` goes from 0,0 (top left) to 1,1.
+    void drawText(const std::string& text, glm::vec2 at, float size = 24,
+                  const glm::vec4& color = glm::vec4(1)) const;
     bool keyDown(int key) const;            // key codes: vke/Keys.hpp
     bool mouseButtonDown(int button) const;
     glm::vec2 mousePosition() const;        // cursor position in window pixels
@@ -78,9 +108,9 @@ private:
 
 // ---------------------------------------------------------------- reflection
 
-enum class PropType { Float, Int, Bool, Vec3, String };
+enum class PropType { Float, Int, Bool, Vec3, String, Entity };
 
-using PropValue = std::variant<float, int, bool, glm::vec3, std::string>;
+using PropValue = std::variant<float, int, bool, glm::vec3, std::string, EntityRef>;
 
 struct PropDesc {
     const char* name;
@@ -124,6 +154,12 @@ struct ScriptSlot {
     std::vector<std::pair<std::string, PropValue>> props;
     std::unique_ptr<Script, ScriptDeleter> instance;
     bool started = false;
+
+    void destroyInstance() {
+        if (instance && started) instance->onDestroy();
+        instance.reset();
+        started = false;
+    }
 };
 
 // Entity component holding any number of scripts. A vector (rather than one
@@ -131,6 +167,10 @@ struct ScriptSlot {
 // one component per type per entity.
 struct ScriptComponent : Component {
     std::vector<ScriptSlot> slots;
+
+    void onEntityDestroyed() override {
+        for (auto& slot : slots) slot.destroyInstance();
+    }
 };
 
 // ------------------------------------------------------ registration plumbing
@@ -154,13 +194,15 @@ template <class C> constexpr PropType propTypeOf(int C::*)         { return Prop
 template <class C> constexpr PropType propTypeOf(bool C::*)        { return PropType::Bool; }
 template <class C> constexpr PropType propTypeOf(glm::vec3 C::*)   { return PropType::Vec3; }
 template <class C> constexpr PropType propTypeOf(std::string C::*) { return PropType::String; }
+template <class C> constexpr PropType propTypeOf(EntityRef C::*)   { return PropType::Entity; }
 
 } // namespace detail
 
 } // namespace vke
 
 // Declares one inspector-editable member. Only usable inside VKE_SCRIPT's
-// argument list. Supported types: float, int, bool, glm::vec3, std::string.
+// argument list. Supported types: float, int, bool, glm::vec3, std::string,
+// vke::EntityRef.
 #define VKE_PROPERTY(member)                                                     \
     ::vke::PropDesc{#member, ::vke::detail::propTypeOf(&Self_::member),          \
                     offsetof(Self_, member)}

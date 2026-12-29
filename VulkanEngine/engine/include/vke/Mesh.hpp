@@ -44,6 +44,11 @@ public:
     glm::vec3 boundsMin() const { return min_; }
     glm::vec3 boundsMax() const { return max_; }
 
+    // CPU copy of an imported model's triangles (three indices each), so the
+    // editor can pick its actual surface. Empty for other meshes.
+    const std::vector<glm::vec3>& positions() const { return positions_; }
+    const std::vector<uint32_t>& triangles() const { return triangles_; }
+
     // Where this mesh came from, for scene serialization: "primitive:cube",
     // "primitive:sphere", "primitive:plane" or "model:<path as passed to
     // loadModel>". Set by Renderer3D; empty for meshes built by hand.
@@ -63,6 +68,11 @@ public:
     static std::shared_ptr<Mesh> createSphere(VulkanContext& ctx, int stacks = 24, int slices = 32);
 
 private:
+    static std::shared_ptr<Mesh> imported(VulkanContext& ctx, const std::vector<Vertex>& vertices,
+                                          std::vector<uint32_t> indices);
+
+    std::vector<glm::vec3> positions_;
+    std::vector<uint32_t> triangles_;
     glm::vec3 min_{}, max_{};
     VulkanContext& ctx_;
 
