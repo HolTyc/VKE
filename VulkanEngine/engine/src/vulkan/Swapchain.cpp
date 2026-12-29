@@ -261,7 +261,8 @@ VkResult Swapchain::acquireNextImage(uint32_t frameIndex, uint32_t* imageIndex) 
                                  imageAvailable_[frameIndex], VK_NULL_HANDLE, imageIndex);
 }
 
-VkResult Swapchain::submitAndPresent(VkCommandBuffer cmd, uint32_t frameIndex, uint32_t imageIndex) {
+VkResult Swapchain::submitAndPresent(VkCommandBuffer cmd, uint32_t frameIndex, uint32_t imageIndex,
+                                     VkCommandBuffer before) {
     vkResetFences(ctx_.device, 1, &inFlight_[frameIndex]);
 
     VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -270,8 +271,9 @@ VkResult Swapchain::submitAndPresent(VkCommandBuffer cmd, uint32_t frameIndex, u
     submit.waitSemaphoreCount = 1;
     submit.pWaitSemaphores = &imageAvailable_[frameIndex];
     submit.pWaitDstStageMask = &waitStage;
-    submit.commandBufferCount = 1;
-    submit.pCommandBuffers = &cmd;
+    const VkCommandBuffer commands[] = {before, cmd};
+    submit.commandBufferCount = before ? 2 : 1;
+    submit.pCommandBuffers = before ? commands : commands + 1;
     submit.signalSemaphoreCount = 1;
     submit.pSignalSemaphores = &renderFinished_[imageIndex];
     VK_CHECK(vkQueueSubmit(ctx_.graphicsQueue, 1, &submit, inFlight_[frameIndex]));

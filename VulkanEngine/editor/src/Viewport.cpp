@@ -36,6 +36,8 @@ std::optional<Bounds> boundsOf(const Entity& e, bool is2D) {
         return Bounds{mr->mesh->boundsMin(), mr->mesh->boundsMax()};
     if (auto* smr = e.get<SkinnedMeshRendererComponent>(); smr && smr->model)
         return Bounds{smr->model->boundsMin(), smr->model->boundsMax()};
+    if (auto* portal = e.get<PortalComponent>())
+        return Bounds{vec3(portal->size * -.5f, -.02f), vec3(portal->size * .5f, .02f)};
     return std::nullopt;
 }
 

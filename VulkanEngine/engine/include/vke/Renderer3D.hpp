@@ -23,6 +23,7 @@ class SpritePipeline;
 
 namespace vke {
 
+class PortalViews;
 class Window;
 
 // GPU-side light, std140-compatible with the GLSL Light struct.
@@ -126,6 +127,9 @@ public:
                                const std::string& vertSpvPath,
                                const std::string& fragSpvPath);
 
+    // How many portals deep a view through portals goes. Deeper ones look closed.
+    int portalDepth = 5;
+
     // ---- post-processing -------------------------------------------------
     // Registers a fullscreen post-process shader pair (compiled SPIR-V, paths
     // resolved like registerShader) and enables it. While enabled the scene
@@ -156,6 +160,16 @@ public:
     VkPipelineLayout pipelineLayout() const { return pipelineLayout_; }
 
 private:
+    struct DrawList; // everything visible in a scene, in Renderer3D.cpp
+    struct View;
+    struct SeenPortal {
+        const Entity* portal;
+        int target; // texture with the view through it, -1 = closed
+    };
+    DrawList collect(Scene& scene);
+    void drawList(VkCommandBuffer cmd, VkDescriptorSet globals, const DrawList& list, const View& view);
+    std::vector<SeenPortal> drawPortalViews(Scene& scene, const DrawList& list, const View& view, int depth);
+    void drawPortals(VkCommandBuffer cmd, const std::vector<SeenPortal>& portals);
     void renderSprites(Scene& scene, Entity* camera);
     void createDescriptorResources();
     void recreateSwapchain();
@@ -208,6 +222,10 @@ private:
     std::unique_ptr<SpriteBatch> spriteBatch_;
     std::unique_ptr<SpritePipeline> spritePipeline_;
     std::unique_ptr<PostProcess> post_;
+    std::unique_ptr<PortalViews> portals_; // made for the first scene that has any
+    VkRect2D sceneRect_{};
+    VkCommandBuffer portalCommands_ = VK_NULL_HANDLE;
+    GlobalUBO globals_; // this frame's lights and main camera
     bool postEnabled_    = false;
     bool postPassActive_ = false; // this frame's scene pass renders offscreen
 

@@ -10,6 +10,7 @@
 #include <cstring>
 #include <map>
 #include <tuple>
+#include <utility>
 
 namespace fs = std::filesystem;
 using glm::vec2, glm::vec3;
@@ -783,6 +784,162 @@ void package(const fs::path& dir) {
               editor.console().find("scripts/Coin.cpp:1: error:") != std::string::npos,
           "Explain why a game cannot be packaged");
 }
+
+// ---- portals ------------------------------------------------------------------------------
+void portals(const fs::path& dir) {
+    EditorDriver editor(EditorDriver::project(dir, "aperture", "portal"));
+    check(editor.console().find("failed") == std::string::npos && editor.console().find("Missing") == std::string::npos,
+          "The template loads");
+    editor.click(editor.row("Player"));
+    editor.shot("portal-editor");
+    const std::string saved = editor.serializer().serialize();
+    std::string down;
+    editor->input().source = [&](const std::string& name) { return down.find("<" + name + ">") != std::string::npos ? 1.f : 0.f; };
+    editor.play();
+
+    auto eye = [&] { return editor.entity("Player").worldPosition(); };
+    auto velocity = [&] { return editor.entity("Player").get<vke::RigidBodyComponent>()->velocity; };
+    auto open = [&](const char* name) { return editor.entity(name).get<vke::PortalComponent>()->open; };
+    auto look = [&](vec3 at) {
+        const vec3 d = glm::normalize(at - eye());
+        editor.entity("Camera").transform().rotation = glm::degrees(vec3(std::asin(d.y), std::atan2(-d.x, -d.z), 0));
+    };
+    auto press = [&](const char* key, int frames = 2) {
+        down = key;
+        editor.frames(frames);
+        down.clear();
+        editor.frames(2);
+    };
+    auto shoot = [&](const char* button, vec3 at) {
+        look(at);
+        press(button);
+        editor.frames(40);
+    };
+    auto walk = [&](vec3 to, float seconds = 4) {
+        for (int i = 0; i < seconds * 60; ++i) {
+            vec3 d = to - eye();
+            d.y = 0;
+            if (glm::length(d) < .15f) break;
+            look(eye() + d);
+            down = "<W>";
+            editor.frames(1);
+        }
+        down.clear();
+        editor.frames(8);
+    };
+    auto until = [&](auto&& done, float seconds) {
+        for (int i = 0; i < seconds * 60 && !done(); ++i) editor.frames(1);
+        return done();
+    };
+    editor.frames(30);
+    check(near(eye(), {0, 1.6f, -2}, .02f), "Stand on the floor");
+
+    // Portals only stick to white walls, and stay in one piece at the edges.
+    shoot("<MouseLeft>", {-6.5f, 2, -10});
+    check(open("Blue Portal") == 0, "Dark walls take no portal");
+    shoot("<MouseLeft>", {-5.9f, .1f, 0});
+    check(open("Blue Portal") == 1 && near(editor.entity("Blue Portal").worldPosition(), {-5.3f, 1.15f, -.01f}, .02f),
+          "A portal slides away from the corner and down to the floor");
+
+    // Two portals that face each other: a tunnel without an end.
+    shoot("<MouseRight>", {-3, 1.5f, -20});
+    shoot("<MouseLeft>", {-3, 1.5f, 0});
+    look({-3, 1.4f, 0});
+    walk({-3, 0, -3});
+    look({-3.2f, 1.4f, 0});
+    editor.frames(5);
+    editor.shot("portal-tunnel");
+
+    // Pick up the cube and carry it through to the button.
+    walk({2.3f, 0, -2.6f});
+    look(editor.entity("Cube").worldPosition());
+    press("<E>");
+    look({2, 1.5f, -20});
+    editor.frames(20);
+    check(editor.entity("Cube").worldPosition().y > .9f, "Pick up the cube");
+    editor.shot("portal-cube");
+    walk({-3, 0, -2.2f});
+    int trips = 0;
+    look({-3, 1.4f, 0});
+    down = "<W>";
+    bool shown = false;
+    for (int i = 0; i < 90 && eye().z > -10; ++i) {
+        const bool before = eye().z > -10;
+        editor.frames(1);
+        if (!shown && editor.entity("Cube").worldPosition().z < -10) {
+            shown = true;
+            const auto keys = std::exchange(down, "");
+            editor.shot("portal-halfway"); // the cube is through, the player is not
+            down = keys;
+        }
+        trips += before && eye().z < -10;
+    }
+    down.clear();
+    check(trips == 1 && eye().z < -18 && near(eye().y, 1.6f, .05f), "Walk through a portal");
+    check(near(editor.entity("Camera").transform().rotation, {0, -180, 0}, 200) &&
+              editor.entity("Camera").transform().forward().z > .95f,
+          "and look into the room behind it");
+    editor.frames(20);
+    check(glm::length(editor.entity("Cube").worldPosition() - eye()) < 2.4f, "The cube came along");
+    check(editor.entity("Door").worldPosition().y < 1.6f, "The door is closed");
+    walk({1.7f, 0, -16.5f});
+    look({3.6f, .9f, -16.5f});
+    editor.frames(30);
+    press("<E>");
+    check(until([&] { return editor.entity("Door").worldPosition().y > 4.4f; }, 3), "The cube opens the door");
+    editor.shot("portal-door");
+    walk({0, 0, -19});
+    walk({0, 0, -26.5f}, 5);
+    check(eye().z < -26, "Go on to the second chamber");
+
+    // Falling into the goo leads back to the checkpoint.
+    walk({0, 0, -28.4f});
+    look({0, 1.5f, -60});
+    down = "<W><Space>"; // far enough to miss the white floor
+    until([&] { return eye().y < -8; }, 4);
+    check(eye().y < -8, "Fall down");
+    check(until([&] { return eye().y > 1; }, 3), "The goo leads back to the ledge");
+    down.clear();
+    walk({0, 0, -28});
+    press("<R>");
+    check(near(eye(), {0, 1.65f, -26.5f}, .2f), "Return to the checkpoint");
+    editor.frames(30);
+
+    // Momentum: into the floor far below, out of the wall high above.
+    walk({0, 0, -28.6f});
+    shoot("<MouseLeft>", {0, -12, -34});
+    check(near(editor.entity("Blue Portal").worldPosition().y, -11.99f, .01f), "A portal on the floor");
+    shoot("<MouseRight>", {0, 7.2f, -25});
+    check(near(editor.entity("Orange Portal").worldPosition().y, 7.2f, .4f), "A portal high on the wall");
+    look({0, -12, -34});
+    editor.frames(5);
+    editor.shot("portal-fling");
+    down = "<W>";
+    until([&] { return eye().y < 0; }, 2);
+    down.clear();
+    // Steer over the portal while falling.
+    until([&] {
+        const vec3 off = editor.entity("Blue Portal").worldPosition() - eye();
+        const float yaw = glm::radians(editor.entity("Camera").transform().rotation.y);
+        const vec3 forward(-std::sin(yaw), 0, -std::cos(yaw));
+        const float wanted = glm::dot(vec3(off.x, 0, off.z), forward) * 3 - glm::dot(velocity(), forward);
+        down = wanted > .2f ? "<W>" : wanted < -.2f ? "<S>" : "";
+        return eye().y > 3;
+    }, 3);
+    down.clear();
+    check(eye().y > 3 && velocity().z < -17, "Come out of the wall as fast as you fell");
+    editor.frames(12);
+    editor.shot("portal-flying");
+    until([&] { return editor.entity("Player").get<vke::RigidBodyComponent>()->grounded; }, 3);
+    editor.frames(3);
+    check(eye().z < -39 && near(eye().y, .6f, .02f), "Land on the far ledge");
+    look({0, .2f, -47});
+    editor.frames(60);
+    editor.shot("portal-cake");
+    editor.stop();
+    editor->input().source = nullptr;
+    check(editor.serializer().serialize() == saved && !editor.dirty(), "Stop restores the chambers");
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -804,7 +961,8 @@ int main(int argc, char** argv) {
                                  {"recovery", recoverySuite}, {"hierarchy", hierarchy}, {"prefab", prefab},
                                  {"assets", assets}, {"assets", assets2D},
                                  {"gameplay", gameplay}, {"gameplay", scripting},
-                                 {"scripts", scripts}, {"package", package}})
+                                 {"scripts", scripts}, {"package", package},
+                                 {"portals", portals}})
             if (suite == "all" || suite == name) run(dir);
     } catch (const std::exception& ex) {
         std::cerr << "FAILED: " << ex.what() << '\n';

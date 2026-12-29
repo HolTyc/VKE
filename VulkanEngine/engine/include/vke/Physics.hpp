@@ -9,6 +9,7 @@
 
 namespace vke {
 
+class Entity;
 class Scene;
 
 // Two entities started or stopped touching during a physics step.
@@ -17,6 +18,18 @@ struct ContactEvent {
     uint64_t a, b;    // uuids of the entities that hold the colliders
     glm::vec3 normal; // points from b to a
     float speed;      // how fast they approached each other
+};
+
+// A body went through a portal during a physics step.
+struct PortalEvent {
+    uint64_t body, entry, exit;
+};
+
+struct RayHit {
+    Entity* entity = nullptr; // null = nothing was hit
+    glm::vec3 point{0}, normal{0};
+    float distance = 0;
+    explicit operator bool() const { return entity != nullptr; }
 };
 
 // Moves RigidBodyComponents and keeps ColliderComponents apart, in 2D and 3D.
@@ -32,6 +45,13 @@ public:
     void step(Scene& scene, float dt);
     // What changed in the last step.
     const std::vector<ContactEvent>& events() const { return events_; }
+    const std::vector<PortalEvent>& portalEvents() const { return portalEvents_; }
+
+    // The first solid collider on a line. Triggers do not count, nor does
+    // `ignore` with everything below it. Portals do not bend the line: see
+    // portalBetween().
+    static RayHit raycast(Scene& scene, const glm::vec3& origin, const glm::vec3& direction, float distance,
+                          const Entity* ignore = nullptr);
 
     // Shows bodies between their last two positions: 0 = previous, 1 = current.
     void interpolate(Scene& scene, float alpha);
@@ -49,6 +69,7 @@ private:
     };
     std::map<std::pair<uint64_t, uint64_t>, Contact> touching_;
     std::vector<ContactEvent> events_;
+    std::vector<PortalEvent> portalEvents_;
 };
 
 } // namespace vke

@@ -1,5 +1,8 @@
 #include "vke/Renderer3D.hpp"
 
+#include "PortalViews.hpp"
+#include "vke/Portal.hpp"
+
 #include "vke/Window.hpp"
 #include "SpriteBatch.h"
 #include "SpritePipeline.h"
@@ -7,6 +10,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -62,6 +66,7 @@ Renderer3D::Renderer3D(Window& window) : window_(window) {
     VK_CHECK(vkAllocateCommandBuffers(ctx_->device, &allocInfo, commandBuffers_.data()));
 
     registerShader("basic", "shaders/basic.vert.spv", "shaders/basic.frag.spv");
+    registerShader("tiled", "shaders/basic.vert.spv", "shaders/tiled.frag.spv");
     registerSkinnedShader("skinned", "shaders/skinned.vert.spv", "shaders/basic.frag.spv");
 
     if (const char* shot = std::getenv("VKE_SCREENSHOT")) {
@@ -73,6 +78,7 @@ Renderer3D::Renderer3D(Window& window) : window_(window) {
 
 Renderer3D::~Renderer3D() {
     waitIdle();
+    portals_.reset();
     spriteBatch_.reset();
     spritePipeline_.reset();
     post_.reset();
@@ -261,6 +267,7 @@ VkCommandBuffer Renderer3D::beginFrame() {
     vkCmdBeginRenderPass(cmd, &rpInfo, VK_SUBPASS_CONTENTS_INLINE);
 
     frameStarted_ = true;
+    portalCommands_ = VK_NULL_HANDLE;
     setSceneViewport({{0, 0}, swapchain_->extent()});
     return cmd;
 }
@@ -275,6 +282,7 @@ void Renderer3D::setSceneViewport(VkRect2D rect) {
     VkViewport viewport{float(rect.offset.x), float(rect.offset.y),
                         float(rect.extent.width), float(rect.extent.height), 0.0f, 1.0f};
     sceneAspect_ = viewport.width / viewport.height;
+    sceneRect_ = rect;
     vkCmdSetViewport(currentCommandBuffer(), 0, 1, &viewport);
     vkCmdSetScissor(currentCommandBuffer(), 0, 1, &rect);
 }
@@ -316,6 +324,231 @@ void Renderer3D::renderSprites(Scene& scene, Entity* camera) {
     spriteBatch_->End();
 }
 
+// ------------------------------------------------------------- scene drawing
+
+struct Renderer3D::View {
+    glm::mat4 view{1}, proj{1}; // without the clipping of portal views
+    glm::vec3 eye{0};
+    VkRect2D area{};            // what can be seen of it, in pixels
+    glm::vec4 clip{0};          // a portal view starts at the plane it comes out of
+    const Entity* entry = nullptr; // the portal this is seen through
+    int depth = 0;                 // how many portals away from the player
+    bool editor = false;           // shows what the player would not see
+};
+
+struct Renderer3D::DrawList {
+    struct Item {
+        const Pipeline* pipeline;
+        const Material* material;
+        const Mesh* mesh;           // or
+        const SkinnedModel* model;
+        uint32_t bones = 0;         // offset of the palette
+        glm::mat4 transform;
+        Visibility visibility = Visibility::Everywhere;
+        uint64_t through = 0;       // a copy, where something comes out of this portal's exit
+    };
+    std::vector<Item> items;
+    std::vector<const Entity*> portals;
+};
+
+Renderer3D::DrawList Renderer3D::collect(Scene& scene) {
+    DrawList list;
+    for (const auto& e : scene.entities())
+        if (const auto* portal = e->get<PortalComponent>(); portal && portal->open > 0) list.portals.push_back(e.get());
+
+    // Whatever is halfway through a portal is also at the other side.
+    auto add = [&](const Entity& e, DrawList::Item item) {
+        list.items.push_back(item);
+        if (list.portals.empty()) return;
+        for (const Entity* body = &e; body; body = body->parent()) {
+            const auto* rb = body->get<RigidBodyComponent>();
+            if (!rb) continue;
+            const Entity* entry = rb->through ? scene.findByUuid(rb->through) : nullptr;
+            const Entity* exit = entry ? portalExit(scene, *entry) : nullptr;
+            if (!exit) return;
+            item.transform = portalPassage(*entry, *exit) * item.transform;
+            item.through = rb->through;
+            list.items.push_back(item);
+            return;
+        }
+    };
+    scene.forEach<MeshRendererComponent>([&](Entity& e, MeshRendererComponent& mr) {
+        if (!mr.mesh) return;
+        auto it = pipelines_.find(mr.material.shader);
+        if (it == pipelines_.end()) it = pipelines_.find("basic");
+        add(e, {it->second.get(), &mr.material, mr.mesh.get(), nullptr, 0, e.worldMatrix(), mr.visibility, 0});
+    });
+    // Bone palettes go into one dynamic-offset buffer, once per frame.
+    uint32_t skinned = 0;
+    scene.forEach<SkinnedMeshRendererComponent>([&](Entity& e, SkinnedMeshRendererComponent& smr) {
+        if (!smr.model || skinned >= kMaxSkinnedDraws) return; // over budget: dropped
+        auto it = skinnedPipelines_.find(smr.material.shader);
+        if (it == skinnedPipelines_.end()) it = skinnedPipelines_.find("skinned");
+        if (it == skinnedPipelines_.end()) return;
+        const uint32_t offset = skinned++ * static_cast<uint32_t>(boneBlockSize_);
+        smr.model->computePalette(smr.clip, smr.time,
+                                  reinterpret_cast<glm::mat4*>(static_cast<char*>(boneMapped_[frameIndex_]) + offset));
+        add(e, {it->second.get(), &smr.material, nullptr, smr.model.get(), offset, e.worldMatrix(), Visibility::Everywhere, 0});
+    });
+    if (std::getenv("VKE_DEBUG") && frameCounter_ % 120 == 0)
+        std::fprintf(stderr, "[vke] frame %ld: skinned drawn = %u\n", frameCounter_, skinned);
+    return list;
+}
+
+void Renderer3D::drawList(VkCommandBuffer cmd, VkDescriptorSet globals, const DrawList& list, const View& view) {
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout_, 0, 1, &globals, 0, nullptr);
+    const Pipeline* boundPipeline = nullptr;
+    VkDescriptorSet boundTexture = VK_NULL_HANDLE;
+    for (const auto& item : list.items) {
+        // Something of the player's own that reaches through a portal belongs
+        // to the view through that portal, not to views from elsewhere.
+        const bool own = item.through && view.entry && view.depth == 1 && item.through == view.entry->uuid();
+        if (item.visibility == Visibility::MainView && view.depth > 0 && !own) continue;
+        if (item.visibility == Visibility::PortalViews && !view.editor && (view.depth == 0 || own)) continue;
+
+        if (item.pipeline != boundPipeline) (boundPipeline = item.pipeline)->bind(cmd);
+        // Set 2 always holds a texture; materials without one get the 1x1 white.
+        const VkDescriptorSet texture = (item.material->texture ? item.material->texture : whiteTexture_)->descriptorSet();
+        if (texture != boundTexture) {
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout_, 2, 1, &texture, 0, nullptr);
+            boundTexture = texture;
+        }
+        PushData push{};
+        push.model = item.transform;
+        push.albedo = item.material->albedo;
+        push.params = glm::vec4(item.material->shininess, item.material->specular, item.material->uvScale, 0.0f);
+        vkCmdPushConstants(cmd, pipelineLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                           sizeof(PushData), &push);
+        if (item.mesh) {
+            item.mesh->bind(cmd);
+            item.mesh->draw(cmd);
+        } else {
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout_, 1, 1, &boneSets_[frameIndex_],
+                                    1, &item.bones);
+            item.model->bind(cmd);
+            item.model->draw(cmd);
+        }
+    }
+}
+
+namespace {
+
+// The pixels a portal covers, within what is visible. Empty when it cannot be
+// seen from there.
+VkRect2D portalArea(const Entity& portal, const glm::mat4& viewProj, const glm::vec3& eye, const glm::vec4& clip,
+                    const VkRect2D& viewport, const VkRect2D& visible) {
+    const auto& p = *portal.get<PortalComponent>();
+    const glm::mat4 pose = portal.worldPose();
+    if (glm::dot(eye - glm::vec3(pose[3]), glm::vec3(pose[2])) <= 0) return {};
+    glm::vec2 lo(1e9f), hi(-1e9f);
+    int behindEye = 0, cut = 0;
+    for (int i = 0; i < 4; ++i) {
+        const glm::vec4 corner = pose * glm::vec4((i & 1 ? .5f : -.5f) * p.size.x, (i & 2 ? .5f : -.5f) * p.size.y, 0, 1);
+        if (clip != glm::vec4(0) && glm::dot(clip, corner) <= .001f) ++cut;
+        const glm::vec4 at = viewProj * corner;
+        if (at.w < .01f) {
+            ++behindEye;
+            continue;
+        }
+        const glm::vec2 pixel = (glm::vec2(at) / at.w * .5f + .5f) * glm::vec2(viewport.extent.width, viewport.extent.height) +
+                                glm::vec2(viewport.offset.x, viewport.offset.y);
+        lo = glm::min(lo, pixel);
+        hi = glm::max(hi, pixel);
+    }
+    if (behindEye == 4 || cut == 4) return {};
+    if (behindEye) return visible; // very close: anywhere
+    const int x0 = std::max(int(std::floor(std::max(lo.x, -1e6f))) - 1, visible.offset.x);
+    const int y0 = std::max(int(std::floor(std::max(lo.y, -1e6f))) - 1, visible.offset.y);
+    const int x1 = std::min(int(std::ceil(std::min(hi.x, 1e6f))) + 1, visible.offset.x + int(visible.extent.width));
+    const int y1 = std::min(int(std::ceil(std::min(hi.y, 1e6f))) + 1, visible.offset.y + int(visible.extent.height));
+    if (x1 <= x0 || y1 <= y0) return {};
+    return {{x0, y0}, {uint32_t(x1 - x0), uint32_t(y1 - y0)}};
+}
+
+// Moves the near plane of a projection onto `plane` (in world space), to cut
+// away the wall between a virtual camera and the portal it looks out of.
+glm::mat4 clippedAt(glm::mat4 proj, const glm::mat4& view, const glm::vec4& plane) {
+    glm::vec4 c = glm::transpose(glm::inverse(view)) * plane;
+    c.w = std::min(c.w, -.003f);
+    const glm::vec4 inClip = glm::transpose(glm::inverse(proj)) * c;
+    const glm::vec4 corner = glm::inverse(proj) * glm::vec4(glm::sign(inClip.x), glm::sign(inClip.y), 1, 1);
+    const glm::vec4 rowW(proj[0][3], proj[1][3], proj[2][3], proj[3][3]);
+    const glm::vec4 rowZ = c * (glm::dot(rowW, corner) / glm::dot(c, corner));
+    for (int i = 0; i < 4; ++i) proj[i][2] = rowZ[i];
+    return proj;
+}
+
+} // namespace
+
+std::vector<Renderer3D::SeenPortal> Renderer3D::drawPortalViews(Scene& scene, const DrawList& list, const View& view,
+                                                                int depth) {
+    std::vector<SeenPortal> seen;
+    for (const Entity* portal : list.portals) {
+        const VkRect2D area = portalArea(*portal, view.proj * view.view, view.eye, view.clip, sceneRect_, view.area);
+        if (!area.extent.width) continue;
+        seen.push_back({portal, -1});
+        const Entity* exit = portalExit(scene, *portal);
+        if (!exit || depth <= 0) continue;
+
+        const glm::mat4 passage = portalPassage(*portal, *exit), out = exit->worldPose();
+        const glm::vec3 normal(out[2]);
+        View next;
+        next.view = view.view * glm::inverse(passage);
+        next.proj = view.proj;
+        next.eye = passage * glm::vec4(view.eye, 1);
+        next.area = area;
+        next.clip = glm::vec4(normal, -glm::dot(normal, glm::vec3(out[3])));
+        next.entry = portal;
+        next.depth = view.depth + 1;
+        next.editor = view.editor;
+
+        GlobalUBO ubo = globals_;
+        ubo.view = next.view;
+        ubo.proj = clippedAt(next.proj, next.view, next.clip);
+        ubo.camPos = glm::vec4(next.eye, 1);
+        const VkDescriptorSet globals = portals_->globals(ubo);
+        if (!globals) continue; // too many views this frame
+
+        // Portals within this view have to be finished first.
+        const auto inner = drawPortalViews(scene, list, next, depth - 1);
+        const int target = portals_->acquire();
+        VkCommandBuffer cmd = portals_->beginView(target, area, clearColor);
+        const VkViewport viewport{float(sceneRect_.offset.x), float(sceneRect_.offset.y), float(sceneRect_.extent.width),
+                                  float(sceneRect_.extent.height), 0, 1};
+        vkCmdSetViewport(cmd, 0, 1, &viewport);
+        vkCmdSetScissor(cmd, 0, 1, &area);
+        drawList(cmd, globals, list, next);
+        drawPortals(cmd, inner);
+        portals_->endView();
+        for (const SeenPortal& s : inner)
+            if (s.target >= 0) portals_->release(s.target);
+        seen.back().target = target;
+    }
+    return seen;
+}
+
+void Renderer3D::drawPortals(VkCommandBuffer cmd, const std::vector<SeenPortal>& portals) {
+    if (portals.empty()) return;
+    static const auto start = std::chrono::steady_clock::now();
+    const float time = std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
+    const auto plane = primitive(Primitive::Plane);
+    portals_->pipeline().bind(cmd);
+    plane->bind(cmd);
+    for (const SeenPortal& s : portals) {
+        const auto& p = *s.portal->get<PortalComponent>();
+        const VkDescriptorSet texture = s.target >= 0 ? portals_->texture(s.target) : whiteTexture_->descriptorSet();
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout_, 2, 1, &texture, 0, nullptr);
+        PushData push{};
+        const float open = std::clamp(p.open, 0.f, 1.f);
+        push.model = glm::scale(s.portal->worldPose(), glm::vec3(p.size * open, 1));
+        push.albedo = glm::vec4(p.color, s.target >= 0 ? 1.f : 0.f);
+        push.params.x = time;
+        vkCmdPushConstants(cmd, pipelineLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                           sizeof(PushData), &push);
+        plane->draw(cmd);
+    }
+}
+
 void Renderer3D::renderScene(Scene& scene) {
     if (!frameStarted_) return;
     VkCommandBuffer cmd = commandBuffers_[frameIndex_];
@@ -326,7 +559,8 @@ void Renderer3D::renderScene(Scene& scene) {
     if (scene.is2D) return renderSprites(scene, camEntity);
 
     // ---- build the global UBO -------------------------------------------
-    GlobalUBO ubo{};
+    globals_ = {};
+    GlobalUBO& ubo = globals_;
     float fov = 60.0f, nearClip = 0.1f, farClip = 500.0f;
     glm::vec3 camPos{4.0f, 4.0f, 8.0f};
 
@@ -362,88 +596,25 @@ void Renderer3D::renderScene(Scene& scene) {
 
     std::memcpy(uboMapped_[frameIndex_], &ubo, sizeof(ubo));
 
-    // ---- draw all mesh renderers, grouped by shader ----------------------
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout_, 0, 1,
-                            &globalSets_[frameIndex_], 0, nullptr);
-
-    // Set 2 always holds a texture; materials without one get the 1x1 white.
-    VkDescriptorSet boundTexture = VK_NULL_HANDLE;
-    auto bindTexture = [&](const Material& m) {
-        VkDescriptorSet set =
-            (m.texture ? m.texture : whiteTexture_)->descriptorSet();
-        if (set != boundTexture) {
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout_,
-                                    2, 1, &set, 0, nullptr);
-            boundTexture = set;
-        }
-    };
-
-    const std::string* boundShader = nullptr;
-    scene.forEach<MeshRendererComponent>([&](Entity& e, MeshRendererComponent& mr) {
-        if (!mr.mesh) return;
-
-        auto it = pipelines_.find(mr.material.shader);
-        if (it == pipelines_.end()) it = pipelines_.find("basic");
-        if (!boundShader || *boundShader != it->first) {
-            it->second->bind(cmd);
-            boundShader = &it->first;
-        }
-        bindTexture(mr.material);
-
-        PushData push{};
-        push.model = e.worldMatrix();
-        push.albedo = mr.material.albedo;
-        push.params = glm::vec4(mr.material.shininess, mr.material.specular,
-                                mr.material.uvScale, 0.0f);
-        vkCmdPushConstants(cmd, pipelineLayout_,
-                           VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                           sizeof(PushData), &push);
-
-        mr.mesh->bind(cmd);
-        mr.mesh->draw(cmd);
-    });
-
-    // ---- skinned meshes: bone palette per draw via dynamic UBO offset -----
-    uint32_t skinnedDrawn = 0;
-    const std::string* boundSkinnedShader = nullptr;
-    scene.forEach<SkinnedMeshRendererComponent>([&](Entity& e,
-                                                    SkinnedMeshRendererComponent& smr) {
-        if (!smr.model) return;
-        if (skinnedDrawn >= kMaxSkinnedDraws) return; // over budget: dropped
-
-        const uint32_t offset = skinnedDrawn * static_cast<uint32_t>(boneBlockSize_);
-        glm::mat4* palette = reinterpret_cast<glm::mat4*>(
-            static_cast<char*>(boneMapped_[frameIndex_]) + offset);
-        smr.model->computePalette(smr.clip, smr.time, palette);
-
-        auto it = skinnedPipelines_.find(smr.material.shader);
-        if (it == skinnedPipelines_.end()) it = skinnedPipelines_.find("skinned");
-        if (it == skinnedPipelines_.end()) return;
-        if (!boundSkinnedShader || *boundSkinnedShader != it->first) {
-            it->second->bind(cmd);
-            boundSkinnedShader = &it->first;
-        }
-
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout_, 1,
-                                1, &boneSets_[frameIndex_], 1, &offset);
-        bindTexture(smr.material);
-
-        PushData push{};
-        push.model = e.worldMatrix();
-        push.albedo = smr.material.albedo;
-        push.params = glm::vec4(smr.material.shininess, smr.material.specular,
-                                smr.material.uvScale, 0.0f);
-        vkCmdPushConstants(cmd, pipelineLayout_,
-                           VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                           sizeof(PushData), &push);
-
-        smr.model->bind(cmd);
-        smr.model->draw(cmd);
-        ++skinnedDrawn;
-    });
-    if (std::getenv("VKE_DEBUG") && frameCounter_ % 120 == 0)
-        std::fprintf(stderr, "[vke] frame %ld: skinned drawn = %u\n", frameCounter_,
-                     skinnedDrawn);
+    // ---- draw ------------------------------------------------------------
+    const DrawList list = collect(scene);
+    View view;
+    view.view = ubo.view;
+    view.proj = ubo.proj;
+    view.eye = camPos;
+    view.area = sceneRect_;
+    view.editor = overrideCam != nullptr;
+    std::vector<SeenPortal> portals;
+    if (!list.portals.empty()) {
+        if (!portals_)
+            portals_ = std::make_unique<PortalViews>(*ctx_, swapchain_->renderPass(), pipelineLayout_, globalSetLayout_,
+                                                     textureSetLayout_, swapchain_->imageFormat(), swapchain_->extent());
+        portals_->begin(frameIndex_);
+        portals = drawPortalViews(scene, list, view, portalDepth);
+        portalCommands_ = portals_->end();
+    }
+    drawList(cmd, globalSets_[frameIndex_], list, view);
+    drawPortals(cmd, portals);
 }
 
 void Renderer3D::applyPostProcess() {
@@ -487,7 +658,7 @@ void Renderer3D::endFrame() {
 
     VK_CHECK(vkEndCommandBuffer(cmd));
 
-    VkResult result = swapchain_->submitAndPresent(cmd, frameIndex_, imageIndex_);
+    VkResult result = swapchain_->submitAndPresent(cmd, frameIndex_, imageIndex_, portalCommands_);
     if (shotRecorded_) writeScreenshot();
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR ||
         window_.wasResized()) {
@@ -589,6 +760,7 @@ void Renderer3D::recreateSwapchain() {
     ctx_->waitIdle();
     swapchain_->recreate(extent);
     if (post_) post_->resize(swapchain_->extent());
+    if (portals_) portals_->resize(swapchain_->extent());
 }
 
 // ----------------------------------------------------------------- resources

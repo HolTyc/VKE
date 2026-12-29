@@ -14,6 +14,7 @@
 #include "Mesh.hpp"
 #include "Network.hpp"
 #include "Physics.hpp"
+#include "Portal.hpp"
 #include "Renderer3D.hpp"
 #include "Scene.hpp"
 #include "SkinnedModel.hpp"

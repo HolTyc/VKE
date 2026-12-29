@@ -30,6 +30,7 @@ public:
     VkCommandPool    commandPool    = VK_NULL_HANDLE;
 
     VkPhysicalDeviceProperties properties{};
+    bool depthClamp = false; // optional feature, on when the device has it
 
     void waitIdle() const;
 

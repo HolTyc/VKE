@@ -81,6 +81,7 @@ public:
     void fixedUpdate(Scene& scene, float dt);
     void update(Scene& scene, float dt);
     // Tells the scripts of an entity, and of the body it belongs to.
+    void teleported(Entity& self, Entity& entry, Entity& exit);
     void contact(Entity& self, Entity& other, ContactEvent::Type type, const glm::vec3& normal, float speed);
 
     // Live instance members -> slot.props / slot.props -> live members.

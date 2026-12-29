@@ -10,6 +10,9 @@ namespace vke {
 struct PipelineOptions {
     bool positionOnly = false;
     bool transparent = false; // alpha blend over the scene without writing depth
+    // Wins against surfaces it touches, and stays whole when the camera is
+    // about to pass through it instead of being cut by the near plane.
+    bool overlay = false;
 };
 
 // A graphics pipeline built from a pair of SPIR-V shader modules.

@@ -63,6 +63,7 @@ void read(const json& j, const char* key, glm::vec<N, float>& out) {
 
 constexpr const char* lightTypes[] = {"directional", "point", "spot"};
 constexpr const char* colliderShapes[] = {"box", "sphere"};
+constexpr const char* visibilities[] = {"everywhere", "mainView", "portalViews"};
 
 template <typename E, size_t N>
 void readEnum(const json& j, const char* key, const char* const (&names)[N], E& out) {
@@ -149,6 +150,13 @@ json toJson(const Entity& e, bool is2D) {
     if (const auto* mr = e.get<MeshRendererComponent>())
         out["meshRenderer"] = {{"mesh", mr->mesh ? mr->mesh->source : mr->meshSource},
                                {"material", toJson(mr->material)}};
+    if (const auto* mr = e.get<MeshRendererComponent>(); mr && mr->visibility != Visibility::Everywhere)
+        out["meshRenderer"]["visibility"] = visibilities[static_cast<int>(mr->visibility)];
+    if (const auto* p = e.get<PortalComponent>())
+        out["portal"] = {{"target", {{"entity", idText(p->target)}}},
+                         {"size", toJson(p->size)},
+                         {"color", toJson(p->color)},
+                         {"open", num(p->open)}};
     if (const auto* smr = e.get<SkinnedMeshRendererComponent>()) {
         // Clips are stored by name: their order changes when a model is re-exported.
         std::string clip = smr->clipName;
@@ -174,6 +182,7 @@ json toJson(const Entity& e, bool is2D) {
                             {"gravityScale", num(b->gravityScale)},
                             {"damping", num(b->damping)},
                             {"kinematic", b->kinematic}};
+    if (const auto* b = e.get<RigidBodyComponent>(); b && b->keepUpright) out["rigidBody"]["keepUpright"] = true;
     if (const auto* a = e.get<AudioSourceComponent>())
         out["audio"] = {{"clip", a->clip},
                         {"volume", num(a->volume)},
@@ -230,6 +239,14 @@ void read(const json& j, Entity& e) {
         auto& mr = e.add<MeshRendererComponent>();
         read(c, "mesh", mr.meshSource);
         read(c.value("material", json::object()), mr.material);
+        readEnum(c, "visibility", visibilities, mr.visibility);
+    });
+    component("portal", [&](const json& c) {
+        auto& portal = e.add<PortalComponent>();
+        if (auto it = c.find("target"); it != c.end() && it->is_object()) portal.target = idFrom(it->value("entity", json()));
+        read(c, "size", portal.size);
+        read(c, "color", portal.color);
+        read(c, "open", portal.open);
     });
     component("skinnedMesh", [&](const json& c) {
         auto& smr = e.add<SkinnedMeshRendererComponent>();
@@ -258,6 +275,7 @@ void read(const json& j, Entity& e) {
         read(c, "gravityScale", body.gravityScale);
         read(c, "damping", body.damping);
         read(c, "kinematic", body.kinematic);
+        read(c, "keepUpright", body.keepUpright);
     });
     component("audio", [&](const json& c) {
         auto& source = e.add<AudioSourceComponent>();

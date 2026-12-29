@@ -104,6 +104,10 @@ public:
     void onTriggerEnter(vke::Entity& other) override {}
     void onTriggerExit(vke::Entity& other) override {}
 
+    void onTeleport(vke::Entity& entry, vke::Entity& exit) override {
+        // This entity's body went through a portal.
+    }
+
     void onDestroy() override {
         // Called when a started script's entity is destroyed or Play stops.
     }
@@ -279,6 +283,26 @@ public:
 - One of the two entities needs a Rigid Body for any callback to happen.
 - Colliders on children belong to the parent's body, and its scripts are called
   too. The exit callbacks are not called when the other entity was destroyed.
+
+### Portals
+
+**Add Component → Portal** makes an entity a portal in a 3D scene. Choose the
+other one under **Leads to**. It faces along its blue axis; place it about 0.01
+in front of a wall. The wall needs no hole. Rigid bodies pass through and keep
+their speed. A portal is closed while its **Open** value is 0.
+
+- `Physics::raycast(scene(), origin, direction, distance, &entity())` finds the
+  first solid collider on a line, for example where a portal gun points.
+- `portalPassage(entry, exit)` is the matrix that takes positions and directions
+  from one side to the other. `portalBetween(scene(), a, b)` returns the portal
+  a line goes into.
+- Check **Upright** on a player's Rigid Body and turn the view in `onTeleport`.
+  Put the entity's position at the eye, with the collider below it, so that the
+  view changes sides at the right moment.
+- **Visible** on a Mesh Renderer shows a mesh only in the main view (a gun) or
+  only through portals (the player's own body).
+
+The Portal Gun template has complete `Player` and `PortalGun` scripts.
 
 ## Example: Keyboard Movement
 

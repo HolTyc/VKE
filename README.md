@@ -14,7 +14,7 @@ peer-to-peer multiplayer and several sample games.
 ### One editor for 2D and 3D
 
 - **Launcher.** Start a 2D or 3D project from a template (Empty, Basic 2D,
-  Pickup Game, Basic 3D, First Person or Multiplayer), open an existing one, or
+  Pickup Game, Basic 3D, First Person, Multiplayer or Portal Gun), open an existing one, or
   reopen one of the last four projects.
 - **Scene viewport.** Select one or several objects and move, rotate or scale
   them with handles, along world or local axes and with configurable snapping.
@@ -68,6 +68,9 @@ peer-to-peer multiplayer and several sample games.
 - Rigid bodies, box and sphere colliders, triggers and collision callbacks in 2D
   and 3D, simulated 60 times per second whatever the frame rate. Bodies do not
   tumble: rotation is up to scripts.
+- Portals you can see and move through, in the style of the game Portal. They
+  keep momentum, work inside each other and show objects that are halfway
+  through on both sides. The Portal Gun template has two test chambers.
 - Audio sources and one-off sounds from `.wav`, `.mp3` and `.flac` files.
 
 ### Peer-to-peer multiplayer
@@ -208,7 +211,7 @@ int main() {
 Put the sources in `VulkanEngine/projects/<name>/src/`, add a `CMakeLists.txt`
 containing `vke_add_project(<name>)`, and run the CMake configure again. The
 [engine guide](VulkanEngine/README.md) covers the project layout, and
-[`VulkanEngine/CLAUDE.md`](VulkanEngine/CLAUDE.md) is the full API reference.
+[`VulkanEngine/AGENTS.md`](VulkanEngine/AGENTS.md) is the full API reference.
 
 ## Repository layout
 

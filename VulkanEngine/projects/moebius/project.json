@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "name": "Moebius",
+  "dimension": "3D",
+  "mainScene": "scenes/main.scene",
+  "gravity": [0, -15, 0],
+  "window": { "width": 1440, "height": 810, "fullscreen": false },
+  "shaders": [
+    { "name": "toy", "vert": "shaders/basic.vert.spv", "frag": "shaders/toy.frag.spv" },
+    { "name": "glow", "vert": "shaders/basic.vert.spv", "frag": "shaders/glow.frag.spv" },
+    { "name": "shadow", "vert": "shaders/basic.vert.spv", "frag": "shaders/shadow.frag.spv" },
+    { "name": "slime", "vert": "shaders/basic.vert.spv", "frag": "shaders/slime.frag.spv" },
+    { "name": "moebius", "vert": "shaders/moebius.vert.spv", "frag": "shaders/moebius.frag.spv" }
+  ],
+  "input": {
+    "move_x": { "positive": ["D", "Right", "LeftStickRight"], "negative": ["A", "Left", "LeftStickLeft"] },
+    "move_y": { "positive": ["W", "Up", "LeftStickUp"], "negative": ["S", "Down", "LeftStickDown"] },
+    "look_x": { "positive": ["RightStickRight"], "negative": ["RightStickLeft"] },
+    "look_y": { "positive": ["RightStickUp"], "negative": ["RightStickDown"] },
+    "jump": ["Space", "PadA"],
+    "walk": ["LeftShift"],
+    "use": ["E", "PadX"],
+    "view": ["V", "PadBack"],
+    "restart": ["R", "PadY"],
+    "fire_mint": ["MouseLeft", "PadLT", "PadLB"],
+    "fire_pink": ["MouseRight", "PadRT", "PadRB"]
+  }
+}

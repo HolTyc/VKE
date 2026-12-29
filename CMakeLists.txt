@@ -33,7 +33,7 @@ if(BUILD_TESTING AND TARGET vke-editor)
         VKE_EDITOR_TEMPLATE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/VulkanEngine/editor/templates"
         VKE_PLAYER_DIR="${CMAKE_BINARY_DIR}/player"
         VKE_TEST_MODEL="${CMAKE_CURRENT_SOURCE_DIR}/VulkanEngine/projects/shooter/assets/models/kaykit/Knight.glb")
-    foreach(suite IN ITEMS transform recovery hierarchy prefab assets gameplay scripts package)
+    foreach(suite IN ITEMS transform recovery hierarchy prefab assets gameplay scripts package portals)
         add_test(NAME editor_${suite} COMMAND editor-workflow-tests ${suite})
         set_tests_properties(editor_${suite} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
     endforeach()

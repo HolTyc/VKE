@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "{{NAME}}",
+  "dimension": "3D",
+  "mainScene": "scenes/main.scene",
+  "gravity": [0, -15, 0],
+  "input": {
+    "move_x": { "positive": ["D", "Right", "LeftStickRight"], "negative": ["A", "Left", "LeftStickLeft"] },
+    "move_y": { "positive": ["W", "Up", "LeftStickUp"], "negative": ["S", "Down", "LeftStickDown"] },
+    "look_x": { "positive": ["RightStickRight"], "negative": ["RightStickLeft"] },
+    "look_y": { "positive": ["RightStickUp"], "negative": ["RightStickDown"] },
+    "jump": ["Space", "PadA"],
+    "use": ["E", "PadX"],
+    "restart": ["R", "PadY"],
+    "fire_blue": ["MouseLeft", "PadLT", "PadLB"],
+    "fire_orange": ["MouseRight", "PadRT", "PadRB"]
+  }
+}

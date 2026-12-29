@@ -230,7 +230,10 @@ void VulkanContext::createLogicalDevice() {
         queueInfos.push_back(q);
     }
 
-    VkPhysicalDeviceFeatures features{};
+    VkPhysicalDeviceFeatures features{}, supported{};
+    vkGetPhysicalDeviceFeatures(physicalDevice, &supported);
+    features.depthClamp = supported.depthClamp;
+    depthClamp = supported.depthClamp;
 
     // The spec requires VK_KHR_portability_subset to be enabled whenever the
     // driver advertises it (MoltenVK does). Compiled on macOS only — Linux

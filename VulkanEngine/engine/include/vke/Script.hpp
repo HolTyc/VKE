@@ -8,6 +8,7 @@
 #include "Entity.hpp"
 #include "Input.hpp"
 #include "Physics.hpp"
+#include "Portal.hpp"
 #include "Scene.hpp"
 
 #include <glm/glm.hpp>
@@ -29,7 +30,7 @@ class Network;
 
 // Bumped whenever Script / ScriptRegistry layout changes; the editor refuses
 // to load a scripts.so built against a different ABI.
-inline constexpr uint32_t VKE_SCRIPT_ABI = 3;
+inline constexpr uint32_t VKE_SCRIPT_ABI = 4;
 
 // Base class for game scripts. Subclass it, override the lifecycle hooks and
 // expose inspector-editable members with VKE_SCRIPT / VKE_PROPERTY:
@@ -67,6 +68,9 @@ public:
     virtual void onCollisionExit(Entity& /*other*/) {}
     virtual void onTriggerEnter(Entity& /*other*/) {}
     virtual void onTriggerExit(Entity& /*other*/) {}
+    // This entity's rigid body went into one portal and came out of another.
+    // Position and velocity have changed already. portalPassage() says how.
+    virtual void onTeleport(Entity& /*entry*/, Entity& /*exit*/) {}
 
     Entity&    entity() const    { return *entity_; }
     Transform& transform() const { return entity_->transform(); }

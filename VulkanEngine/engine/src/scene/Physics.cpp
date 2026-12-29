@@ -1,5 +1,6 @@
 #include "vke/Physics.hpp"
 
+#include "vke/Portal.hpp"
 #include "vke/Scene.hpp"
 
 #include <algorithm>
@@ -53,7 +54,18 @@ struct Item {
     int body; // -1 = static
     Shape shape;
     glm::vec3 lo, hi;
+    int opening = -1;     // the portal this collider reaches into
+    bool frame = false;   // the edge of a portal, for one body only
 };
+
+// A portal that leads somewhere.
+struct Opening {
+    Entity *entry, *exit;
+    glm::vec3 center, right, up, normal;
+    glm::vec2 half;
+};
+constexpr float portalGap = .03f;  // how far a portal may float in front of its wall
+constexpr float portalReach = 4;   // how far back its edges go
 
 struct Separation {
     float distance; // negative = overlap
@@ -187,6 +199,45 @@ bool close(const glm::vec3& a, const glm::vec3& b) {
 void Physics::reset() {
     touching_.clear();
     events_.clear();
+    portalEvents_.clear();
+}
+
+RayHit Physics::raycast(Scene& scene, const glm::vec3& origin, const glm::vec3& direction, float distance,
+                        const Entity* ignore) {
+    RayHit best;
+    best.distance = distance;
+    const glm::vec3 d = glm::normalize(direction);
+    for (const auto& e : scene.entities()) {
+        const auto* collider = e->get<ColliderComponent>();
+        if (!collider || collider->trigger || (ignore && (e.get() == ignore || e->isDescendantOf(*ignore)))) continue;
+        const Shape s = shapeOf(*e, *collider, scene.is2D);
+        const glm::vec3 from = origin - s.center;
+        float enter = -infinite, leave = infinite;
+        glm::vec3 normal{0};
+        if (s.sphere) {
+            const float b = glm::dot(from, d), c = glm::dot(from, from) - s.radius * s.radius, root = b * b - c;
+            if (root < 0) continue;
+            enter = -b - std::sqrt(root);
+            normal = (from + d * enter) / std::max(s.radius, 1e-6f);
+        } else {
+            for (int i = 0; i < (scene.is2D ? 2 : 3); ++i) {
+                const float at = glm::dot(from, s.axes[i]), speed = glm::dot(d, s.axes[i]);
+                if (std::abs(speed) < 1e-8f) {
+                    if (std::abs(at) > s.half[i]) enter = infinite;
+                    continue;
+                }
+                const float side = speed > 0 ? -1.f : 1.f;
+                const float near = (side * s.half[i] - at) / speed;
+                if (near > enter) enter = near, normal = s.axes[i] * side;
+                leave = std::min(leave, (-side * s.half[i] - at) / speed);
+            }
+            if (enter > leave) continue;
+        }
+        // From inside, the shape is not in the way.
+        if (enter < 0 || enter >= best.distance) continue;
+        best = {e.get(), origin + d * enter, normal, enter};
+    }
+    return best;
 }
 
 void Physics::prepare(Scene& scene) {
@@ -204,12 +255,17 @@ void Physics::interpolate(Scene& scene, float alpha) {
     scene.forEach<RigidBodyComponent>([alpha](Entity& e, RigidBodyComponent& body) {
         if (!body.placed) return;
         body.shown = glm::mix(body.previous, body.current, alpha);
+        // Never show a body behind the portal it has just come out of.
+        if (const glm::vec3 n(body.cameOut); body.cameOut != glm::vec4(0))
+            if (const float behind = glm::dot(n, body.shown) + body.cameOut.w; behind < .002f)
+                body.shown += n * (.002f - behind);
         if (body.shown != e.worldPosition()) e.setWorldPosition(body.shown);
     });
 }
 
 void Physics::step(Scene& scene, float dt) {
     events_.clear();
+    portalEvents_.clear();
     const bool flat = scene.is2D;
     const float pull = glm::length(gravity);
     const glm::vec3 up = pull > 0 ? -gravity / pull : glm::vec3(0);
@@ -240,6 +296,38 @@ void Physics::step(Scene& scene, float dt) {
         items.push_back(item);
     });
 
+    // ---- portals ------------------------------------------------------------
+    std::vector<Opening> openings;
+    if (!flat)
+        scene.forEach<PortalComponent>([&](Entity& e, PortalComponent& portal) {
+            Entity* exit = portalExit(scene, e);
+            if (!exit) return;
+            const glm::mat4 pose = e.worldPose();
+            openings.push_back({&e, exit, pose[3], pose[0], pose[1], pose[2], portal.size * .5f});
+        });
+    const size_t realItems = items.size();
+    ColliderComponent frameCollider;
+    for (Body& body : bodies) body.component->through = 0;
+    for (size_t i = 0; i < realItems && !openings.empty(); ++i) {
+        if (items[i].body < 0 || items[i].collider->trigger || bodies[items[i].body].component->kinematic) continue;
+        const Shape s = items[i].shape;
+        Body& body = bodies[items[i].body];
+        for (size_t k = 0; k < openings.size(); ++k) {
+            const Opening& o = openings[k];
+            // Only from the front. Whatever has passed comes out elsewhere.
+            if (glm::dot(body.position - o.center, o.normal) < -.05f) continue;
+            const glm::vec3 d = s.center - o.center;
+            const float ahead = glm::dot(d, o.normal) - s.extent(o.normal);
+            const float closing = std::max(0.f, -glm::dot(body.velocity, o.normal)) * dt * 1.5f;
+            if (ahead - closing > portalGap || ahead < -portalReach) continue;
+            if (std::abs(glm::dot(d, o.right)) - s.extent(o.right) >= o.half.x ||
+                std::abs(glm::dot(d, o.up)) - s.extent(o.up) >= o.half.y) continue;
+            items[i].opening = static_cast<int>(k);
+            if (ahead < 0) body.component->through = o.entry->uuid();
+            break;
+        }
+    }
+
     // ---- find pairs that may touch ----------------------------------------
     std::vector<int> order(items.size());
     for (size_t i = 0; i < order.size(); ++i) order[i] = static_cast<int>(i);
@@ -253,6 +341,12 @@ void Physics::step(Scene& scene, float dt) {
         float time = 0;
     };
     std::vector<Pair> pairs;
+    // Through a portal, a body does not touch the wall or anything behind it.
+    auto behindPortal = [&](const Item& through, const Item& other) {
+        if (through.opening < 0) return false;
+        const Opening& o = openings[through.opening];
+        return glm::dot(other.shape.center - o.center, o.normal) + other.shape.extent(o.normal) <= portalGap;
+    };
     for (size_t i = 0; i < order.size(); ++i)
         for (size_t k = i + 1; k < order.size() && items[order[k]].lo.x <= items[order[i]].hi.x; ++k) {
             const int a = std::min(order[i], order[k]), b = std::max(order[i], order[k]);
@@ -260,8 +354,28 @@ void Physics::step(Scene& scene, float dt) {
             if (p.body == q.body) continue; // both static, or parts of one body
             if (p.lo.y > q.hi.y || q.lo.y > p.hi.y) continue;
             if (!flat && (p.lo.z > q.hi.z || q.lo.z > p.hi.z)) continue;
+            if (behindPortal(p, q) || behindPortal(q, p)) continue;
             pairs.push_back({a, b, p.collider->trigger || q.collider->trigger});
         }
+    // Four blocks stand in for the wall around the opening.
+    for (size_t i = 0; i < realItems; ++i) {
+        if (items[i].opening < 0) continue;
+        const Opening& o = openings[items[i].opening];
+        constexpr float width = 2;
+        for (int side = 0; side < 4; ++side) {
+            Item frame{o.entry, &frameCollider, -1, {}, {}, {}};
+            frame.frame = true;
+            const bool horizontal = side < 2;
+            const float sign = side % 2 ? 1.f : -1.f;
+            frame.shape.axes = glm::mat3(o.right, o.up, o.normal);
+            frame.shape.half = horizontal ? glm::vec3(width / 2, o.half.y + width, portalReach / 2)
+                                          : glm::vec3(o.half.x + width, width / 2, portalReach / 2);
+            frame.shape.center = o.center - o.normal * (portalReach / 2 + .01f) +
+                                 (horizontal ? o.right * (o.half.x + width / 2) : o.up * (o.half.y + width / 2)) * sign;
+            pairs.push_back({static_cast<int>(i), static_cast<int>(items.size()), false});
+            items.push_back(frame);
+        }
+    }
     // Results must not depend on how the sweep ordered equal positions.
     std::sort(pairs.begin(), pairs.end(), [](const Pair& x, const Pair& y) { return std::tie(x.a, x.b) < std::tie(y.a, y.b); });
 
@@ -389,7 +503,7 @@ void Physics::step(Scene& scene, float dt) {
         if (!touches && !pair.met) continue;
         const Item &a = items[pair.a], &b = items[pair.b];
         const glm::vec3 normal = pair.met ? pair.normal : s.normal;
-        now[{a.entity->uuid(), b.entity->uuid()}] = {pair.trigger, normal, pair.speed};
+        if (!b.frame) now[{a.entity->uuid(), b.entity->uuid()}] = {pair.trigger, normal, pair.speed};
         if (pair.trigger || !touches) continue;
         if (a.body >= 0 && glm::dot(s.normal, up) > .6f) bodies[a.body].component->grounded = true;
         if (b.body >= 0 && glm::dot(s.normal, up) < -.6f) bodies[b.body].component->grounded = true;
@@ -409,7 +523,29 @@ void Physics::step(Scene& scene, float dt) {
         c.velocity = bodies[i].velocity;
         c.current = c.shown = bodies[i].position + moved[i];
         c.placed = true;
+        c.cameOut = glm::vec4(0);
         if (moved[i] != glm::vec3(0)) bodies[i].entity->setWorldPosition(c.current);
+
+        for (const Opening& o : openings) {
+            if (c.kinematic) break;
+            const float before = glm::dot(c.previous - o.center, o.normal), after = glm::dot(c.current - o.center, o.normal);
+            if (before < -.05f || after >= 0) continue;
+            const glm::vec3 at = glm::mix(c.previous, c.current, before > 0 ? before / (before - after) : 0.f) - o.center;
+            if (std::abs(glm::dot(at, o.right)) > o.half.x || std::abs(glm::dot(at, o.up)) > o.half.y) continue;
+            const glm::mat4 passage = portalPassage(*o.entry, *o.exit);
+            c.previous = passage * glm::vec4(c.previous, 1);
+            c.current = c.shown = passage * glm::vec4(c.current, 1);
+            c.velocity = glm::mat3(passage) * c.velocity;
+            const glm::mat4 out = o.exit->worldPose();
+            c.cameOut = glm::vec4(glm::vec3(out[2]), -glm::dot(glm::vec3(out[2]), glm::vec3(out[3])));
+            Entity& e = *bodies[i].entity;
+            if (!c.keepUpright) e.setWorldMatrix(passage * e.worldMatrix());
+            e.setWorldPosition(c.current);
+            // It is now in front of the exit, still reaching through it.
+            if (c.through) c.through = o.exit->uuid();
+            portalEvents_.push_back({e.uuid(), o.entry->uuid(), o.exit->uuid()});
+            break;
+        }
     }
 }
 

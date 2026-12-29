@@ -5,6 +5,7 @@
 #include <vke/File.hpp>
 #include <vke/Input.hpp>
 #include <vke/Physics.hpp>
+#include <vke/Portal.hpp>
 #include <vke/Scene.hpp>
 #include <vke/Window.hpp>
 
@@ -229,6 +230,126 @@ void structure() {
     check(w.count(Type::TriggerExit) + w.count(Type::CollisionExit) >= before, "Survive destroyed entities");
 }
 
+Entity& portal(World& w, const char* name, vec3 position, vec3 rotation) {
+    auto& e = w.scene.createEntity(name);
+    e.transform().position = position;
+    e.transform().rotation = rotation;
+    e.add<PortalComponent>().size = {1.4f, 2.3f};
+    return e;
+}
+void link(Entity& a, Entity& b) {
+    a.get<PortalComponent>()->target = b.uuid();
+    b.get<PortalComponent>()->target = a.uuid();
+}
+
+void portals() {
+    // One portal in a wall facing +Z, the other in a wall facing +X.
+    auto room = [](World& w) -> std::pair<Entity*, Entity*> {
+        w.block("Floor", {0, -.5f, 0}, {60, 1, 60});
+        w.block("North", {0, 5, -5.5f}, {20, 10, 1});
+        w.block("West", {-10.5f, 5, 10}, {1, 10, 20});
+        auto& a = portal(w, "A", {0, 1.15f, -4.99f}, {0, 0, 0});
+        auto& b = portal(w, "B", {-9.99f, 1.15f, 10}, {0, 90, 0});
+        link(a, b);
+        return {&a, &b};
+    };
+    for (const float speed : {2.f, 9.f, 60.f}) {
+        World w(false);
+        auto [a, b] = room(w);
+        auto& cube = w.body("Cube", {.2f, .5f, 0}, vec3(.6f));
+        cube.get<ColliderComponent>()->friction = 0;
+        cube.get<RigidBodyComponent>()->gravityScale = 0;
+        rb(cube).velocity = {0, 0, -speed};
+        int trips = 0;
+        w.run(12 / speed, [&] { trips += int(w.physics.portalEvents().size()); });
+        trips += int(w.physics.portalEvents().size());
+        check(trips == 1 && near(at(cube).z, 10.2f, .02f) && at(cube).x > -9.5f, "Go in one portal and out of the other");
+        check(near(rb(cube).velocity.x, speed, .01f) && near(rb(cube).velocity.z, 0, .01f), "Keep the speed, change the course");
+        // It travels as far as it would have without portals.
+        check(near(at(cube).x - -9.99f, speed * std::round(12 / speed / step) * step - 4.99f, .02f * speed * step + .02f),
+              "without losing any distance");
+        check(std::abs(std::abs(glm::dot(cube.transform().right(), vec3(0, 0, 1))) - 1) < 1e-3f, "Turn with the portals");
+    }
+    {
+        // Beside the opening the wall is still a wall, also for its edges.
+        World w(false);
+        room(w);
+        auto& miss = w.body("Miss", {1.5f, .5f, 0}, vec3(.6f));
+        auto& edge = w.body("Edge", {.6f, .5f, 0}, vec3(.6f));
+        for (Entity* e : {&miss, &edge}) e->get<ColliderComponent>()->friction = 0, rb(*e).velocity = {0, 0, -6};
+        w.run(2, [&] { rb(miss).velocity.z = rb(edge).velocity.z = -6; });
+        check(near(at(miss).z, -4.7f, .02f) && near(at(edge).z, -4.7f, .02f), "The wall holds beside the opening");
+        // Sideways inside the opening: the edge stops it.
+        auto& inside = w.body("Inside", {0, .5f, -4.95f}, vec3(.6f));
+        rb(inside).gravityScale = 0;
+        w.run(1, [&] { rb(inside).velocity = {3, 0, 0}; });
+        check(at(inside).x < .42f && at(inside).x > .35f, "The edge of a portal is solid");
+        check(rb(inside).through != 0, "Know what is halfway through");
+    }
+    {
+        // Momentum, a function of mass and velocity, is conserved.
+        World w(false);
+        w.block("Floor", {0, -.5f, 0}, {20, 1, 20});
+        w.block("Wall", {-10.5f, 10, 0}, {1, 20, 20});
+        auto& a = portal(w, "A", {0, .01f, 0}, {-90, 0, 0});
+        auto& b = portal(w, "B", {-9.99f, 10, 0}, {0, 90, 0});
+        link(a, b);
+        auto& cube = w.body("Cube", {0, 11, 0}, vec3(.6f));
+        rb(cube).keepUpright = true;
+        float out = 0;
+        w.run(1.8f, [&] {
+            if (!w.physics.portalEvents().empty()) out = rb(cube).velocity.x;
+        });
+        check(near(out, std::sqrt(2 * 9.81f * 11), .4f), "Speedy thing goes in, speedy thing comes out");
+        check(cube.transform().rotation == vec3(0), "An upright body is not turned");
+    }
+    {
+        // Closed portals are walls.
+        World w(false);
+        auto [a, b] = room(w);
+        b->get<PortalComponent>()->open = 0;
+        auto& cube = w.body("Cube", {0, .5f, 0}, vec3(.6f));
+        cube.get<ColliderComponent>()->friction = 0;
+        w.run(2, [&] { rb(cube).velocity.z = -6; });
+        check(near(at(cube).z, -4.7f, .02f), "Nothing enters a closed portal");
+        b->get<PortalComponent>()->open = 1;
+        check(portalBetween(w.scene, {0, 1, 0}, {0, 1, -8}) == a && !portalBetween(w.scene, {2, 1, 0}, {2, 1, -8}) &&
+                  !portalBetween(w.scene, {0, 1, -8}, {0, 1, 0}),
+              "Find the portal on a line, from its front only");
+        const vec3 through = portalPassage(*a, *b) * glm::vec4(.5f, 1.15f, -3.99f, 1);
+        check(glm::length(through - vec3(-10.99f, 1.15f, 10.5f)) < 1e-3f, "What is in front of one is behind the other");
+    }
+    {
+        // Two portals above each other: falling forever, never through them.
+        World w(false);
+        w.block("Floor", {0, -.5f, 0}, {20, 1, 20});
+        w.block("Ceiling", {0, 6.5f, 0}, {20, 1, 20});
+        link(portal(w, "A", {0, .01f, 0}, {-90, 0, 0}), portal(w, "B", {0, 5.99f, 0}, {90, 0, 0}));
+        auto& cube = w.body("Cube", {.1f, 3, .1f}, vec3(.6f));
+        bool contained = true;
+        w.run(5, [&] {
+            contained &= at(cube).y > -.1f && at(cube).y < 6.1f && std::abs(at(cube).x) < .5f;
+            rb(cube).velocity = glm::clamp(rb(cube).velocity, vec3(-40), vec3(40));
+        });
+        check(contained && rb(cube).velocity.y < -39, "Fall endlessly between two portals");
+    }
+}
+
+void raycasts() {
+    World w(false);
+    auto& wall = w.block("Wall", {0, 0, -5}, {4, 4, 1}, 45);
+    auto& ball = w.body("Ball", {0, 0, -2}, vec3(1), true);
+    w.block("Gate", {0, 0, -1}, vec3(1)).get<ColliderComponent>()->trigger = true;
+    auto hit = Physics::raycast(w.scene, {0, 0, 5}, {0, 0, -3}, 50);
+    check(hit.entity == &ball && near(hit.distance, 6.5f) && near(hit.normal.z, 1), "Hit the first solid thing");
+    hit = Physics::raycast(w.scene, {0, 0, 5}, {0, 0, -1}, 50, &ball);
+    check(hit.entity == &wall && near(hit.point.z, -4.5f) && near(hit.normal.z, 1), "Ignore an entity");
+    check(!Physics::raycast(w.scene, {2.3f, 2.3f, 5}, {0, 0, -1}, 50) && Physics::raycast(w.scene, {2.6f, 0, 5}, {0, 0, -1}, 50),
+          "Respect rotation");
+    check(!Physics::raycast(w.scene, {0, 0, 5}, {0, 0, -1}, 6) && !Physics::raycast(w.scene, {0, 0, 5}, {0, 0, 1}, 50),
+          "Stop at the given distance");
+}
+
 void interpolation() {
     World w(true);
     w.physics.gravity = vec3(0);
@@ -396,6 +517,8 @@ int main() {
         motion(flat);
     }
     structure();
+    portals();
+    raycasts();
     interpolation();
     repeatable();
     inputs();

@@ -43,6 +43,10 @@ void GameRuntime::stop() {
 void GameRuntime::dispatchContacts() {
     // Callbacks may destroy either entity, so look both up every time.
     Scene& scene = app_.scene();
+    for (const PortalEvent& event : app_.physics().portalEvents()) {
+        Entity *self = scene.findByUuid(event.body), *entry = scene.findByUuid(event.entry), *exit = scene.findByUuid(event.exit);
+        if (self && entry && exit) scripts_.teleported(*self, *entry, *exit);
+    }
     for (const ContactEvent& event : app_.physics().events()) {
         for (const bool swapped : {false, true}) {
             Entity* self = scene.findByUuid(swapped ? event.b : event.a);

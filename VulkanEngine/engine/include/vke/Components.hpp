@@ -108,10 +108,15 @@ struct Material {
     float       uvScale   = 1.0f;
 };
 
+// Lets first-person games show a gun only to the player's own eyes, and the
+// player's body only through portals. Editor cameras show everything.
+enum class Visibility { Everywhere, MainView, PortalViews };
+
 struct MeshRendererComponent : Component {
     std::shared_ptr<Mesh> mesh;
     std::string meshSource; // Mesh::source of a mesh that could not be loaded
     Material material;
+    Visibility visibility = Visibility::Everywhere;
 };
 
 // Rigged model + animation playback state. `time` advances automatically
@@ -161,11 +166,26 @@ struct RigidBodyComponent : Component {
     float gravityScale = 1.0f;
     float damping = 0.0f;       // how quickly motion fades
     bool  kinematic = false;    // follows `velocity` and pushes others, but nothing pushes it
+    bool  keepUpright = false;  // portals change its course but do not turn the entity
     bool  grounded = false;     // standing on something, updated every step
 
     // Positions of the last two steps and the one being shown (Physics).
     glm::vec3 previous{0.0f}, current{0.0f}, shown{0.0f};
     bool placed = false;
+    // Portals (Physics): the one it is halfway through, and the plane it came
+    // out of in the last step (zero = none).
+    uint64_t through = 0;
+    glm::vec4 cameOut{0.0f};
+};
+
+// An opening in a wall that leads to another portal, in 3D scenes. It shows
+// the view from there, and rigid bodies pass through it. See Portal.hpp for
+// how to place one. The wall needs no hole.
+struct PortalComponent : Component {
+    uint64_t target = 0;           // uuid of the other portal
+    glm::vec2 size{1.4f, 2.3f};
+    glm::vec3 color{0.1f, 0.5f, 1.0f};
+    float open = 1.0f;             // 0 = closed and invisible; animate it to open
 };
 
 struct AudioVoice; // a sound being played, see Audio.hpp

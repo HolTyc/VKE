@@ -24,7 +24,8 @@ public:
     VkResult acquireNextImage(uint32_t frameIndex, uint32_t* imageIndex);
 
     // Submits the command buffer and presents the image.
-    VkResult submitAndPresent(VkCommandBuffer cmd, uint32_t frameIndex, uint32_t imageIndex);
+    VkResult submitAndPresent(VkCommandBuffer cmd, uint32_t frameIndex, uint32_t imageIndex,
+                              VkCommandBuffer before = VK_NULL_HANDLE); // `before` runs first
 
     VkRenderPass  renderPass() const { return renderPass_; }
     VkFramebuffer framebuffer(uint32_t imageIndex) const { return framebuffers_[imageIndex]; }

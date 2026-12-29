@@ -455,6 +455,12 @@ bool EditorGUI::drawComponentFields(Application& app, Entity& target, float labe
             }
             changed |= materialFields(mr->material);
 
+            const char* views[] = {"Everywhere", "Main view only", "Portal views only"};
+            int view = static_cast<int>(mr->visibility);
+            if (ImGui::Combo(field("Visible"), &view, views, 3)) {
+                mr->visibility = static_cast<Visibility>(view);
+                changed = true;
+            }
             if (ImGui::BeginCombo(field("Shader"), mr->material.shader.c_str())) {
                 for (const auto& name : renderer_.shaderNames()) {
                     if (ImGui::Selectable(name.c_str(), name == mr->material.shader)) {
@@ -584,6 +590,27 @@ bool EditorGUI::drawComponentFields(Application& app, Entity& target, float labe
         if (removed) entity->remove<CameraComponent>();
     }
 
+    // ---- Portal ------------------------------------------------------------
+    if (auto* p = entity->get<PortalComponent>(); p && !app.scene().is2D) {
+        if (ImGui::CollapsingHeader("Portal", ImGuiTreeNodeFlags_DefaultOpen)) {
+            EntityRef target(p->target);
+            if (entityField(field("Leads to"), app.scene(), target)) {
+                p->target = target.uuid;
+                // Both ways, unless the other one leads elsewhere already.
+                if (Entity* other = target.get(app.scene()))
+                    if (auto* back = other->get<PortalComponent>(); back && !back->target) back->target = entity->uuid();
+                changed = true;
+            }
+            changed |= ImGui::DragFloat2(field("Size"), &p->size.x, .02f, .1f, 100.f, "%.2f");
+            changed |= ImGui::ColorEdit3(field("Rim"), &p->color.x);
+            changed |= ImGui::SliderFloat(field("Open"), &p->open, 0.f, 1.f, "%.2f");
+            if (ImGui::SmallButton("Remove portal")) {
+                entity->remove<PortalComponent>();
+                changed = true;
+            }
+        }
+    }
+
     // ---- Physics -----------------------------------------------------------
     const bool flat = app.scene().is2D;
     auto section = [&](const char* title, auto&& remove, auto&& fields) {
@@ -628,6 +655,8 @@ bool EditorGUI::drawComponentFields(Application& app, Entity& target, float labe
                 changed |= ImGui::DragFloat(field("Mass"), &b->mass, .05f, .001f, 100000.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
                 changed |= ImGui::DragFloat(field("Gravity"), &b->gravityScale, .02f, -10.f, 10.f, "x %.2f");
                 changed |= ImGui::DragFloat(field("Damping"), &b->damping, .02f, 0.f, 100.f, "%.2f");
+                if (!flat) changed |= ImGui::Checkbox(field("Upright"), &b->keepUpright);
+                if (!flat) ImGui::SetItemTooltip("Portals change its course but do not turn it");
             }
             changed |= ImGui::DragScalarN(field("Velocity"), ImGuiDataType_Float, &b->velocity.x, flat ? 2 : 3, .05f, nullptr, nullptr, "%.2f");
         });
@@ -743,6 +772,10 @@ bool EditorGUI::drawComponentFields(Application& app, Entity& target, float labe
             if (!entity->has<SkinnedMeshRendererComponent>() && ImGui::MenuItem("Animated Mesh")) {
                 changed = true;
                 entity->add<SkinnedMeshRendererComponent>().material.shader = "skinned";
+            }
+            if (!entity->has<PortalComponent>() && ImGui::MenuItem("Portal")) {
+                changed = true;
+                entity->add<PortalComponent>();
             }
             if (!entity->has<LightComponent>() && ImGui::MenuItem("Light")) {
                 changed = true;
