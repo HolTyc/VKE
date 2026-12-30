@@ -1,0 +1,949 @@
+{
+ "version": 2,
+ "entities": [
+  {
+   "id": "0000000000000001",
+   "name": "Camera",
+   "transform": {
+    "position": [
+     0,
+     0.6,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "camera": {
+    "orthoSize": 6.6
+   }
+  },
+  {
+   "id": "0000000000000002",
+   "name": "Menu",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "scripts": [
+    {
+     "type": "Menu",
+     "props": {
+      "moth": {
+       "entity": "0000000000000060"
+      },
+      "center": [
+       0,
+       0.3,
+       0
+      ],
+      "orbit": [
+       4.6,
+       1.5,
+       0
+      ],
+      "title": "scenes/main.scene"
+     }
+    }
+   ],
+   "audio": {
+    "clip": "assets/night.wav",
+    "volume": 0.6,
+    "loop": true
+   }
+  },
+  {
+   "id": "0000000000000003",
+   "name": "Ground",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     46,
+     22,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/end.png",
+    "layer": 0
+   }
+  },
+  {
+   "id": "0000000000000004",
+   "name": "Hedges",
+   "transform": {
+    "position": [
+     -15.5,
+     8.5,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "tilemap": {
+    "tileSize": 1,
+    "layer": 0,
+    "rows": [
+     "################################",
+     "################################",
+     "################################",
+     "################################",
+     "########...............#########",
+     "######....................######",
+     "#####......................#####",
+     "####........................####",
+     "####........................####",
+     "####........................####",
+     "####........................####",
+     "#####......................#####",
+     "######....................######",
+     "########................########",
+     "################################",
+     "################################",
+     "################################",
+     "################################"
+    ],
+    "legend": {
+     "#": {
+      "color": [
+       0.1,
+       0.3,
+       0.2,
+       0
+      ],
+      "solid": true
+     }
+    }
+   }
+  },
+  {
+   "id": "0000000000000020",
+   "prefab": "prefabs/Lantern.prefab",
+   "overrides": {
+    "000000000000b001": {
+     "transform": {
+      "position": [
+       -7.2,
+       1.6,
+       0
+      ]
+     },
+     "name": "Lantern 0",
+     "particles": {
+      "emitting": true
+     }
+    },
+    "000000000000b002": {
+     "animation": {
+      "clip": "burn"
+     }
+    },
+    "000000000000b003": {
+     "sprite": {
+      "texture": "assets/light_end_0.png"
+     }
+    }
+   }
+  },
+  {
+   "id": "0000000000000021",
+   "prefab": "prefabs/Lantern.prefab",
+   "overrides": {
+    "000000000000b001": {
+     "transform": {
+      "position": [
+       -4.2,
+       -2.6,
+       0
+      ]
+     },
+     "name": "Lantern 1",
+     "particles": {
+      "emitting": true
+     }
+    },
+    "000000000000b002": {
+     "animation": {
+      "clip": "burn"
+     }
+    },
+    "000000000000b003": {
+     "sprite": {
+      "texture": "assets/light_end_1.png"
+     }
+    }
+   }
+  },
+  {
+   "id": "0000000000000022",
+   "prefab": "prefabs/Lantern.prefab",
+   "overrides": {
+    "000000000000b001": {
+     "transform": {
+      "position": [
+       0,
+       0.4,
+       0
+      ]
+     },
+     "name": "Lantern 2",
+     "particles": {
+      "emitting": true
+     }
+    },
+    "000000000000b002": {
+     "animation": {
+      "clip": "burn"
+     }
+    },
+    "000000000000b003": {
+     "sprite": {
+      "texture": "assets/light_end_2.png"
+     }
+    }
+   }
+  },
+  {
+   "id": "0000000000000023",
+   "prefab": "prefabs/Lantern.prefab",
+   "overrides": {
+    "000000000000b001": {
+     "transform": {
+      "position": [
+       4.4,
+       -2.4,
+       0
+      ]
+     },
+     "name": "Lantern 3",
+     "particles": {
+      "emitting": true
+     }
+    },
+    "000000000000b002": {
+     "animation": {
+      "clip": "burn"
+     }
+    },
+    "000000000000b003": {
+     "sprite": {
+      "texture": "assets/light_end_3.png"
+     }
+    }
+   }
+  },
+  {
+   "id": "0000000000000024",
+   "prefab": "prefabs/Lantern.prefab",
+   "overrides": {
+    "000000000000b001": {
+     "transform": {
+      "position": [
+       7,
+       1.9,
+       0
+      ]
+     },
+     "name": "Lantern 4",
+     "particles": {
+      "emitting": true
+     }
+    },
+    "000000000000b002": {
+     "animation": {
+      "clip": "burn"
+     }
+    },
+    "000000000000b003": {
+     "sprite": {
+      "texture": "assets/light_end_4.png"
+     }
+    }
+   }
+  },
+  {
+   "id": "0000000000000060",
+   "name": "Dancer",
+   "transform": {
+    "position": [
+     3,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "particles": {
+    "rate": 14,
+    "lifetime": 1.3,
+    "size": 0.05,
+    "spread": 0.4,
+    "velocity": [
+     0,
+     0,
+     0
+    ],
+    "gravity": [
+     0,
+     -0.3,
+     0
+    ],
+    "color": [
+     1,
+     0.82,
+     0.45,
+     0.6
+    ],
+    "layer": 6
+   }
+  },
+  {
+   "id": "0000000000000061",
+   "parent": "0000000000000060",
+   "name": "Dancer wings",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1.7,
+     1.7,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/moth.png",
+    "layer": 8
+   },
+   "animation": {
+    "columns": 8,
+    "rows": 2,
+    "clip": "fly",
+    "clips": {
+     "fly": {
+      "first": 0,
+      "count": 8,
+      "fps": 20
+     }
+    }
+   }
+  },
+  {
+   "id": "0000000000000062",
+   "parent": "0000000000000060",
+   "name": "Dancer halo",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     5,
+     5,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/halo.png",
+    "layer": 4,
+    "color": [
+     1,
+     0.78,
+     0.42,
+     0.4
+    ]
+   }
+  },
+  {
+   "id": "0000000000000070",
+   "name": "Curtain",
+   "ui": {
+    "kind": "image",
+    "texture": "assets/black.png",
+    "size": [
+     4000,
+     2400
+    ],
+    "order": 20
+   }
+  },
+  {
+   "id": "0000000000000071",
+   "name": "Lettering",
+   "ui": {
+    "kind": "image",
+    "texture": "assets/end_title.png",
+    "anchor": [
+     0.5,
+     0.06
+    ],
+    "size": [
+     900,
+     120
+    ],
+    "order": 1
+   }
+  },
+  {
+   "id": "0000000000000072",
+   "name": "Start",
+   "ui": {
+    "kind": "button",
+    "text": "Fly again",
+    "anchor": [
+     0.5,
+     0.95
+    ],
+    "offset": [
+     -125,
+     0
+    ],
+    "size": [
+     230,
+     54
+    ],
+    "fontSize": 25,
+    "color": [
+     1,
+     0.93,
+     0.76,
+     1
+    ],
+    "background": [
+     0.1,
+     0.16,
+     0.22,
+     0.86
+    ],
+    "order": 2
+   }
+  },
+  {
+   "id": "0000000000000073",
+   "name": "Title",
+   "ui": {
+    "kind": "button",
+    "text": "Title",
+    "anchor": [
+     0.5,
+     0.95
+    ],
+    "offset": [
+     125,
+     0
+    ],
+    "size": [
+     230,
+     54
+    ],
+    "fontSize": 25,
+    "color": [
+     1,
+     0.93,
+     0.76,
+     1
+    ],
+    "background": [
+     0.1,
+     0.16,
+     0.22,
+     0.86
+    ],
+    "order": 3
+   }
+  },
+  {
+   "id": "0000000000000080",
+   "name": "Time 1",
+   "transform": {
+    "position": [
+     -2.0,
+     3.7,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.95,
+     1.52,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/digits.png",
+    "layer": 10
+   },
+   "animation": {
+    "columns": 11,
+    "rows": 1,
+    "clip": "0",
+    "clips": {
+     "0": {
+      "first": 0,
+      "count": 1,
+      "fps": 1
+     },
+     "1": {
+      "first": 1,
+      "count": 1,
+      "fps": 1
+     },
+     "2": {
+      "first": 2,
+      "count": 1,
+      "fps": 1
+     },
+     "3": {
+      "first": 3,
+      "count": 1,
+      "fps": 1
+     },
+     "4": {
+      "first": 4,
+      "count": 1,
+      "fps": 1
+     },
+     "5": {
+      "first": 5,
+      "count": 1,
+      "fps": 1
+     },
+     "6": {
+      "first": 6,
+      "count": 1,
+      "fps": 1
+     },
+     "7": {
+      "first": 7,
+      "count": 1,
+      "fps": 1
+     },
+     "8": {
+      "first": 8,
+      "count": 1,
+      "fps": 1
+     },
+     "9": {
+      "first": 9,
+      "count": 1,
+      "fps": 1
+     },
+     "colon": {
+      "first": 10,
+      "count": 1,
+      "fps": 1
+     }
+    }
+   }
+  },
+  {
+   "id": "0000000000000081",
+   "name": "Time 2",
+   "transform": {
+    "position": [
+     -1.2,
+     3.7,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.95,
+     1.52,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/digits.png",
+    "layer": 10
+   },
+   "animation": {
+    "columns": 11,
+    "rows": 1,
+    "clip": "0",
+    "clips": {
+     "0": {
+      "first": 0,
+      "count": 1,
+      "fps": 1
+     },
+     "1": {
+      "first": 1,
+      "count": 1,
+      "fps": 1
+     },
+     "2": {
+      "first": 2,
+      "count": 1,
+      "fps": 1
+     },
+     "3": {
+      "first": 3,
+      "count": 1,
+      "fps": 1
+     },
+     "4": {
+      "first": 4,
+      "count": 1,
+      "fps": 1
+     },
+     "5": {
+      "first": 5,
+      "count": 1,
+      "fps": 1
+     },
+     "6": {
+      "first": 6,
+      "count": 1,
+      "fps": 1
+     },
+     "7": {
+      "first": 7,
+      "count": 1,
+      "fps": 1
+     },
+     "8": {
+      "first": 8,
+      "count": 1,
+      "fps": 1
+     },
+     "9": {
+      "first": 9,
+      "count": 1,
+      "fps": 1
+     },
+     "colon": {
+      "first": 10,
+      "count": 1,
+      "fps": 1
+     }
+    }
+   }
+  },
+  {
+   "id": "0000000000000082",
+   "name": "Time 3",
+   "transform": {
+    "position": [
+     -0.3999999999999999,
+     3.7,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.95,
+     1.52,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/digits.png",
+    "layer": 10
+   },
+   "animation": {
+    "columns": 11,
+    "rows": 1,
+    "clip": "0",
+    "clips": {
+     "0": {
+      "first": 0,
+      "count": 1,
+      "fps": 1
+     },
+     "1": {
+      "first": 1,
+      "count": 1,
+      "fps": 1
+     },
+     "2": {
+      "first": 2,
+      "count": 1,
+      "fps": 1
+     },
+     "3": {
+      "first": 3,
+      "count": 1,
+      "fps": 1
+     },
+     "4": {
+      "first": 4,
+      "count": 1,
+      "fps": 1
+     },
+     "5": {
+      "first": 5,
+      "count": 1,
+      "fps": 1
+     },
+     "6": {
+      "first": 6,
+      "count": 1,
+      "fps": 1
+     },
+     "7": {
+      "first": 7,
+      "count": 1,
+      "fps": 1
+     },
+     "8": {
+      "first": 8,
+      "count": 1,
+      "fps": 1
+     },
+     "9": {
+      "first": 9,
+      "count": 1,
+      "fps": 1
+     },
+     "colon": {
+      "first": 10,
+      "count": 1,
+      "fps": 1
+     }
+    }
+   }
+  },
+  {
+   "id": "0000000000000083",
+   "name": "Time 4",
+   "transform": {
+    "position": [
+     0.40000000000000036,
+     3.7,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.95,
+     1.52,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/digits.png",
+    "layer": 10
+   },
+   "animation": {
+    "columns": 11,
+    "rows": 1,
+    "clip": "0",
+    "clips": {
+     "0": {
+      "first": 0,
+      "count": 1,
+      "fps": 1
+     },
+     "1": {
+      "first": 1,
+      "count": 1,
+      "fps": 1
+     },
+     "2": {
+      "first": 2,
+      "count": 1,
+      "fps": 1
+     },
+     "3": {
+      "first": 3,
+      "count": 1,
+      "fps": 1
+     },
+     "4": {
+      "first": 4,
+      "count": 1,
+      "fps": 1
+     },
+     "5": {
+      "first": 5,
+      "count": 1,
+      "fps": 1
+     },
+     "6": {
+      "first": 6,
+      "count": 1,
+      "fps": 1
+     },
+     "7": {
+      "first": 7,
+      "count": 1,
+      "fps": 1
+     },
+     "8": {
+      "first": 8,
+      "count": 1,
+      "fps": 1
+     },
+     "9": {
+      "first": 9,
+      "count": 1,
+      "fps": 1
+     },
+     "colon": {
+      "first": 10,
+      "count": 1,
+      "fps": 1
+     }
+    }
+   }
+  },
+  {
+   "id": "0000000000000084",
+   "name": "Time 5",
+   "transform": {
+    "position": [
+     1.2000000000000002,
+     3.7,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.95,
+     1.52,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/digits.png",
+    "layer": 10
+   },
+   "animation": {
+    "columns": 11,
+    "rows": 1,
+    "clip": "0",
+    "clips": {
+     "0": {
+      "first": 0,
+      "count": 1,
+      "fps": 1
+     },
+     "1": {
+      "first": 1,
+      "count": 1,
+      "fps": 1
+     },
+     "2": {
+      "first": 2,
+      "count": 1,
+      "fps": 1
+     },
+     "3": {
+      "first": 3,
+      "count": 1,
+      "fps": 1
+     },
+     "4": {
+      "first": 4,
+      "count": 1,
+      "fps": 1
+     },
+     "5": {
+      "first": 5,
+      "count": 1,
+      "fps": 1
+     },
+     "6": {
+      "first": 6,
+      "count": 1,
+      "fps": 1
+     },
+     "7": {
+      "first": 7,
+      "count": 1,
+      "fps": 1
+     },
+     "8": {
+      "first": 8,
+      "count": 1,
+      "fps": 1
+     },
+     "9": {
+      "first": 9,
+      "count": 1,
+      "fps": 1
+     },
+     "colon": {
+      "first": 10,
+      "count": 1,
+      "fps": 1
+     }
+    }
+   }
+  }
+ ]
+}

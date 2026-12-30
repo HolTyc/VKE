@@ -1,0 +1,130 @@
+{
+ "version": 2,
+ "entities": [
+  {
+   "id": "000000000000f001",
+   "name": "Hud",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": "000000000000f002",
+   "name": "Glow bar",
+   "ui": {
+    "kind": "bar",
+    "value": 1,
+    "anchor": [
+     0.5,
+     1
+    ],
+    "offset": [
+     14,
+     -12
+    ],
+    "size": [
+     284,
+     15
+    ],
+    "color": [
+     1,
+     0.74,
+     0.33,
+     1
+    ],
+    "background": [
+     0.03,
+     0.05,
+     0.1,
+     0.85
+    ],
+    "order": 1
+   },
+   "parent": "000000000000f001"
+  },
+  {
+   "id": "000000000000f003",
+   "name": "Glow frame",
+   "ui": {
+    "kind": "image",
+    "texture": "assets/bar_frame.png",
+    "anchor": [
+     0.5,
+     1
+    ],
+    "offset": [
+     0,
+     -3
+    ],
+    "size": [
+     340,
+     34
+    ],
+    "order": 2
+   },
+   "parent": "000000000000f001"
+  },
+  {
+   "id": "000000000000f005",
+   "name": "Curtain",
+   "ui": {
+    "kind": "image",
+    "texture": "assets/black.png",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "size": [
+     4000,
+     2400
+    ],
+    "color": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "order": 10
+   },
+   "parent": "000000000000f001"
+  },
+  {
+   "id": "000000000000f004",
+   "name": "Garden name",
+   "ui": {
+    "kind": "image",
+    "texture": "assets/name1.png",
+    "anchor": [
+     0.5,
+     0.42
+    ],
+    "size": [
+     800,
+     130
+    ],
+    "color": [
+     1,
+     1,
+     1,
+     0
+    ],
+    "order": 11
+   },
+   "parent": "000000000000f001"
+  }
+ ]
+}

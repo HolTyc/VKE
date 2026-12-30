@@ -10,6 +10,8 @@ An instance in a scene stores only what differs:
  "removed": ["000000000000c002"]}
 ```
 
+Scripts are overridden by their position in the list, not as a list: `"scripts": {"0": {"props": {"speed": 4}}}`.
+
 The keys of `overrides` are ids inside the prefab file. The first one here is the prefab's top entity, whose position is always kept in the scene. `vke scene edit` writes overrides for you: select the member by name or id.
 
 ```cpp

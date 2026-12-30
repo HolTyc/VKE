@@ -18,12 +18,14 @@ VKE_TEST(PlayerReachesPlatform) {
 
 ```sh
 vke test                    # check, build, then every test
-vke test PlayerReachesPlatform --json
+vke test Platform --json    # those with "Platform" in the name
 ```
 
 - `entity(name)`, `scene()`, `session()`, `time()`, `input()` and `app()` give access to the running game. Scripts publish values for tests with `session().set("glow", glow)`. A missing entity fails the test.
 - A failed `expect` reports your text, the time, the positions of the entities the test asked for, and a picture.
 - Runs are repeatable: fixed steps, fixed seed, repeatable ids. Use `vke::random()` in scripts, never the clock or `rand()`.
+- `press`, `hold` and `release` take an action or any binding, such as `press("Enter")` or `press("PadA")` for menus.
+- A helper function shared by tests takes the test: `void walk(vke::Test& t) { t.hold("move_x", 1); t.run(1); }`, called with `walk(*this)`.
 - Play with the same input a person has. A test that moves the player directly proves nothing.
 - Write one test that finishes every level, and one for each bug you fix.
 - A crash or an endless loop ends the test. The report names the script, hook and line.
@@ -45,6 +47,7 @@ vke test PlayerReachesPlatform --json
 ```sh
 vke shot --out now.png                 # the main scene as the game shows it
 vke shot --at 2.5 --entity Player      # after 2.5 seconds, framed on one entity
+vke shot --width 1920 --height 1080    # 960x540 otherwise, up to 4096
 vke shot --debug                       # with names and colliders
 vke shot --view all                    # front, side and top
 ```

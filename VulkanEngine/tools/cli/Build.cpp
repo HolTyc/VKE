@@ -89,9 +89,12 @@ json test(const fs::path& root, const std::string& name, json options, double ti
         cases = list.at("tests");
     }
     options["mode"] = "test";
+    // The whole name, or else every test that has it as a part.
+    const bool exact = std::any_of(cases.begin(), cases.end(), [&](const json& c) { return c.at("name") == name; });
     if (state.contains("library")) options["library"] = state.at("library");
     for (const auto& entry : cases) {
-        if (!name.empty() && entry.at("name") != name) continue;
+        const auto& title = entry.at("name").get_ref<const std::string&>();
+        if (exact ? title != name : title.find(name) == std::string::npos) continue;
         options["name"] = entry.at("name");
         options["players"] = entry.at("players");
         auto info = entry.at("players") > 1 ? vke::runPlayers(root, options, timeout) : vke::runGame(root, options, timeout);
@@ -104,8 +107,11 @@ json test(const fs::path& root, const std::string& name, json options, double ti
             for (const auto& image : info.at("pictures")) result["pictures"].push_back(image);
         result["tests"].push_back(std::move(info));
     }
-    if (result["tests"].empty() && !name.empty())
-        return {{"ok", false}, {"error", "No test named " + name}};
+    if (result["tests"].empty() && !name.empty()) {
+        std::string known;
+        for (const auto& entry : cases) known += (known.empty() ? "" : ", ") + entry.at("name").get<std::string>();
+        return {{"ok", false}, {"error", "No test named " + name + (known.empty() ? "" : ". There are " + known)}};
+    }
     if (result["tests"].empty()) result["message"] = "No project playtests in tests/";
     return result;
 }

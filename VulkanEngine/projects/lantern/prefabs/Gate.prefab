@@ -1,0 +1,122 @@
+{
+ "version": 2,
+ "entities": [
+  {
+   "id": "000000000000d001",
+   "name": "Gate",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "collider": {
+    "size": [
+     3,
+     1,
+     1
+    ]
+   },
+   "scripts": [
+    {
+     "type": "Gate",
+     "props": {
+      "doors": {
+       "entity": "000000000000d002"
+      },
+      "glow": {
+       "entity": "000000000000d003"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "000000000000d002",
+   "parent": "000000000000d001",
+   "name": "Gate doors",
+   "transform": {
+    "position": [
+     0,
+     0.35,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     4.4,
+     2.75,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/gate.png",
+    "layer": 5
+   },
+   "animation": {
+    "columns": 6,
+    "rows": 1,
+    "clip": "closed",
+    "clips": {
+     "closed": {
+      "first": 0,
+      "count": 1,
+      "fps": 1
+     },
+     "open": {
+      "first": 0,
+      "count": 6,
+      "fps": 8,
+      "loop": false
+     }
+    }
+   }
+  },
+  {
+   "id": "000000000000d003",
+   "parent": "000000000000d001",
+   "name": "Gate glow",
+   "transform": {
+    "position": [
+     0,
+     -0.6,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     6.5,
+     5,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/halo.png",
+    "layer": 4,
+    "color": [
+     0.65,
+     0.85,
+     1,
+     0
+    ]
+   }
+  }
+ ]
+}

@@ -16,4 +16,6 @@ Files of a project, its settings, and packaging.
  "gravity": [0, -20, 0], "window": {"width": 1280, "height": 720, "fullscreen": false}}
 ```
 
+`"dimension": "2D"` makes a project 2D. The empty template is 3D, so also delete its light and give the camera an `orthoSize`.
+
 `vke package` builds a folder and an archive for Linux in `build/`. It contains the player, libraries and the project without sources, tests and `art/`. It runs on distributions at least as new as this computer's.

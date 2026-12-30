@@ -4,6 +4,7 @@
 #include "Project.hpp"
 #include <vke/File.hpp>
 #include <vke/GameProcess.hpp>
+#include <vke/Input.hpp>
 #include <vke/Scene.hpp>
 #include <vke/SceneEdit.hpp>
 #include <vke/SceneSerializer.hpp>
@@ -23,7 +24,7 @@ constexpr auto usage = R"(vke [--project DIR] COMMAND [--json]
   check | build                           validate or compile project code
   schema [COMPONENT|SCRIPT] | docs [TOPIC]
   scene list | get [NAME|ID ...] | edit JSON   [--scene scenes/main.scene]
-  shot [--at SEC] [--entity NAME] [--view front|side|top|all] [--cut off|N] [--ids] [--out FILE.png]
+  shot [--at SEC] [--width N --height N] [--entity NAME] [--view front|side|top|all] [--cut off|N] [--ids] [--out FILE.png]
   ask distance A B | size A | below A|X,Y,Z | visible [A|X,Y,Z]   [--at SEC]
   level [--player NAME] [--speed N] [--jump HEIGHT] [--at SEC]    find mistakes in a 3D level
   play [--input TIMELINE.json] [--duration SEC] [--seed N] [--debug]
@@ -94,6 +95,11 @@ json docs(const std::string& topic) {
     std::string text;
     if (topic.find('/') != std::string::npos || !vke::readFile(folder / (topic + ".md"), text))
         throw Usage("Unknown topic " + topic + ". Run vke docs");
+    if (topic == "input") {
+        std::string all;
+        for (const auto& name : vke::Input::bindings()) all += (all.empty() ? "" : ", ") + name;
+        text += "\nAll bindings: " + all + "\n";
+    }
     return {{"topic", topic}, {"text", text}};
 }
 
@@ -235,9 +241,16 @@ json run(const Options& op, const fs::path& dir) {
             if (op.flags.contains("file") == !op.arg(2).empty()) throw Usage("Supply an edit array or --file edits.json");
             auto edits = op.flags.contains("file") ? read(dir / op.get("file")) : json::parse(op.arg(2));
             if (edits.is_object()) edits = json::array({edits});
-            auto b = build(root, false, seconds);
-            if (!b.at("ok")) return b;
-            return vke::sceneEdit(root, scene, edits, b.at("scripts"), vke::tasks::locks(root, scene));
+            // Scenes can be edited while the scripts are being worked on.
+            const auto b = build(root, false, seconds);
+            const bool compiled = b.at("ok");
+            auto result = vke::sceneEdit(root, scene, edits, compiled ? b.at("scripts") : json(nullptr), vke::tasks::locks(root, scene));
+            if (!compiled && result.at("ok"))
+                result["diagnostics"].push_back({{"severity", "warning"}, {"code", "scripts-unchecked"}, {"file", scene},
+                    {"message", "The edit is saved, but its script names and properties were not checked, because the scripts do not compile."},
+                    {"suggestion", "Run vke build, then vke check."}});
+            if (!result.at("ok")) result["message"] = "Nothing was changed.";
+            return result;
         }
         if (command == "note" && sub == "remove") {
             op.require(3, 3);

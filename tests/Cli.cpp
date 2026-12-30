@@ -206,6 +206,27 @@ void killed(const fs::path& dir) {
     std::cout << stopped << " commands killed, " << finished << " finished first\n";
 }
 
+// Small things that cost agents time when they made games.
+void details(const fs::path& dir) {
+    const auto project = create(dir, "pickup");
+    const auto text = vke(project, {"docs", "input"}).at("text").get<std::string>();
+    check(text.find("PadStart") != std::string::npos && text.find("Backspace") != std::string::npos, "The input topic lists every binding");
+    check(vke(project, {"schema", "particles"}).at("schema").at("class") == "vke::ParticleEmitterComponent", "The schema names the C++ class");
+    check(vke(project, {"test", "EveryCoin"}).at("tests").size() == 1, "Find a test by a part of its name");
+    check(vke(project, {"test", "Nothing"}).at("error").get<std::string>().find("CollectEveryCoin") != std::string::npos, "List the tests when none fits");
+
+    write(dir / "run.json", R"({"duration":1,"events":[{"at":0.8,"shot":"late"},{"at":0.1,"hold":"move_x"},{"at":0.4,"release":"move_x"}]})");
+    auto result = vke(project, {"play", "--input", (dir / "run.json").string()});
+    check(result.at("ok") && result.at("ticks") == 60 && result.at("pictures").size() == 1, "Events may be in any order");
+
+    write(project / "scripts/Unfinished.cpp", "#include <vke/Script.hpp>\nclass Unfinished {");
+    result = vke(project, {"scene", "edit", R"([{"create":{"name":"Mark"}}])"});
+    check(result.at("ok") && result.at("diagnostics").size() == 1 && vke(project, {"scene", "get", "Mark"}).at("ok"),
+          "Edit a scene while a script does not compile, with a warning");
+    result = vke(project, {"scene", "edit", R"([{"entity":"Nobody","delete":true}])"});
+    check(!result.at("ok") && result.at("message") == "Nothing was changed.", "Say when nothing was changed");
+}
+
 // Every template is valid and passes its own playtests, straight after "new".
 void templates(const fs::path& dir) {
     std::vector<std::string> names;
@@ -242,6 +263,7 @@ int main(int argc, char** argv) try {
     else if (suite == "server") server(dir);
     else if (suite == "killed") killed(dir);
     else if (suite == "templates") templates(dir);
+    else if (suite == "details") details(dir);
     else return 2;
     fs::remove_all(dir);
     return 0;

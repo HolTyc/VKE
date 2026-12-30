@@ -1,0 +1,300 @@
+{
+  "version": 2,
+  "entities": [
+    {
+      "id": "0000000000000001",
+      "name": "Camera",
+      "transform": {
+        "position": [0, 0.3, 0],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      "camera": {
+        "orthoSize": 9.7
+      }
+    },
+    {
+      "id": "0000000000000002",
+      "name": "Garden",
+      "transform": {
+        "position": [0, 0, 0],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      "audio": {
+        "clip": "assets/night.wav",
+        "loop": true,
+        "volume": 0.55
+      },
+      "scripts": [
+        {
+          "type": "Garden",
+          "props": {
+            "next": "scenes/garden3.scene",
+            "self": "scenes/garden2.scene"
+          }
+        }
+      ]
+    },
+    {
+      "id": "0000000000000003",
+      "name": "Ground",
+      "transform": {
+        "position": [0, 0, 0],
+        "rotation": [0, 0, 0],
+        "scale": [46, 22, 1]
+      },
+      "sprite": {
+        "layer": 0,
+        "texture": "assets/garden2.png"
+      }
+    },
+    {
+      "id": "0000000000000004",
+      "name": "Hedges",
+      "transform": {
+        "position": [-15.5, 8.5, 0],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      "tilemap": {
+        "layer": 0,
+        "legend": {
+          "#": {
+            "color": [0.1, 0.3, 0.2, 0],
+            "solid": true
+          }
+        },
+        "rows": [
+          "###...##########################",
+          "#..........#...........#.......#",
+          "#..........#...........#.......#",
+          "#..........#...........#.......#",
+          "#....########......#####.......#",
+          "#...........#......#...........#",
+          "#...........#......#...........#",
+          "#...........#......#....########",
+          "#...........#..................#",
+          "####....#####..................#",
+          "#..............................#",
+          "#..............######..........#",
+          "#......#############...........#",
+          "#......#...........#####.......#",
+          "#......#...................#...#",
+          "#......#...................#...#",
+          "#......#...........####........#",
+          "################################"
+        ],
+        "tileSize": 1
+      }
+    },
+    {
+      "id": "0000000000000005",
+      "prefab": "prefabs/Hud.prefab",
+      "overrides": {
+        "000000000000f001": {
+          "transform": {
+            "position": [0, 0, 0]
+          }
+        },
+        "000000000000f004": {
+          "ui": {
+            "texture": "assets/name2.png"
+          }
+        }
+      }
+    },
+    {
+      "id": "0000000000000010",
+      "prefab": "prefabs/Moth.prefab",
+      "overrides": {
+        "000000000000a001": {
+          "transform": {
+            "position": [-1.5, -6.5, 0]
+          }
+        }
+      }
+    },
+    {
+      "id": "0000000000000020",
+      "prefab": "prefabs/Lantern.prefab",
+      "overrides": {
+        "000000000000b001": {
+          "name": "Lantern 0",
+          "transform": {
+            "position": [-3.5, -6.5, 0]
+          },
+          "particles": {
+            "emitting": true
+          }
+        },
+        "000000000000b002": {
+          "animation": {
+            "clip": "burn"
+          }
+        },
+        "000000000000b003": {
+          "sprite": {
+            "texture": "assets/light2_0.png"
+          }
+        }
+      }
+    },
+    {
+      "id": "0000000000000021",
+      "prefab": "prefabs/Lantern.prefab",
+      "overrides": {
+        "000000000000b001": {
+          "name": "Lantern 1",
+          "transform": {
+            "position": [1.5, 6.5, 0]
+          }
+        },
+        "000000000000b003": {
+          "sprite": {
+            "texture": "assets/light2_1.png"
+          }
+        }
+      }
+    },
+    {
+      "id": "0000000000000022",
+      "prefab": "prefabs/Lantern.prefab",
+      "overrides": {
+        "000000000000b001": {
+          "name": "Lantern 2",
+          "transform": {
+            "position": [11.5, 6.5, 0]
+          }
+        },
+        "000000000000b003": {
+          "sprite": {
+            "texture": "assets/light2_2.png"
+          }
+        }
+      }
+    },
+    {
+      "id": "0000000000000023",
+      "prefab": "prefabs/Lantern.prefab",
+      "overrides": {
+        "000000000000b001": {
+          "name": "Lantern 3",
+          "transform": {
+            "position": [-12.5, 1.5, 0]
+          }
+        },
+        "000000000000b003": {
+          "sprite": {
+            "texture": "assets/light2_3.png"
+          }
+        }
+      }
+    },
+    {
+      "id": "0000000000000024",
+      "prefab": "prefabs/Lantern.prefab",
+      "overrides": {
+        "000000000000b001": {
+          "name": "Lantern 4",
+          "transform": {
+            "position": [12.5, -3.5, 0]
+          }
+        },
+        "000000000000b003": {
+          "sprite": {
+            "texture": "assets/light2_4.png"
+          }
+        }
+      }
+    },
+    {
+      "id": "0000000000000025",
+      "prefab": "prefabs/Lantern.prefab",
+      "overrides": {
+        "000000000000b001": {
+          "name": "Lantern 5",
+          "transform": {
+            "position": [-12.5, -6.5, 0]
+          }
+        },
+        "000000000000b003": {
+          "sprite": {
+            "texture": "assets/light2_5.png"
+          }
+        }
+      }
+    },
+    {
+      "id": "0000000000000011",
+      "prefab": "prefabs/Gate.prefab",
+      "overrides": {
+        "000000000000d001": {
+          "transform": {
+            "position": [-11.5, 8.5, 0]
+          }
+        }
+      }
+    },
+    {
+      "id": "0000000000000040",
+      "prefab": "prefabs/Bat.prefab",
+      "overrides": {
+        "000000000000c001": {
+          "name": "Bat 1",
+          "transform": {
+            "position": [-2.5, -0.5, 0]
+          },
+          "scripts": {
+            "0": {
+              "props": {
+                "speed": 3.6,
+                "to": [11.5, -0.5, 0]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "0000000000000041",
+      "prefab": "prefabs/Bat.prefab",
+      "overrides": {
+        "000000000000c001": {
+          "name": "Bat 2",
+          "transform": {
+            "position": [9.5, 3.5, 0]
+          },
+          "scripts": {
+            "0": {
+              "props": {
+                "speed": 2.6,
+                "to": [14.5, 3.5, 0]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "0000000000000042",
+      "prefab": "prefabs/Bat.prefab",
+      "overrides": {
+        "000000000000c001": {
+          "name": "Bat 3",
+          "transform": {
+            "position": [-14.0, -1.5, 0]
+          },
+          "scripts": {
+            "0": {
+              "props": {
+                "speed": 3,
+                "to": [-7.0, -1.5, 0]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

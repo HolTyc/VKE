@@ -230,11 +230,13 @@ public:
 
     void play() {
         load(request_.value("scene", ""));
-        const auto timeline = request_.value("events", json::array());
+        auto timeline = request_.value("events", json::array());
         if (!timeline.is_array()) throw std::runtime_error("events must be an array");
+        std::vector<json> order(timeline.begin(), timeline.end());
+        std::stable_sort(order.begin(), order.end(), [](const json& a, const json& b) { return a.at("at").get<double>() < b.at("at").get<double>(); });
+        timeline = order;
         for (const auto& e : timeline) {
             int target = tick(e.at("at").get<double>());
-            if (target < ticks_) throw std::runtime_error("Events must be in time order");
             run(float(target - ticks_) / 60);
             int count = 0;
             for (const std::string field : {"press", "hold", "release", "shot"}) {

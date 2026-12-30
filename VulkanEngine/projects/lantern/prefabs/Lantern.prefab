@@ -1,0 +1,208 @@
+{
+ "version": 2,
+ "entities": [
+  {
+   "id": "000000000000b001",
+   "name": "Lantern",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "particles": {
+    "rate": 5,
+    "lifetime": 1.6,
+    "size": 0.06,
+    "spread": 0.45,
+    "velocity": [
+     0,
+     0.7,
+     0
+    ],
+    "gravity": [
+     0,
+     0.2,
+     0
+    ],
+    "color": [
+     1,
+     0.7,
+     0.3,
+     0.9
+    ],
+    "layer": 7,
+    "emitting": false
+   },
+   "scripts": [
+    {
+     "type": "Lantern",
+     "props": {
+      "body": {
+       "entity": "000000000000b002"
+      },
+      "light": {
+       "entity": "000000000000b003"
+      },
+      "flare": {
+       "entity": "000000000000b004"
+      },
+      "ring": {
+       "entity": "000000000000b005"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "000000000000b002",
+   "parent": "000000000000b001",
+   "name": "Lantern body",
+   "transform": {
+    "position": [
+     0,
+     0.55,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1.5,
+     2.25,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/lantern.png",
+    "layer": 5
+   },
+   "animation": {
+    "columns": 5,
+    "rows": 1,
+    "clip": "out",
+    "clips": {
+     "out": {
+      "first": 0,
+      "count": 1,
+      "fps": 1
+     },
+     "burn": {
+      "first": 1,
+      "count": 4,
+      "fps": 9
+     }
+    }
+   }
+  },
+  {
+   "id": "000000000000b003",
+   "parent": "000000000000b001",
+   "name": "Lantern light",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     14,
+     14,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/halo.png",
+    "layer": 1,
+    "color": [
+     1,
+     1,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "id": "000000000000b004",
+   "parent": "000000000000b001",
+   "name": "Lantern flare",
+   "transform": {
+    "position": [
+     0,
+     0.55,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     3.4,
+     3.4,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/halo.png",
+    "layer": 6,
+    "color": [
+     1,
+     0.72,
+     0.32,
+     0
+    ]
+   }
+  },
+  {
+   "id": "000000000000b005",
+   "parent": "000000000000b001",
+   "name": "Lantern ring",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/ring.png",
+    "layer": 2,
+    "color": [
+     1,
+     1,
+     1,
+     0
+    ]
+   }
+  }
+ ]
+}

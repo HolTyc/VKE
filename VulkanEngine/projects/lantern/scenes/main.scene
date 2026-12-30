@@ -1,0 +1,230 @@
+{
+  "version": 2,
+  "entities": [
+    {
+      "id": "0000000000000001",
+      "name": "Camera",
+      "transform": {
+        "position": [0, 0.6, 0],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      "camera": {
+        "orthoSize": 5.4
+      }
+    },
+    {
+      "id": "0000000000000002",
+      "name": "Menu",
+      "transform": {
+        "position": [0, 0, 0],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      "audio": {
+        "clip": "assets/night.wav",
+        "loop": true,
+        "volume": 0.6
+      },
+      "scripts": [
+        {
+          "type": "Menu",
+          "props": {
+            "center": [0, -0.6, 0],
+            "moth": {
+              "entity": "0000000000000060"
+            },
+            "orbit": [4.2, 1.7, 0]
+          }
+        }
+      ]
+    },
+    {
+      "id": "0000000000000003",
+      "name": "Ground",
+      "transform": {
+        "position": [0, 0, 0],
+        "rotation": [0, 0, 0],
+        "scale": [46, 22, 1]
+      },
+      "sprite": {
+        "layer": 0,
+        "texture": "assets/main.png"
+      }
+    },
+    {
+      "id": "0000000000000004",
+      "name": "Hedges",
+      "transform": {
+        "position": [-15.5, 8.5, 0],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      "tilemap": {
+        "layer": 0,
+        "legend": {
+          "#": {
+            "color": [0.1, 0.3, 0.2, 0],
+            "solid": true
+          }
+        },
+        "rows": [
+          "################################",
+          "################################",
+          "################################",
+          "################################",
+          "########...............#########",
+          "######....................######",
+          "#####......................#####",
+          "####........................####",
+          "####........................####",
+          "####........................####",
+          "####........................####",
+          "#####......................#####",
+          "######....................######",
+          "########................########",
+          "################################",
+          "################################",
+          "################################",
+          "################################"
+        ],
+        "tileSize": 1
+      }
+    },
+    {
+      "id": "0000000000000020",
+      "prefab": "prefabs/Lantern.prefab",
+      "overrides": {
+        "000000000000b001": {
+          "name": "Lantern 0",
+          "transform": {
+            "position": [0, -1.1, 0]
+          },
+          "particles": {
+            "emitting": true
+          }
+        },
+        "000000000000b002": {
+          "animation": {
+            "clip": "burn"
+          }
+        },
+        "000000000000b003": {
+          "sprite": {
+            "texture": "assets/light_main_0.png"
+          }
+        }
+      }
+    },
+    {
+      "id": "0000000000000060",
+      "name": "Dancer",
+      "transform": {
+        "position": [3, 0, 0],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      "particles": {
+        "color": [1, 0.82, 0.45, 0.6],
+        "gravity": [0, -0.3, 0],
+        "layer": 6,
+        "lifetime": 1.3,
+        "rate": 14,
+        "size": 0.05,
+        "spread": 0.4,
+        "velocity": [0, 0, 0]
+      }
+    },
+    {
+      "id": "0000000000000061",
+      "name": "Dancer wings",
+      "parent": "0000000000000060",
+      "transform": {
+        "position": [0, 0, 0],
+        "rotation": [0, 0, 0],
+        "scale": [1.7, 1.7, 1]
+      },
+      "animation": {
+        "clip": "fly",
+        "clips": {
+          "fly": {
+            "count": 8,
+            "first": 0,
+            "fps": 20
+          }
+        },
+        "columns": 8,
+        "rows": 2
+      },
+      "sprite": {
+        "layer": 8,
+        "texture": "assets/moth.png"
+      }
+    },
+    {
+      "id": "0000000000000062",
+      "name": "Dancer halo",
+      "parent": "0000000000000060",
+      "transform": {
+        "position": [0, 0, 0],
+        "rotation": [0, 0, 0],
+        "scale": [5, 5, 1]
+      },
+      "sprite": {
+        "color": [1, 0.78, 0.42, 0.4],
+        "layer": 4,
+        "texture": "assets/halo.png"
+      }
+    },
+    {
+      "id": "0000000000000070",
+      "name": "Curtain",
+      "ui": {
+        "kind": "image",
+        "order": 20,
+        "size": [4000, 2400],
+        "texture": "assets/black.png"
+      }
+    },
+    {
+      "id": "0000000000000071",
+      "name": "Lettering",
+      "ui": {
+        "anchor": [0.5, 0.13],
+        "kind": "image",
+        "order": 1,
+        "size": [900, 180],
+        "texture": "assets/title.png"
+      }
+    },
+    {
+      "id": "0000000000000072",
+      "name": "Start",
+      "ui": {
+        "anchor": [0.5, 0.93],
+        "background": [0.1, 0.16, 0.22, 0.86],
+        "color": [1, 0.93, 0.76, 1],
+        "fontSize": 25,
+        "kind": "button",
+        "offset": [0, 0],
+        "order": 2,
+        "size": [230, 54],
+        "text": "Start"
+      }
+    },
+    {
+      "id": "ec396cf5c03b2830",
+      "name": "Hint",
+      "ui": {
+        "anchor": [0.5, 0.835],
+        "background": [0, 0, 0, 0],
+        "color": [1, 0.93, 0.76, 0.85],
+        "fontSize": 19,
+        "kind": "text",
+        "order": 1,
+        "size": [900, 30],
+        "text": "Fly with arrows, WASD or the stick. Touch dark lanterns, rest at burning ones."
+      }
+    }
+  ]
+}

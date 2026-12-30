@@ -5,6 +5,9 @@
 #include "SchemaData.hpp"
 #include "vke/Script.hpp"
 
+#include <cxxabi.h>
+#include <cstdlib>
+#include <typeinfo>
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -220,13 +223,21 @@ void addUnknown(json& out, const json& extras) {
 }
 } // namespace
 
+static std::string className(const char* mangled) {
+    int status = 0;
+    char* text = abi::__cxa_demangle(mangled, nullptr, nullptr, &status);
+    std::string name = status ? mangled : text;
+    std::free(text);
+    return name;
+}
+
 const json& componentSchema() {
     static const json schema = [] {
         json out = json::object();
         fields::components([&]<class C>(const char* key, const char* title, const char* description) {
             C c{};
             fields::defaults(c);
-            out[key] = {{"label", title}, {"description", description}, {"fields", describe(c)}};
+            out[key] = {{"label", title}, {"class", className(typeid(C).name())}, {"description", description}, {"fields", describe(c)}};
         });
         out["scripts"] = {
             {"type", "array"}, {"label", "Scripts"}, {"description", "C++ behaviours attached to this entity."},

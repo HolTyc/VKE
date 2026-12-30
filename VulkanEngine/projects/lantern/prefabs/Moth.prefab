@@ -1,0 +1,180 @@
+{
+ "version": 2,
+ "entities": [
+  {
+   "id": "000000000000a001",
+   "name": "Moth",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "collider": {
+    "shape": "sphere",
+    "radius": 0.4,
+    "friction": 0
+   },
+   "rigidBody": {
+    "gravityScale": 0
+   },
+   "particles": {
+    "rate": 14,
+    "lifetime": 1.1,
+    "size": 0.07,
+    "spread": 0.5,
+    "velocity": [
+     0,
+     0,
+     0
+    ],
+    "gravity": [
+     0,
+     -0.3,
+     0
+    ],
+    "color": [
+     1,
+     0.82,
+     0.45,
+     0.7
+    ],
+    "layer": 6
+   },
+   "scripts": [
+    {
+     "type": "Moth",
+     "props": {
+      "wings": {
+       "entity": "000000000000a002"
+      },
+      "halo": {
+       "entity": "000000000000a003"
+      },
+      "shadow": {
+       "entity": "000000000000a004"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "000000000000a002",
+   "parent": "000000000000a001",
+   "name": "Moth wings",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1.7,
+     1.7,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/moth.png",
+    "layer": 8
+   },
+   "animation": {
+    "columns": 8,
+    "rows": 2,
+    "clip": "fly",
+    "clips": {
+     "fly": {
+      "first": 0,
+      "count": 8,
+      "fps": 22
+     },
+     "rest": {
+      "first": 8,
+      "count": 8,
+      "fps": 7
+     }
+    }
+   }
+  },
+  {
+   "id": "000000000000a003",
+   "parent": "000000000000a001",
+   "name": "Moth halo",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     6,
+     6,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/halo.png",
+    "layer": 4,
+    "color": [
+     1,
+     0.78,
+     0.42,
+     0.5
+    ]
+   }
+  },
+  {
+   "id": "000000000000a004",
+   "parent": "000000000000a001",
+   "name": "Moth shadow",
+   "transform": {
+    "position": [
+     0.18,
+     -0.55,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1.2,
+     0.8,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/shadow.png",
+    "layer": 3,
+    "color": [
+     1,
+     1,
+     1,
+     0.55
+    ]
+   }
+  }
+ ]
+}

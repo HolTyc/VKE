@@ -1,0 +1,32 @@
+{
+ "version": 2,
+ "entities": [
+  {
+   "id": "000000000000e001",
+   "name": "Wind",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "scripts": [
+    {
+     "type": "Wind",
+     "props": {}
+    }
+   ]
+  }
+ ]
+}

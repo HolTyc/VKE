@@ -35,7 +35,7 @@ Attach it with `"scripts": [{"type": "Patrol", "props": {"speed": 3}}]`. `VKE_SC
 | `scene().findByName("Door")`, `target.get(scene())` | Another entity or null |
 | `scene().forEach<vke::LightComponent>([](vke::Entity& e, vke::LightComponent& l) {})` | Everything with a component |
 | `spawn(prefab, position)`, `scene().destroyEntity(id)` | Create and destroy |
-| `input()`, `audio()`, `physics()`, `network()` | See the topics input, audio, physics, multiplayer |
+| `input()`, `audio()`, `physics()`, `network()` | See the topics input, audio, physics, multiplayer. All signatures are in the topic api |
 | `loadScene(path)`, `session()` | See the topic levels |
 | `drawText("Score 3", {0.5f, 0.05f}, 32)` | Text for one frame, positions from 0 to 1 |
 | `vke::log(text)`, `vke::warn(text)` | Shown in the Console and in the report of `vke play` |

@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "name": "Lantern Moth",
+  "dimension": "2D",
+  "mainScene": "scenes/main.scene",
+  "gravity": [
+    0,
+    0,
+    0
+  ],
+  "window": {
+    "width": 1280,
+    "height": 720,
+    "fullscreen": false
+  },
+  "input": {
+    "move_x": {
+      "positive": [
+        "D",
+        "Right",
+        "PadRight",
+        "LeftStickRight"
+      ],
+      "negative": [
+        "A",
+        "Left",
+        "PadLeft",
+        "LeftStickLeft"
+      ]
+    },
+    "move_y": {
+      "positive": [
+        "W",
+        "Up",
+        "PadUp",
+        "LeftStickUp"
+      ],
+      "negative": [
+        "S",
+        "Down",
+        "PadDown",
+        "LeftStickDown"
+      ]
+    },
+    "restart": [
+      "R",
+      "PadY"
+    ],
+    "menu": [
+      "M",
+      "PadStart"
+    ]
+  },
+  "postProcess": {
+    "vert": "shaders/screen.vert",
+    "frag": "shaders/screen.frag",
+    "strength": 1.0
+  }
+}
