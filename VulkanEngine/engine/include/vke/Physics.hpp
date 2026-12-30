@@ -53,6 +53,9 @@ public:
     static RayHit raycast(Scene& scene, const glm::vec3& origin, const glm::vec3& direction, float distance,
                           const Entity* ignore = nullptr);
 
+    // The collider of an entity as lines in world space, for drawing it.
+    static std::vector<std::pair<glm::vec3, glm::vec3>> outline(Scene& scene, Entity& entity);
+
     // Shows bodies between their last two positions: 0 = previous, 1 = current.
     void interpolate(Scene& scene, float alpha);
     // Undoes interpolate() before the next step. Bodies that a script has

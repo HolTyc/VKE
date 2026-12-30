@@ -116,6 +116,7 @@ Scene& Scene::operator=(Scene&& other) noexcept {
     serializedExtras_ = std::move(other.serializedExtras_);
     other.entities_.clear();
     is2D = other.is2D;
+    assetRoot = other.assetRoot;
     // Never reuse an id that code watching the old scene may still hold.
     nextId_ = std::max(nextId_, other.nextId_);
     return *this;

@@ -12,6 +12,7 @@
 #include "GameRuntime.hpp"
 #include "Input.hpp"
 #include "Mesh.hpp"
+#include "Navigation.hpp"
 #include "Network.hpp"
 #include "Physics.hpp"
 #include "Portal.hpp"

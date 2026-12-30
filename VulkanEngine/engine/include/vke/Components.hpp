@@ -11,6 +11,7 @@
 
 namespace vke {
 
+class CollisionMesh;
 class Mesh;
 class SkinnedModel;
 struct SkeletonPose;
@@ -279,14 +280,19 @@ inline void SkinnedMeshRendererComponent::fadeTo(int newClip, float seconds) {
 // above it, the collider is part of the static level. Colliders on children
 // belong to their parent's body.
 struct ColliderComponent : Component {
-    enum class Shape { Box, Sphere };
+    enum class Shape { Box, Sphere, Capsule, Mesh };
     Shape shape = Shape::Box;   // a sphere is a circle in 2D
     glm::vec3 size{1.0f};       // box edges, before the entity's scale
     float radius = 0.5f;
+    float height = 2.0f;        // capsule: along Y, with its round ends
+    std::string mesh;           // "model:<file>", empty = what the entity draws. 3D only.
     glm::vec3 offset{0.0f};
     bool  trigger    = false;   // reports overlap instead of blocking
     float friction   = 0.4f;
     float bounciness = 0.0f;    // 1 = keeps its speed
+
+    std::shared_ptr<const CollisionMesh> surface; // the mesh, once Physics has read it
+    std::string surfaceSource = "?";
 };
 
 // Moves an entity with vke::Physics while the game runs. Set `velocity` from
@@ -299,6 +305,8 @@ struct RigidBodyComponent : Component {
     bool  kinematic = false;    // follows `velocity` and pushes others, but nothing pushes it
     bool  keepUpright = false;  // portals change its course but do not turn the entity
     bool  grounded = false;     // standing on something, updated every step
+    uint64_t  ground = 0;       // uuid of the entity it stands on
+    glm::vec3 groundNormal{0.0f}, groundVelocity{0.0f};
 
     // Positions of the last two steps and the one being shown (Physics).
     glm::vec3 previous{0.0f}, current{0.0f}, shown{0.0f};
@@ -307,6 +315,40 @@ struct RigidBodyComponent : Component {
     // out of in the last step (zero = none).
     uint64_t through = 0;
     glm::vec4 cameOut{0.0f};
+};
+
+// Lets a rigid body with a collider, best a capsule, walk through a level:
+// up steps and slopes, along moving platforms, and standing still without
+// friction. While `grounded`, its velocity is relative to the ground and stays
+// horizontal. Scripts set that and, to jump, a velocity upwards.
+struct CharacterComponent : Component {
+    float stepHeight = 0.35f;   // up to half the collider's height
+    float maxSlope   = 45.0f;   // degrees, steeper ground makes it slide
+};
+
+// Walks along the ground to a place or after an entity. Works on a rigid body
+// with a collider, best with a CharacterComponent. See vke/Navigation.hpp.
+struct NavAgentComponent : Component {
+    enum class State { Idle, Moving, Arrived, NoPath };
+
+    float speed = 3.5f;
+    float turnSpeed = 540.0f;   // degrees per second towards its way, 0 = never turns
+    float stopDistance = 0.5f;  // from the goal, sideways
+    uint64_t target = 0;        // uuid of an entity to follow
+
+    void go(const glm::vec3& place) { stop(), destination = place, going = true, state = State::Moving; }
+    void follow(uint64_t entity) { stop(), target = entity, state = State::Moving; }
+    void stop() { target = 0, going = false, level = 0, state = State::Idle, path.clear(), problem.clear(); }
+
+    // Runtime only.
+    State state = State::Idle;
+    std::string problem;         // why there is no path
+    std::vector<glm::vec3> path; // corners on the ground
+    size_t corner = 0;           // the one it walks to
+    glm::vec3 destination{0.0f}, planned{0.0f};
+    bool going = false, halt = false;
+    uint64_t level = 0;          // for which version of the level it looked for a path
+    float age = 0;               // and how many seconds ago
 };
 
 // An opening in a wall that leads to another portal, in 3D scenes. It shows

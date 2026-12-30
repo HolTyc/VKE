@@ -2,8 +2,8 @@
 
 // What the static (Mesh.cpp) and skinned (SkinnedModel.cpp) glTF loaders have
 // in common: reading triangles, materials and images. Exactly one TU (Mesh.cpp)
-// defines CGLTF_IMPLEMENTATION / STB_IMAGE_IMPLEMENTATION before including
-// this header; everyone else gets declarations only.
+// defines STB_IMAGE_IMPLEMENTATION before including this header; everyone else
+// gets declarations only.
 
 #include "vke/Mesh.hpp"
 

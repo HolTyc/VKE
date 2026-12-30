@@ -3,6 +3,7 @@
 #include "Entity.hpp"
 
 #include <algorithm>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -23,12 +24,15 @@ public:
     Scene successor() const {
         Scene next;
         next.is2D = is2D;
+        next.assetRoot = assetRoot;
         next.nextId_ = nextId_;
         return next;
     }
 
     // Set by the project, retained across scene loads and Play/Stop.
     bool is2D = false;
+    // The project folder, where mesh colliders find their files. SceneSerializer sets it.
+    std::filesystem::path assetRoot;
 
     // uuid 0 picks a fresh one. A uuid that is already taken is also replaced.
     Entity& createEntity(const std::string& name = "Entity", uint64_t uuid = 0);
@@ -85,6 +89,10 @@ public:
         }
     }
 
+    // While the result exists, entities that are destroyed disappear at once
+    // but stay in memory. For calling scripts, which may destroy themselves.
+    [[nodiscard]] auto keepAlive() { return IterationGuard(*this); }
+
     std::vector<std::unique_ptr<Entity>>& entities() { return entities_; }
 
     static uint64_t newUuid();
@@ -95,6 +103,7 @@ private:
 
     struct IterationGuard {
         explicit IterationGuard(Scene& s) : scene(s) { ++scene.iterating_; }
+        IterationGuard(const IterationGuard&) = delete;
         ~IterationGuard() {
             if (--scene.iterating_ == 0 && scene.pendingDestroy_) scene.flushDestroyed();
         }

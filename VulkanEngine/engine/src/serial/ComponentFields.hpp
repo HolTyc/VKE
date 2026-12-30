@@ -51,6 +51,8 @@ void components(Visit visit) {
     visit.template operator()<PortalComponent>("portal", "Portal", "An opening facing along the local +Z axis.");
     visit.template operator()<ColliderComponent>("collider", "Collider", "Collision or trigger volume.");
     visit.template operator()<RigidBodyComponent>("rigidBody", "Rigid Body", "Moves during fixed physics steps.");
+    visit.template operator()<CharacterComponent>("character", "Character", "Lets a rigid body climb steps and slopes and ride platforms.");
+    visit.template operator()<NavAgentComponent>("navAgent", "Nav Agent", "Walks through the level to a target.");
     visit.template operator()<AudioSourceComponent>("audio", "Audio Source", "Plays a sound, optionally in space.");
     visit.template operator()<NetworkComponent>("network", "Network", "Every player sees this entity. See vke docs multiplayer.");
 }
@@ -150,12 +152,18 @@ inline void each(PortalComponent& c, auto visit) {
 }
 
 inline void each(ColliderComponent& c, auto visit) {
-    static constexpr const char* shapes[] = {"box", "sphere"};
-    visit(Field{"shape", "Shape", "Sphere acts as a circle in 2D.", {.choices = shapes}}, c.shape);
+    static constexpr const char* shapes[] = {"box", "sphere", "capsule", "mesh"};
+    using Shape = ColliderComponent::Shape;
+    visit(Field{"shape", "Shape", "Sphere acts as a circle in 2D. Capsules stand along Y. Mesh is the surface of a model, 3D only.",
+                {.choices = shapes}}, c.shape);
     visit(Field{"size", "Size", "Box dimensions before scaling.",
-                {.unit = "units", .min = .001f, .step = .02f, .visible = c.shape == ColliderComponent::Shape::Box}}, c.size);
-    visit(Field{"radius", "Radius", "Sphere radius before scaling.",
-                {.unit = "units", .min = .001f, .step = .01f, .visible = c.shape == ColliderComponent::Shape::Sphere}}, c.radius);
+                {.unit = "units", .min = .001f, .step = .02f, .visible = c.shape == Shape::Box}}, c.size);
+    visit(Field{"radius", "Radius", "Sphere or capsule radius before scaling.",
+                {.unit = "units", .min = .001f, .step = .01f, .visible = c.shape == Shape::Sphere || c.shape == Shape::Capsule}}, c.radius);
+    visit(Field{"height", "Height", "Capsule height with its round ends, before scaling.",
+                {.unit = "units", .min = .001f, .step = .02f, .omitDefault = true, .visible = c.shape == Shape::Capsule}}, c.height);
+    visit(Field{"mesh", "Mesh", "model:<file> of the surface, empty for the model the entity draws.",
+                {.asset = "mesh", .omitDefault = true, .visible = c.shape == Shape::Mesh}}, c.mesh);
     visit(Field{"offset", "Offset", "Local offset from the entity origin.",
                 {"units", -unlimited, unlimited, .02f}}, c.offset);
     visit(Field{"trigger", "Trigger", "Report contact instead of blocking."}, c.trigger);
@@ -175,6 +183,19 @@ inline void each(RigidBodyComponent& c, auto visit) {
     visit(Field{"keepUpright", "Upright", "Portals change course without turning the body.",
                 {.omitDefault = true, .visible = !c.kinematic}}, c.keepUpright);
     visit(Field{"velocity", "Velocity", "Initial linear velocity.", {"units/s"}}, c.velocity);
+}
+
+inline void each(CharacterComponent& c, auto visit) {
+    visit(Field{"stepHeight", "Step Height", "Highest step it climbs, up to half its collider's height.",
+                {.unit = "units", .min = 0, .step = .01f}}, c.stepHeight);
+    visit(Field{"maxSlope", "Max Slope", "Steepest ground it stands on.", {"degrees", 0, 89, .5f}}, c.maxSlope);
+}
+
+inline void each(NavAgentComponent& c, auto visit) {
+    visit(Field{"target", "Target", "Entity to follow. Scripts can also call go(place)."}, c.target);
+    visit(Field{"speed", "Speed", "Walking speed.", {"units/s", 0}}, c.speed);
+    visit(Field{"turnSpeed", "Turn Speed", "How quickly it faces its way, zero never turns it.", {"degrees/s", 0, unlimited, 5}}, c.turnSpeed);
+    visit(Field{"stopDistance", "Stop Distance", "Distance from the goal at which it has arrived.", {"units", 0}}, c.stopDistance);
 }
 
 inline void each(AudioSourceComponent& c, auto visit) {

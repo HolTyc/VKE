@@ -1,42 +1,19 @@
 #include "vke/Physics.hpp"
 
+#include "Shapes.hpp"
 #include "vke/Portal.hpp"
-#include "vke/Scene.hpp"
-#include "vke/Tilemap.hpp"
 
-#include <algorithm>
-#include <cmath>
-#include <limits>
 #include <tuple>
 #include <unordered_map>
 
 namespace vke {
 
+using namespace shapes;
+
 namespace {
 
-// Resting colliders overlap by a hair, between `rest` and `slop`. A pair that
-// overlaps no more than that on some axis counts as touching there, not as
-// inside each other. Without the tolerance, a box sliding over a row of tiles
-// would catch on the side of the next tile.
-constexpr float slop = .005f, rest = .0025f, touchDistance = .01f;
-constexpr float still = 1e-4f;       // slower than this is not approaching
 constexpr float bounceSpeed = 1;     // slower impacts do not bounce
 constexpr int iterations = 8;
-constexpr float infinite = std::numeric_limits<float>::infinity();
-
-struct Shape {
-    glm::vec3 center{0}, half{0};
-    glm::mat3 axes{1};
-    float radius = 0;
-    bool sphere = false;
-
-    float extent(const glm::vec3& n) const { // half the size along a direction
-        if (sphere) return radius;
-        float sum = 0;
-        for (int i = 0; i < 3; ++i) sum += half[i] * std::abs(glm::dot(axes[i], n));
-        return sum;
-    }
-};
 
 struct Body {
     Entity* entity;
@@ -47,6 +24,7 @@ struct Body {
     glm::vec3 incoming{0};      // velocity until the bounce
     float bouncedAt = 0;        // when in the step it happened
     bool supported = false;     // stands on something that cannot give way
+    int walker = -1;
 };
 
 struct Item {
@@ -54,7 +32,9 @@ struct Item {
     const ColliderComponent* collider;
     int body; // -1 = static
     Shape shape;
-    glm::vec3 lo, hi;
+    Aabb box;
+    const CollisionMesh* mesh = nullptr; // its triangles become items of their own when needed
+    glm::mat4 world{1};
     int opening = -1;     // the portal this collider reaches into
     bool frame = false;   // the edge of a portal, for one body only
 };
@@ -68,146 +48,24 @@ struct Opening {
 constexpr float portalGap = .03f;  // how far a portal may float in front of its wall
 constexpr float portalReach = 4;   // how far back its edges go
 
-struct Separation {
-    float distance; // negative = overlap
-    glm::vec3 normal;
+// A body with a CharacterComponent.
+struct Walker {
+    int body, item = -1;  // the collider it walks with
+    Shape raised{};       // that without the part that climbs steps
+    float lift = 0;       // the height of that part
+    float level = 1;      // cosine of the steepest ground it stands on
+    float ahead = 0;      // how far up or down a slope can take it in this step
+    float reach = 0;      // how far down it follows the ground
+    bool walking = false; // was standing, and is not jumping
+    glm::vec3 carried{0}; // by the ground
+    glm::vec3 wish{0};    // where it wants to go, without that
 };
 
-// Calls visit(axis) for each direction that can separate two boxes.
-template <typename Visit>
-void forEachAxis(const Shape& a, const Shape& b, bool flat, Visit&& visit) {
-    for (int i = 0; i < (flat ? 2 : 3); ++i) visit(b.axes[i]);
-    if (a.axes == b.axes) return;
-    for (int i = 0; i < (flat ? 2 : 3); ++i) visit(a.axes[i]);
-    if (flat) return;
-    for (int i = 0; i < 3; ++i)
-        for (int k = 0; k < 3; ++k) {
-            const glm::vec3 n = glm::cross(a.axes[i], b.axes[k]);
-            if (const float length = glm::length(n); length > 1e-3f) visit(n / length);
-        }
-}
-
-Separation ballSeparation(const Shape& ball, const Shape& other, bool flat) {
-    glm::vec3 d = ball.center - other.center;
-    if (flat) d.z = 0;
-    if (other.sphere) {
-        const float length = glm::length(d);
-        return {length - ball.radius - other.radius, length > 1e-6f ? d / length : glm::vec3(0, 1, 0)};
-    }
-    glm::vec3 local = glm::transpose(other.axes) * d;
-    if (flat) local.z = 0;
-    const glm::vec3 outside = local - glm::clamp(local, -other.half, other.half);
-    if (const float length = glm::length(outside); length > 1e-6f)
-        return {length - ball.radius, other.axes * (outside / length)};
-    int nearest = 0; // the center is inside: leave through the nearest side
-    for (int i = 1; i < (flat ? 2 : 3); ++i)
-        if (other.half[i] - std::abs(local[i]) < other.half[nearest] - std::abs(local[nearest])) nearest = i;
-    return {std::abs(local[nearest]) - other.half[nearest] - ball.radius,
-            other.axes[nearest] * (local[nearest] < 0 ? -1.f : 1.f)};
-}
-
-// The normal points from b to a.
-Separation separation(const Shape& a, const Shape& b, bool flat) {
-    if (a.sphere) return ballSeparation(a, b, flat);
-    if (b.sphere) {
-        auto s = ballSeparation(b, a, flat);
-        return {s.distance, -s.normal};
-    }
-    Separation best{-infinite, {0, 1, 0}};
-    const glm::vec3 d = a.center - b.center;
-    forEachAxis(a, b, flat, [&](glm::vec3 n) {
-        float along = glm::dot(d, n);
-        if (along < 0) n = -n, along = -along;
-        const float distance = along - a.extent(n) - b.extent(n);
-        if (distance > best.distance + 1e-5f) best = {distance, n};
-    });
-    return best;
-}
-
-struct Hit {
-    bool found = false;
-    float time = 0; // until they touch
-    glm::vec3 normal{0};
-};
-
-// When does `a`, moving with `velocity` relative to `b`, touch it within `dt`?
-Hit sweep(const Shape& a, const Shape& b, const glm::vec3& velocity, float dt, bool flat) {
-    if (a.sphere || b.sphere) {
-        // The distance to a convex shape along a line is convex, so stepping by
-        // the current distance over the current speed never jumps past contact.
-        Shape moving = a;
-        float time = 0;
-        for (int i = 0; i < 32 && time <= dt; ++i) { // a graze may never quite arrive
-            const auto s = separation(moving, b, flat);
-            const float closing = -glm::dot(velocity, s.normal);
-            if (time == 0 && s.distance < -slop) return {true, 0, s.normal};
-            if (closing <= still) return {};
-            const float gap = s.distance + rest;
-            if (gap <= 1e-4f) return {true, time, s.normal};
-            time += std::max(gap / closing, 1e-6f);
-            moving.center = a.center + velocity * time;
-        }
-        return {};
-    }
-    const glm::vec3 d = a.center - b.center;
-    float enter = -1, leave = infinite;
-    Hit hit;
-    bool apart = false, missed = false;
-    Separation deepest{-infinite, {0, 1, 0}};
-    forEachAxis(a, b, flat, [&](glm::vec3 n) {
-        if (missed) return;
-        float along = glm::dot(d, n);
-        if (along < 0) n = -n, along = -along;
-        const float reach = a.extent(n) + b.extent(n), distance = along - reach;
-        const float closing = -glm::dot(velocity, n);
-        if (distance > deepest.distance + 1e-5f) deepest = {distance, n};
-        if (distance > -slop) {
-            if (closing <= still) { missed = true; return; }
-            const float time = std::max(0.f, (distance + rest) / closing);
-            apart = true;
-            if (time > enter) enter = time, hit.normal = n;
-        }
-        if (closing > still) leave = std::min(leave, (along + reach) / closing);
-        else if (closing < -still) leave = std::min(leave, distance / closing);
-    });
-    if (missed) return {};
-    if (!apart) return {true, 0, deepest.normal};
-    if (enter > dt || enter > leave) return {};
-    hit.found = true;
-    hit.time = enter;
-    return hit;
-}
-
-Shape shapeOf(const Entity& e, const ColliderComponent& c, bool flat) {
-    const glm::mat4 world = e.worldMatrix(flat);
-    const Transform pose = Transform::fromMatrix(world, {});
-    Shape s;
-    s.center = world * glm::vec4(c.offset, 1);
-    s.axes = glm::mat3(pose.rotationMatrix());
-    const glm::vec3 scale = glm::abs(pose.scale);
-    s.half = glm::abs(c.size) * scale * .5f;
-    s.sphere = c.shape == ColliderComponent::Shape::Sphere;
-    s.radius = std::abs(c.radius) * std::max({scale.x, scale.y, flat ? 0.f : scale.z});
-    return s;
-}
-
-template <class Visit>
-void forEachShape(Scene& scene, Visit visit) {
-    scene.forEach<ColliderComponent>([&](Entity& entity, ColliderComponent& c) {
-        visit(entity, c, shapeOf(entity, c, scene.is2D));
-    });
-    if (!scene.is2D) return;
-    scene.forEach<TilemapComponent>([&](Entity& entity, TilemapComponent& map) {
-        forEachTileRun(map, [&](const Tile& tile, glm::vec2 center, glm::vec2 size) {
-            if (!tile.solid) return;
-            ColliderComponent box;
-            box.offset = {center, 0};
-            box.size = {size, 1};
-            // Items retain the material while solving, not the temporary box.
-            static const ColliderComponent material;
-            visit(entity, material, shapeOf(entity, box, true));
-        });
-    });
+// Is n a direction the shape's surface faces, and not that of an edge?
+bool faces(const Shape& s, const glm::vec3& n) {
+    if (s.kind == Shape::Kind::Round) return true;
+    if (s.kind == Shape::Kind::Triangle) return std::abs(glm::dot(s.normal, n)) > .999f;
+    return std::max({std::abs(glm::dot(s.axes[0], n)), std::abs(glm::dot(s.axes[1], n)), std::abs(glm::dot(s.axes[2], n))}) > .999f;
 }
 
 bool close(const glm::vec3& a, const glm::vec3& b) {
@@ -228,35 +86,65 @@ RayHit Physics::raycast(Scene& scene, const glm::vec3& origin, const glm::vec3& 
     best.distance = distance;
     if (direction == glm::vec3(0)) return best;
     const glm::vec3 d = glm::normalize(direction);
-    forEachShape(scene, [&](Entity& entity, const ColliderComponent& collider, const Shape& s) {
-        if (collider.trigger || (ignore && (&entity == ignore || entity.isDescendantOf(*ignore)))) return;
-        const glm::vec3 from = origin - s.center;
-        float enter = -infinite, leave = infinite;
-        glm::vec3 normal{0};
-        if (s.sphere) {
-            const float b = glm::dot(from, d), c = glm::dot(from, from) - s.radius * s.radius, root = b * b - c;
-            if (root < 0) return;
-            enter = -b - std::sqrt(root);
-            normal = (from + d * enter) / std::max(s.radius, 1e-6f);
-        } else {
-            for (int i = 0; i < (scene.is2D ? 2 : 3); ++i) {
-                const float at = glm::dot(from, s.axes[i]), speed = glm::dot(d, s.axes[i]);
-                if (std::abs(speed) < 1e-8f) {
-                    if (std::abs(at) > s.half[i]) enter = infinite;
-                    continue;
-                }
-                const float side = speed > 0 ? -1.f : 1.f;
-                const float near = (side * s.half[i] - at) / speed;
-                if (near > enter) enter = near, normal = s.axes[i] * side;
-                leave = std::min(leave, (-side * s.half[i] - at) / speed);
-            }
-            if (enter > leave) return;
-        }
-        // From inside, the shape is not in the way.
-        if (enter < 0 || enter >= best.distance) return;
-        best = {&entity, origin + d * enter, normal, enter};
+    forEachCollider(scene, [&](const Placed& c) {
+        if (c.collider.trigger || (ignore && (&c.entity == ignore || c.entity.isDescendantOf(*ignore)))) return;
+        auto test = [&](const Shape& s) {
+            float at;
+            glm::vec3 normal{0};
+            if (shapes::raycast(s, origin, d, scene.is2D, at, normal) && at < best.distance)
+                best = {&c.entity, origin + d * at, normal, at};
+        };
+        if (!c.mesh) return test(c.shape);
+        if (glm::determinant(glm::mat3(c.world)) == 0) return;
+        const glm::mat4 toLocal = glm::inverse(c.world);
+        c.mesh->tree().along(toLocal * glm::vec4(origin, 1), glm::mat3(toLocal) * d, best.distance, [&](int i) {
+            glm::vec3 p[3];
+            for (int k = 0; k < 3; ++k) p[k] = c.world * glm::vec4(c.mesh->corner(i, k), 1);
+            if (const Shape s = triangle(p[0], p[1], p[2]); s.normal != glm::vec3(0)) test(s);
+        });
     });
     return best;
+}
+
+std::vector<std::pair<glm::vec3, glm::vec3>> Physics::outline(Scene& scene, Entity& entity) {
+    std::vector<std::pair<glm::vec3, glm::vec3>> lines;
+    auto* collider = entity.get<ColliderComponent>();
+    if (!collider) return lines;
+    const Placed placed = place(scene, entity, *collider);
+    const Shape& s = placed.shape;
+    if (collider->shape == ColliderComponent::Shape::Mesh) {
+        if (!placed.mesh) return lines;
+        const auto& p = placed.mesh->positions();
+        for (const auto& [a, b] : placed.mesh->edges())
+            lines.emplace_back(placed.world * glm::vec4(p[a], 1), placed.world * glm::vec4(p[b], 1));
+    } else if (s.kind == Shape::Kind::Box) {
+        const int corners = scene.is2D ? 4 : 8;
+        auto corner = [&](int i) {
+            return s.center + s.axes * (s.half * glm::vec3(i & 1 ? 1 : -1, i & 2 ? 1 : -1, scene.is2D ? 0 : i & 4 ? 1 : -1));
+        };
+        for (int i = 0; i < corners; ++i)
+            for (int bit = 1; bit < corners; bit *= 2)
+                if (!(i & bit)) lines.emplace_back(corner(i), corner(i | bit));
+    } else {
+        // Circles around each axis. Along the spine they come apart into halves.
+        constexpr int parts = 40;
+        for (int axis = scene.is2D ? 2 : 0; axis < 3; ++axis)
+            for (int i = 0; i < parts; ++i) {
+                auto ring = [&](float n) {
+                    const float angle = 6.2831853f * n / parts;
+                    return s.axes[(axis + 1) % 3] * std::cos(angle) + s.axes[(axis + 2) % 3] * std::sin(angle);
+                };
+                const glm::vec3 a = s.center + ring(float(i)) * s.radius, b = s.center + ring(i + 1.f) * s.radius;
+                const float end = glm::dot(ring(i + .5f), s.axes[1]) < -1e-3f ? -1.f : 1.f;
+                lines.emplace_back(a + s.spine * end, b + s.spine * end);
+                if (axis == 1 && s.spine != glm::vec3(0)) lines.emplace_back(a - s.spine, b - s.spine);
+            }
+        if (s.spine != glm::vec3(0))
+            for (int axis = 0; axis < (scene.is2D ? 1 : 3); axis += 2)
+                for (const float side : {-s.radius, s.radius})
+                    lines.emplace_back(s.center + s.axes[axis] * side - s.spine, s.center + s.axes[axis] * side + s.spine);
+    }
+    return lines;
 }
 
 void Physics::prepare(Scene& scene) {
@@ -271,6 +159,13 @@ void Physics::prepare(Scene& scene) {
 }
 
 void Physics::interpolate(Scene& scene, float alpha) {
+    // A callback may have moved a body since the last step. It stays there.
+    scene.forEach<RigidBodyComponent>([](Entity& e, RigidBodyComponent& body) {
+        const glm::vec3 position = e.worldPosition();
+        if (!body.placed || close(position, body.current)) return;
+        body.previous = body.current = position;
+        body.cameOut = glm::vec4(0);
+    });
     scene.forEach<RigidBodyComponent>([alpha](Entity& e, RigidBodyComponent& body) {
         if (!body.placed) return;
         body.shown = glm::mix(body.previous, body.current, alpha);
@@ -297,21 +192,64 @@ void Physics::step(Scene& scene, float dt) {
         glm::vec3 velocity = c.velocity, acceleration = c.kinematic ? glm::vec3(0) : gravity * c.gravityScale;
         if (flat) velocity.z = acceleration.z = 0;
         if (!c.kinematic) velocity = (velocity + acceleration * dt) / (1 + std::max(c.damping, 0.f) * dt);
-        c.grounded = false;
         bodyOf[&e] = static_cast<int>(bodies.size());
         bodies.push_back({&e, &c, e.worldPosition(), velocity, c.kinematic ? 0 : 1 / std::max(c.mass, .001f), acceleration});
     });
-    forEachShape(scene, [&](Entity& e, const ColliderComponent& c, const Shape& shape) {
-        Item item{&e, &c, -1, shape, {}, {}};
-        // A collider moves with the nearest body above it.
-        for (const Entity* above = &e; above && item.body < 0; above = above->parent())
-            if (auto it = bodyOf.find(above); it != bodyOf.end()) item.body = it->second;
-        const glm::vec3 extent{item.shape.extent({1, 0, 0}), item.shape.extent({0, 1, 0}),
-                               flat ? 1 : item.shape.extent({0, 0, 1})};
+    // A collider moves with the nearest body above it.
+    auto bodyAbove = [&](const Entity* e) {
+        for (; e; e = e->parent())
+            if (auto it = bodyOf.find(e); it != bodyOf.end()) return it->second;
+        return -1;
+    };
+    std::vector<Walker> walkers;
+    for (size_t i = 0; i < bodies.size(); ++i) {
+        RigidBodyComponent& c = *bodies[i].component;
+        const auto* character = bodies[i].entity->get<CharacterComponent>();
+        const bool stood = std::exchange(c.grounded, false);
+        const Entity* ground = scene.findByUuid(std::exchange(c.ground, 0));
+        c.groundVelocity = c.groundNormal = glm::vec3(0);
+        if (!character || c.kinematic || pull == 0) continue;
+        Walker w{static_cast<int>(i)};
+        w.lift = std::max(character->stepHeight, 0.f);
+        w.level = std::cos(glm::radians(std::clamp(character->maxSlope, 0.f, 89.f)));
+        Body& body = bodies[i];
+        // Standing, its velocity is relative to the ground.
+        if (const int g = stood ? bodyAbove(ground) : -1; g >= 0) w.carried = bodies[g].component->velocity;
+        w.walking = stood && glm::dot(c.velocity, up) < .1f;
+        if (w.walking) {
+            // Weight would only pull it down the slope it stands on.
+            body.velocity -= up * glm::dot(body.velocity, up);
+            body.pull = glm::vec3(0);
+        }
+        w.wish = body.velocity - up * glm::dot(body.velocity, up);
+        w.ahead = glm::length(w.wish) * dt * std::sqrt(1 - w.level * w.level) / w.level;
+        w.reach = w.walking ? w.lift + w.ahead : 0;
+        body.velocity += w.carried;
+        body.walker = static_cast<int>(walkers.size());
+        walkers.push_back(w);
+    }
+    forEachCollider(scene, [&](const Placed& placed) {
+        Item item{&placed.entity, &placed.collider, bodyAbove(&placed.entity), placed.shape, {}, placed.mesh, placed.world};
         // Bodies can be pushed faster than they started, so leave some room.
-        const glm::vec3 travel = item.body < 0 ? glm::vec3(0) : glm::abs(bodies[item.body].velocity) * dt * 1.5f;
-        item.lo = item.shape.center - extent - travel - .05f;
-        item.hi = item.shape.center + extent + travel + .05f;
+        glm::vec3 room(.05f);
+        if (item.body >= 0) {
+            const Body& body = bodies[item.body];
+            room += glm::abs(body.velocity) * dt * 1.5f;
+            if (body.walker >= 0 && !item.mesh && !placed.collider.trigger) {
+                Walker& w = walkers[body.walker];
+                room += glm::abs(up) * (w.lift + w.reach);
+                if (w.item < 0 || item.entity == body.entity) {
+                    w.item = static_cast<int>(items.size());
+                    if (item.shape.kind == Shape::Kind::Round) item.shape.spine = up * glm::length(item.shape.spine);
+                    w.raised = raised(item.shape, up, w.lift);
+                    w.lift = 2 * glm::dot(w.raised.center - item.shape.center, up);
+                }
+            }
+        }
+        item.box = item.shape.bounds();
+        if (flat) item.box.lo.z = item.box.hi.z = 0;
+        item.box.lo -= room;
+        item.box.hi += room;
         items.push_back(item);
     });
 
@@ -350,7 +288,7 @@ void Physics::step(Scene& scene, float dt) {
     // ---- find pairs that may touch ----------------------------------------
     std::vector<int> order(items.size());
     for (size_t i = 0; i < order.size(); ++i) order[i] = static_cast<int>(i);
-    std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return items[a].lo.x < items[b].lo.x; });
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return items[a].box.lo.x < items[b].box.lo.x; });
     struct Pair {
         int a, b;
         bool trigger;
@@ -358,8 +296,10 @@ void Physics::step(Scene& scene, float dt) {
         bool met = false; // touched at any point of this step
         glm::vec3 normal{0};
         float time = 0;
+        int walker = -1;    // a character against something it cannot move
+        bool steps = false; // whose lowest part passes, to climb it
     };
-    std::vector<Pair> pairs;
+    std::vector<Pair> pairs, meshes;
     // Through a portal, a body does not touch the wall or anything behind it.
     auto behindPortal = [&](const Item& through, const Item& other) {
         if (through.opening < 0) return false;
@@ -367,22 +307,33 @@ void Physics::step(Scene& scene, float dt) {
         return glm::dot(other.shape.center - o.center, o.normal) + other.shape.extent(o.normal) <= portalGap;
     };
     for (size_t i = 0; i < order.size(); ++i)
-        for (size_t k = i + 1; k < order.size() && items[order[k]].lo.x <= items[order[i]].hi.x; ++k) {
+        for (size_t k = i + 1; k < order.size() && items[order[k]].box.lo.x <= items[order[i]].box.hi.x; ++k) {
             const int a = std::min(order[i], order[k]), b = std::max(order[i], order[k]);
             const Item &p = items[a], &q = items[b];
             if (p.body == q.body) continue; // both static, or parts of one body
-            if (p.lo.y > q.hi.y || q.lo.y > p.hi.y) continue;
-            if (!flat && (p.lo.z > q.hi.z || q.lo.z > p.hi.z)) continue;
-            if (behindPortal(p, q) || behindPortal(q, p)) continue;
-            pairs.push_back({a, b, p.collider->trigger || q.collider->trigger});
+            if (!p.box.overlaps(q.box) || (p.mesh && q.mesh)) continue;
+            const bool trigger = p.collider->trigger || q.collider->trigger;
+            if (p.mesh || q.mesh) meshes.push_back({p.mesh ? b : a, p.mesh ? a : b, trigger});
+            else if (!behindPortal(p, q) && !behindPortal(q, p)) pairs.push_back({a, b, trigger});
         }
+    std::sort(meshes.begin(), meshes.end(), [](const Pair& x, const Pair& y) { return std::tie(x.a, x.b) < std::tie(y.a, y.b); });
+    for (const Pair& pair : meshes) {
+        const Item mesh = items[pair.b]; // copies, since the list grows
+        const Aabb box = items[pair.a].box;
+        forEachTriangle(*mesh.mesh, mesh.world, box, [&](const Shape& shape) {
+            Item triangle{mesh.entity, mesh.collider, mesh.body, shape, {}};
+            if (behindPortal(items[pair.a], triangle)) return;
+            pairs.push_back({pair.a, static_cast<int>(items.size()), pair.trigger});
+            items.push_back(triangle);
+        });
+    }
     // Four blocks stand in for the wall around the opening.
     for (size_t i = 0; i < realItems; ++i) {
         if (items[i].opening < 0) continue;
         const Opening& o = openings[items[i].opening];
         constexpr float width = 2;
         for (int side = 0; side < 4; ++side) {
-            Item frame{o.entry, &frameCollider, -1, {}, {}, {}};
+            Item frame{o.entry, &frameCollider, -1, {}, {}};
             frame.frame = true;
             const bool horizontal = side < 2;
             const float sign = side % 2 ? 1.f : -1.f;
@@ -400,12 +351,71 @@ void Physics::step(Scene& scene, float dt) {
 
     auto velocity = [&](int item) { return items[item].body < 0 ? glm::vec3(0) : bodies[items[item].body].velocity; };
     auto inverseMass = [&](int item) { return items[item].body < 0 ? 0.f : bodies[items[item].body].inverseMass; };
+    auto walkerOf = [&](int item) {
+        const int body = items[item].body, walker = body < 0 ? -1 : bodies[body].walker;
+        return walker >= 0 && walkers[walker].item == item ? walker : -1;
+    };
+    for (Pair& pair : pairs) {
+        const bool first = inverseMass(pair.b) == 0;
+        pair.walker = pair.trigger || (!first && inverseMass(pair.a) > 0) ? -1 : walkerOf(first ? pair.a : pair.b);
+        if (pair.walker < 0) continue;
+        // Walls and slopes that are too steep have to stop its feet as well.
+        const Walker& w = walkers[pair.walker];
+        const Shape &self = items[w.item].shape, &other = items[first ? pair.b : pair.a].shape;
+        glm::vec3 face = other.normal;
+        if (other.kind != Shape::Kind::Triangle) face = separation(self, other, flat).normal;
+        if (other.kind == Shape::Kind::Box) {
+            int side = 0;
+            for (int i = 1; i < 3; ++i)
+                if (std::abs(glm::dot(other.axes[i], face)) > std::abs(glm::dot(other.axes[side], face))) side = i;
+            face = other.axes[side];
+        }
+        const float rise = std::abs(glm::dot(face, up)), top = glm::dot(other.center - self.center, up) + other.extent(up);
+        const bool low = top + self.extent(up) <= w.lift + w.ahead + slop;
+        pair.steps = rise >= w.level || (low && (rise < .1f || other.kind == Shape::Kind::Round));
+    }
+    auto shapeIn = [&](const Pair& pair, int item) -> const Shape& {
+        return pair.steps && walkers[pair.walker].item == item ? walkers[pair.walker].raised : items[item].shape;
+    };
+    auto sweepPair = [&](const Pair& pair, const glm::vec3& relative) {
+        return sweep(shapeIn(pair, pair.a), shapeIn(pair, pair.b), relative, dt, flat);
+    };
+    // The normal as the character sees it, away from the other side.
+    auto towardsWalker = [&](const Pair& pair, const glm::vec3& normal) {
+        return walkers[pair.walker].item == pair.a ? normal : -normal;
+    };
+    // Is this the edge of a step it cannot climb? `down` is how far below its
+    // raised shape it touches.
+    auto tooHigh = [&](const Walker& w, const Shape& other, const glm::vec3& n, float down) {
+        const float round = w.raised.kind == Shape::Kind::Round ? w.raised.radius * (1 - glm::dot(n, up)) : 0;
+        return round - down > w.ahead + .01f && !faces(other, n);
+    };
+    // Makes a character approach along the normal more slowly by `amount`.
+    auto divert = [&](const Pair& pair, const glm::vec3& normal, float amount) {
+        const Walker& w = walkers[pair.walker];
+        glm::vec3& v = bodies[w.body].velocity;
+        const glm::vec3 n = towardsWalker(pair, normal);
+        const float rise = glm::dot(n, up), steep = std::sqrt(std::max(1 - rise * rise, 0.f));
+        // Ground lifts it and does not make it slide.
+        if (rise >= w.level && !(pair.steps && tooHigh(w, items[w.item == pair.a ? pair.b : pair.a].shape, n, 0))) {
+            v += up * (amount / rise);
+            return;
+        }
+        if (steep > .1f && (w.walking || rise > 0)) { // walls, also slanted ones, stop it without lifting it
+            const glm::vec3 back = (n - up * rise) / steep;
+            const float into = -glm::dot(v - velocity(w.item == pair.a ? pair.b : pair.a), back);
+            const float stop = w.walking ? amount / steep : std::clamp(into, 0.f, amount / steep);
+            v += back * stop;
+            amount -= stop * steep;
+        }
+        v += n * std::max(amount, 0.f);
+    };
     auto push = [&](const Pair& pair, const glm::vec3& impulse) {
         if (int i = items[pair.a].body; i >= 0) bodies[i].velocity += impulse * bodies[i].inverseMass;
         if (int i = items[pair.b].body; i >= 0) bodies[i].velocity -= impulse * bodies[i].inverseMass;
     };
     auto test = [&](Pair& pair) {
-        const Hit hit = sweep(items[pair.a].shape, items[pair.b].shape, velocity(pair.a) - velocity(pair.b), dt, flat);
+        const Hit hit = sweepPair(pair, velocity(pair.a) - velocity(pair.b));
         if (hit.found) {
             const float speed = -glm::dot(velocity(pair.a) - velocity(pair.b), hit.normal);
             if (!pair.met) pair.normal = hit.normal, pair.speed = std::max(speed, 0.f);
@@ -431,7 +441,7 @@ void Physics::step(Scene& scene, float dt) {
         upcoming.clear();
         for (Pair& pair : pairs) {
             if (pair.trigger || inverseMass(pair.a) + inverseMass(pair.b) == 0) continue;
-            const Hit hit = sweep(items[pair.a].shape, items[pair.b].shape, velocity(pair.a) - velocity(pair.b), dt, flat);
+            const Hit hit = sweepPair(pair, velocity(pair.a) - velocity(pair.b));
             if (!hit.found) continue;
             pair.time = hit.time;
             upcoming.push_back(&pair);
@@ -449,6 +459,11 @@ void Physics::step(Scene& scene, float dt) {
             const float wanted = pair->bounce > 0 ? pair->bounce : along * hit.time / dt;
             const float impulse = (wanted - along) / mass;
             if (impulse <= 0) continue;
+            if (pair->walker >= 0) { // without friction: the script decides how it stops
+                divert(*pair, hit.normal, wanted - along);
+                changed = true;
+                continue;
+            }
             push(*pair, hit.normal * impulse);
             // Friction comes from surfaces that carry weight. Walls have none,
             // so characters that push against them do not stick.
@@ -480,11 +495,13 @@ void Physics::step(Scene& scene, float dt) {
         const int below = lower(*pair), above = below == pair->a ? pair->b : pair->a;
         if (!solid(below) || inverseMass(above) == 0) continue;
         Body& body = bodies[items[above].body];
-        const Hit hit = sweep(items[pair->a].shape, items[pair->b].shape, velocity(pair->a) - velocity(pair->b), dt, flat);
+        const Hit hit = sweepPair(*pair, velocity(pair->a) - velocity(pair->b));
         if (hit.found) {
             const float along = glm::dot(velocity(pair->a) - velocity(pair->b), hit.normal);
-            if (const float change = along * hit.time / dt - along; change > 0)
-                body.velocity += hit.normal * (above == pair->a ? change : -change);
+            if (const float change = along * hit.time / dt - along; change > 0) {
+                if (pair->walker >= 0) divert(*pair, hit.normal, change);
+                else body.velocity += hit.normal * (above == pair->a ? change : -change);
+            }
         }
         body.supported = true;
     }
@@ -493,18 +510,26 @@ void Physics::step(Scene& scene, float dt) {
     std::vector<glm::vec3> moved(bodies.size());
     for (size_t i = 0; i < bodies.size(); ++i)
         moved[i] = bodies[i].incoming * bodies[i].bouncedAt + bodies[i].velocity * (dt - bodies[i].bouncedAt);
-    auto shape = [&](int item) {
-        Shape s = items[item].shape;
-        if (items[item].body >= 0) s.center += moved[items[item].body];
+    auto motion = [&](int item) { return items[item].body < 0 ? glm::vec3(0) : moved[items[item].body]; };
+    auto at = [&](Shape s, int item) {
+        s.center += motion(item);
         return s;
     };
+    // The velocities of a character may not have settled between a slope and a
+    // ceiling. It must not leave the level all the same.
+    for (const Pair& pair : pairs) {
+        if (pair.walker < 0) continue;
+        const Hit hit = sweepPair(pair, (motion(pair.a) - motion(pair.b)) / dt);
+        const float beyond = -glm::dot(motion(pair.a) - motion(pair.b), hit.normal) * (1 - hit.time / dt);
+        if (hit.found && beyond > .02f) moved[walkers[pair.walker].body] *= hit.time / dt;
+    }
     // Resolve overlap that velocities cannot explain, such as spawning inside
     // something, a little at a time.
     for (int pass = 0; pass < 4; ++pass)
         for (const Pair& pair : pairs) {
             float a = inverseMass(pair.a), b = inverseMass(pair.b);
             if (pair.trigger || a + b == 0) continue;
-            const auto s = separation(shape(pair.a), shape(pair.b), flat);
+            const auto s = separation(at(shapeIn(pair, pair.a), pair.a), at(shapeIn(pair, pair.b), pair.b), flat);
             if (s.distance >= -slop) continue;
             const float tilt = glm::dot(s.normal, up);
             if (tilt > .6f && a > 0 && b > 0 && solid(pair.b)) b = 0;
@@ -514,18 +539,89 @@ void Physics::step(Scene& scene, float dt) {
             if (int i = items[pair.b].body; i >= 0) moved[i] -= correction * b;
         }
 
+    // ---- characters -----------------------------------------------------------
+    // What a body stands on, the most level of several.
+    auto stand = [&](int body, int item, const glm::vec3& normal) {
+        RigidBodyComponent& c = *bodies[body].component;
+        if (c.grounded && glm::dot(c.groundNormal, up) >= glm::dot(normal, up)) return;
+        c.grounded = true;
+        c.ground = items[item].entity->uuid();
+        c.groundNormal = normal;
+        c.groundVelocity = velocity(item);
+    };
+    struct Support {
+        Pair* pair;
+        glm::vec3 normal;
+        float rise, down; // how far below the raised shape
+    };
+    std::vector<Support> supports;
+    for (size_t i = 0; i < walkers.size(); ++i) {
+        const Walker& w = walkers[i];
+        if (w.item < 0) continue;
+        // Lower the raised shape onto whatever is below, up to its real feet
+        // or, walking, further down a step or slope.
+        const Shape feet = at(w.raised, w.item);
+        const float most = w.lift + w.reach + .01f;
+        supports.clear();
+        for (Pair& pair : pairs) {
+            if (pair.walker != static_cast<int>(i) || !pair.steps) continue;
+            const int other = w.item == pair.a ? pair.b : pair.a;
+            const Hit hit = sweep(feet, at(items[other].shape, other), -up * most, 1, flat);
+            if (const float rise = glm::dot(hit.normal, up); hit.found && rise > .15f)
+                supports.push_back({&pair, hit.normal, rise, hit.time * most});
+        }
+        std::stable_sort(supports.begin(), supports.end(), [](const Support& x, const Support& y) { return x.down < y.down; });
+        const bool level = std::any_of(supports.begin(), supports.end(), [&](const Support& s) { return s.rise >= w.level; });
+        for (const Support& s : supports) {
+            const int other = w.item == s.pair->a ? s.pair->b : s.pair->a;
+            const Item& ground = items[other];
+            // The edge of a step counts while walking up or down it. At a
+            // cliff there is no lower ground, so the character falls.
+            const bool edge = !ground.frame && !faces(ground.shape, s.normal);
+            const float falling = glm::dot(velocity(other) - velocity(w.item), up);
+            const bool jumping = !w.walking && falling < -.1f;
+            if (jumping && (edge || s.down >= w.lift)) continue; // only a hill that rises faster
+            if (s.rise < w.level && !(edge && (level || glm::dot(w.wish, s.normal) < -1e-3f))) continue;
+            if ((w.walking || s.rise < w.level) && tooHigh(w, ground.shape, s.normal, s.down)) continue;
+            glm::vec3 way = up * (w.lift - s.down);
+            if (s.down < w.lift) // no room above to climb: stay where it was
+                for (const Pair& pair : pairs) {
+                    if (pair.walker != static_cast<int>(i)) continue;
+                    const int item = w.item == pair.a ? pair.b : pair.a;
+                    const Hit hit = sweep(feet, at(items[item].shape, item), way, 1, flat);
+                    if (!hit.found || glm::dot(hit.normal, up) >= -.15f) continue;
+                    way = w.carried * dt - moved[w.body];
+                    break;
+                }
+            moved[w.body] += way;
+            if (jumping) break;
+            if (!s.pair->met) {
+                s.pair->met = true;
+                s.pair->normal = w.item == s.pair->a ? s.normal : -s.normal;
+                s.pair->speed = std::max(falling, 0.f);
+            }
+            bodies[w.body].velocity += up * falling;
+            stand(w.body, other, s.rise >= w.level ? s.normal : up);
+            break;
+        }
+    }
+
     // ---- report ---------------------------------------------------------------
     std::map<std::pair<uint64_t, uint64_t>, Contact> now;
     for (const Pair& pair : pairs) {
-        const auto s = separation(shape(pair.a), shape(pair.b), flat);
+        const auto s = separation(at(items[pair.a].shape, pair.a), at(items[pair.b].shape, pair.b), flat);
         const bool touches = s.distance <= (pair.trigger ? 0 : touchDistance);
         if (!touches && !pair.met) continue;
         const Item &a = items[pair.a], &b = items[pair.b];
         const glm::vec3 normal = pair.met ? pair.normal : s.normal;
-        if (!b.frame) now[{a.entity->uuid(), b.entity->uuid()}] = {pair.trigger, normal, pair.speed};
-        if (pair.trigger || !touches) continue;
-        if (a.body >= 0 && glm::dot(s.normal, up) > .6f) bodies[a.body].component->grounded = true;
-        if (b.body >= 0 && glm::dot(s.normal, up) < -.6f) bodies[b.body].component->grounded = true;
+        if (!b.frame) { // a mesh or tilemap touches with several parts: keep the hardest contact
+            const auto [it, fresh] = now.try_emplace({a.entity->uuid(), b.entity->uuid()}, Contact{pair.trigger, normal, pair.speed});
+            if (!fresh && pair.speed > it->second.speed) it->second = {pair.trigger, normal, pair.speed};
+        }
+        if (pair.trigger || !touches || pair.walker >= 0) continue;
+        auto enough = [&](int body) { return bodies[body].walker < 0 ? .6f : walkers[bodies[body].walker].level; };
+        if (a.body >= 0 && glm::dot(s.normal, up) > enough(a.body)) stand(a.body, pair.b, s.normal);
+        if (b.body >= 0 && glm::dot(s.normal, up) < -enough(b.body)) stand(b.body, pair.a, -s.normal);
     }
     using Type = ContactEvent::Type;
     for (const auto& [ids, contact] : touching_)
@@ -540,6 +636,10 @@ void Physics::step(Scene& scene, float dt) {
         RigidBodyComponent& c = *bodies[i].component;
         c.previous = bodies[i].position;
         c.velocity = bodies[i].velocity;
+        if (bodies[i].walker >= 0 && c.grounded) {
+            c.velocity -= c.groundVelocity;
+            c.velocity -= up * glm::dot(c.velocity, up);
+        }
         c.current = c.shown = bodies[i].position + moved[i];
         c.placed = true;
         c.cameOut = glm::vec4(0);
@@ -554,7 +654,10 @@ void Physics::step(Scene& scene, float dt) {
             const glm::mat4 passage = portalPassage(*o.entry, *o.exit);
             c.previous = passage * glm::vec4(c.previous, 1);
             c.current = c.shown = passage * glm::vec4(c.current, 1);
-            c.velocity = glm::mat3(passage) * c.velocity;
+            c.velocity = glm::mat3(passage) * bodies[i].velocity;
+            // On the level it walks on. Otherwise it flies out.
+            c.grounded = c.grounded && std::abs(glm::dot(c.velocity, up)) < .1f;
+            c.ground = 0;
             const glm::mat4 out = o.exit->worldPose();
             c.cameOut = glm::vec4(glm::vec3(out[2]), -glm::dot(glm::vec3(out[2]), glm::vec3(out[3])));
             Entity& e = *bodies[i].entity;
@@ -566,6 +669,10 @@ void Physics::step(Scene& scene, float dt) {
             break;
         }
     }
+    // A body below another one has been dragged along.
+    for (const Body& body : bodies)
+        if (const glm::vec3 at = body.component->current; body.entity->parent() && body.entity->worldPosition() != at)
+            body.entity->setWorldPosition(at);
 }
 
 } // namespace vke

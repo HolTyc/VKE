@@ -7,6 +7,7 @@
 #include "Audio.hpp"
 #include "Entity.hpp"
 #include "Input.hpp"
+#include "Navigation.hpp"
 #include "Physics.hpp"
 #include "Portal.hpp"
 #include "Scene.hpp"
@@ -32,7 +33,7 @@ class Network;
 
 // Bumped whenever Script / ScriptRegistry layout changes; the editor refuses
 // to load a scripts.so built against a different ABI.
-inline constexpr uint32_t VKE_SCRIPT_ABI = 7;
+inline constexpr uint32_t VKE_SCRIPT_ABI = 8;
 
 // Base class for game scripts. Subclass it, override the lifecycle hooks and
 // expose inspector-editable members with VKE_SCRIPT / VKE_PROPERTY:
@@ -95,6 +96,7 @@ public:
     void request(Entity& target, const std::string& what) const;
     Input&      input() const;              // named actions: input().pressed("jump")
     Physics&    physics() const;
+    Navigation& navigation() const;         // ways through the level: navigation().find(...)
     Audio&      audio() const;              // audio().play("assets/hit.wav")
     // The rigid body that moves this entity: its own or the nearest above it.
     RigidBodyComponent* body() const;

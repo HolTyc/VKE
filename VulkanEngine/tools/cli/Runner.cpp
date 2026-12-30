@@ -12,6 +12,7 @@
 #include <vke/SceneSerializer.hpp>
 #include <vke/ScriptHost.hpp>
 #include <vke/ScriptSchema.hpp>
+#include <vke/Senses.hpp>
 #include <vke/Test.hpp>
 
 #include <dlfcn.h>
@@ -216,8 +217,10 @@ public:
         if (request_.contains("out") && request_.at("mode") == "shot") out = request_.at("out").get<std::string>();
         const std::string view = request_.value("view", "");
         auto capture = [&](const fs::path& path, const std::string& angle) {
-            tools::picture(*this, path, request_.value("entity", ""), angle);
-            shots_.push_back({{"time", time()}, {"file", path.string()}, {"view", angle}});
+            json info = tools::picture(*this, path, {request_.value("entity", ""), angle, request_.value("cut", json()),
+                                                     request_.value("ids", false)});
+            info.update({{"time", time()}, {"file", path.string()}, {"view", angle}});
+            shots_.push_back(std::move(info));
         };
         if (view == "all") {
             for (const std::string angle : {"front", "side", "top"})
@@ -252,6 +255,23 @@ public:
         if (request_.at("mode") == "shot") shot("scene");
     }
 
+    json ask() {
+        load(request_.value("scene", ""));
+        run(request_.at("duration").get<float>());
+        scene().forEach<MeshRendererComponent>([](Entity&, MeshRendererComponent& mr) {
+            if (mr.mesh) mr.meshSource = mr.mesh->source; // scripts may have changed it
+        });
+        scene().forEach<ScriptComponent>([&](Entity&, ScriptComponent& sc) {
+            for (auto& slot : sc.slots) scripts_.captureProps(slot);
+        });
+        json question = request_.at("question");
+        question["gravity"] = glm::length(physics().gravity);
+        json answer = vke::ask(scene(), question);
+        if (!answer.contains("ok")) answer["ok"] = true;
+        answer["time"] = time();
+        return answer;
+    }
+
     json report(const std::string& error) {
         json state = json::array();
         for (const auto& e : scene().entities()) {
@@ -261,6 +281,11 @@ public:
             if (auto* b = e->get<RigidBodyComponent>()) {
                 item["velocity"] = vector(b->velocity);
                 item["grounded"] = b->grounded;
+                if (auto* ground = scene().findByUuid(b->ground)) item["ground"] = ground->name;
+            }
+            if (auto* agent = e->get<NavAgentComponent>()) {
+                constexpr const char* states[]{"idle", "moving", "arrived", "no path"};
+                item["navigation"] = {{"state", states[int(agent->state)]}, {"problem", agent->problem}};
             }
             if (auto* c = e->get<ScriptComponent>())
                 for (auto& slot : c->slots) {
@@ -320,6 +345,7 @@ json execute(const json& request) {
     config.height = std::clamp(request.value("height", 540), 64, 4096);
     Game game(config, settings, request);
     game.start();
+    if (mode == "ask") return game.ask();
     try {
         if (mode == "probe") {
             game.load({});

@@ -24,19 +24,18 @@ glm::mat4 portalPassage(const Entity& entry, const Entity& exit) {
 Entity* portalBetween(Scene& scene, const glm::vec3& from, const glm::vec3& to) {
     Entity* nearest = nullptr;
     float best = 1;
-    for (const auto& e : scene.entities()) {
-        const auto* portal = e->get<PortalComponent>();
-        if (!portal || !portalExit(scene, *e)) continue;
-        const glm::mat4 local = glm::inverse(e->worldPose());
+    scene.forEach<PortalComponent>([&](Entity& e, PortalComponent& portal) {
+        if (!portalExit(scene, e)) return;
+        const glm::mat4 local = glm::inverse(e.worldPose());
         const glm::vec3 a = local * glm::vec4(from, 1), b = local * glm::vec4(to, 1);
-        if (a.z < 0 || b.z >= 0) continue;
+        if (a.z < 0 || b.z >= 0) return;
         const float t = a.z / (a.z - b.z);
         const glm::vec3 at = glm::mix(a, b, t);
-        const glm::vec2 half = portal->size * .5f;
-        if (std::abs(at.x) > half.x || std::abs(at.y) > half.y || t > best) continue;
+        const glm::vec2 half = portal.size * .5f;
+        if (std::abs(at.x) > half.x || std::abs(at.y) > half.y || t > best) return;
         best = t;
-        nearest = e.get();
-    }
+        nearest = &e;
+    });
     return nearest;
 }
 

@@ -33,7 +33,7 @@ FetchContent_Declare(json
 FetchContent_MakeAvailable(imgui tinyobjloader json)
 
 # cgltf (single header) for binary glTF (.glb) models. Download only — the
-# implementation is compiled inside engine/src/scene/Mesh.cpp.
+# implementation is compiled inside engine/src/scene/CollisionMesh.cpp.
 FetchContent_Declare(cgltf
     GIT_REPOSITORY https://github.com/jkuhlmann/cgltf.git
     GIT_TAG        v1.14
@@ -110,7 +110,8 @@ file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS
     ${PROJECT_SOURCE_DIR}/engine/src/serial/*.cpp
     ${PROJECT_SOURCE_DIR}/engine/src/tools/*.cpp)
 foreach(name IN ITEMS core/Core core/File core/Input core/Trace scene/Scene
-                      scene/Physics scene/Portal script/ScriptHost script/ScriptSchema script/GameProcess
+                      scene/Physics scene/Portal scene/CollisionMesh scene/Shapes scene/Navigation
+                      script/ScriptHost script/ScriptSchema script/GameProcess
                       net/Lockstep game/SpriteAnimation)
     list(APPEND CORE_SOURCES ${PROJECT_SOURCE_DIR}/engine/src/${name}.cpp)
 endforeach()
@@ -118,7 +119,8 @@ list(REMOVE_ITEM VKE_SOURCES ${CORE_SOURCES})
 add_library(vke-core-objects OBJECT ${CORE_SOURCES})
 target_include_directories(vke-core-objects PUBLIC ${PROJECT_SOURCE_DIR}/engine/include)
 target_compile_definitions(vke-core-objects PUBLIC GLM_FORCE_RADIANS GLM_FORCE_DEPTH_ZERO_TO_ONE)
-target_link_libraries(vke-core-objects PUBLIC nlohmann_json::nlohmann_json Threads::Threads ${CMAKE_DL_LIBS})
+target_include_directories(vke-core-objects PRIVATE ${cgltf_SOURCE_DIR}) # reads level meshes
+target_link_libraries(vke-core-objects PUBLIC tinyobjloader nlohmann_json::nlohmann_json Threads::Threads ${CMAKE_DL_LIBS})
 if(TARGET glm::glm)
     target_link_libraries(vke-core-objects PUBLIC glm::glm)
 endif()

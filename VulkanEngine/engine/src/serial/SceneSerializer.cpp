@@ -120,6 +120,10 @@ int dropOutsideReferences(json& entities) {
 
 } // namespace
 
+SceneSerializer::SceneSerializer(Scene& scene, std::filesystem::path root) : scene_(scene), root_(std::move(root)) {
+    scene_.assetRoot = root_;
+}
+
 // --------------------------------------------------------------------- write
 
 std::filesystem::path SceneSerializer::resolve(const std::string& path) const {

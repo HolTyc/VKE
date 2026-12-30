@@ -371,6 +371,13 @@ struct Check {
             } else if (type(value, "object", path)) {
                 fields(value, schema[key]["fields"], path, key);
                 relationship(key, value, path);
+                if (key == "collider" && text(value, "shape") == "mesh") {
+                    auto source = text(value, "mesh");
+                    if (source.empty() && item.contains("meshRenderer")) source = text(item["meshRenderer"], "mesh");
+                    if (!source.starts_with("model:") && !structureOnly)
+                        error("invalid-mesh", path + "/mesh", "A mesh collider needs a model.",
+                              "Use model:<file>. For primitives, choose shape box or sphere.");
+                }
             }
         }
     }

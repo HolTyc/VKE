@@ -23,6 +23,7 @@ Network& Script::network() const {
 
 Input& Script::input() const { return app_->input(); }
 Physics& Script::physics() const { return app_->physics(); }
+Navigation& Script::navigation() const { return app_->navigation(); }
 Audio& Script::audio() const { return app_->audio(); }
 
 RigidBodyComponent* Script::body() const {
