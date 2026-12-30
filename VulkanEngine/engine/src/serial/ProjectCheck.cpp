@@ -16,8 +16,11 @@
 #include <limits>
 #include <map>
 #include <numeric>
+#include <regex>
 #include <set>
+#include <sstream>
 #include <unordered_set>
+#include <utility>
 
 namespace vke {
 namespace fs = std::filesystem;
@@ -112,6 +115,7 @@ struct Check {
     std::unordered_set<uint64_t> ids;
     std::map<uint64_t, uint64_t> parents;
     std::map<std::string, Prefab> prefabs;
+    std::set<std::string> multiplayerScripts; // checked already
     bool structureOnly = false;
 
     void error(const std::string& code, const std::string& path, const std::string& message,
@@ -120,6 +124,12 @@ struct Check {
                       {"path", path}, {"message", message}, {"suggestion", suggestion}};
         if (!entity.is_null()) issue["entity"] = entity;
         issues.push_back(std::move(issue));
+    }
+
+    void warning(const std::string& code, const std::string& path, const std::string& message,
+                 const std::string& suggestion) {
+        error(code, path, message, suggestion);
+        issues.back()["severity"] = "warning";
     }
 
     json parse(const fs::path& relative) {
@@ -515,6 +525,67 @@ struct Check {
             if (e.contains("prefab")) {
                 if (!structureOnly) inspectPrefab(e, false);
             } else components(e, "");
+        }
+        entity = nullptr;
+        if (scripts.is_object() && !structureOnly) multiplayer(root["entities"]);
+    }
+
+    // Every computer runs the scripts of a networked entity, but only its owner
+    // may decide. Reports the first line that forgets to ask who that is.
+    void authority(const std::string& name) {
+        const auto desc = scripts.find(name);
+        if (desc == scripts.end() || !multiplayerScripts.insert(name).second) return;
+        const fs::path source = project / text(*desc, "file");
+        std::string code;
+        if (!readFile(source, code)) return;
+        static const std::regex decides(
+            R"(input\(\)\s*\.|\bkeyDown\(|\bmouseButtonDown\(|->velocity\s*[-+*]?=|)"
+            R"(\btransform\(\)\.(position|rotation)(\.[xyz])?\s*[-+*]?=[^=]|destroyEntity\(entity\(\))");
+        std::istringstream lines(code);
+        int number = 0, found = 0;
+        for (std::string line; std::getline(lines, line);) {
+            ++number;
+            line = line.substr(0, line.find("//"));
+            if (line.find("mine()") != std::string::npos) return;
+            if (!found && std::regex_search(line, decides)) found = number;
+        }
+        if (!found) return;
+        const auto scene = std::exchange(file, fs::absolute(source).lexically_normal().lexically_relative(
+                                                   fs::absolute(project).lexically_normal()));
+        warning("no-authority", "", name + " controls a networked entity on every player's computer.",
+                "Start with: if (!mine()) return; Use request() to ask the owner. See vke docs multiplayer.");
+        issues.back()["line"] = found;
+        file = scene;
+    }
+
+    void multiplayer(const json& entities) {
+        std::map<uint64_t, const json*> byId;
+        for (const auto& e : entities) byId[idFrom(e["id"])] = &e;
+        for (const auto& e : entities) {
+            identify(e);
+            bool networked = e.contains("network"), above = false;
+            for (auto id = idFrom(text(e, "parent")); id && byId.contains(id) && !above;
+                 id = idFrom(text(*byId[id], "parent"))) above = byId[id]->contains("network");
+            if (networked && e.contains("parent") && assetKind(file) == AssetKind::Prefab)
+                warning("network-part", "/network", "Only the top entity of a prefab can be networked.",
+                        "Move the network component there. The rest of the prefab follows it.");
+            if (!e.contains("scripts") || !e["scripts"].is_array()) continue;
+            for (const auto& slot : e["scripts"]) {
+                const auto name = slot.is_object() ? text(slot, "type") : "";
+                const auto desc = scripts.find(name);
+                if (desc == scripts.end()) continue;
+                if (networked || above) {
+                    authority(name);
+                    continue;
+                }
+                const json fields = desc->value("fields", json::object());
+                for (const auto& [field, spec] : fields.items()) {
+                    if (!spec.value("sync", false)) continue;
+                    warning("not-networked", "/scripts", name + "." + field + " is marked VKE_SYNC, but this entity is not networked.",
+                            "Add \"network\": {} to it, or to the top entity of its prefab.");
+                    break;
+                }
+            }
         }
         entity = nullptr;
     }

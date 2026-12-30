@@ -51,7 +51,7 @@
       "collider": {"shape": "sphere", "radius": 0.36, "friction": 0}
     },
     {"id": "000000000000f119", "name": "Rock",
-      "transform": {"position": [5.2, 2.7, 0], "rotation": [0, 0, 20], "scale": [1.6, 1.28, 1]},
+      "transform": {"position": [2.7, 2.9, 0], "rotation": [0, 0, 20], "scale": [1.6, 1.28, 1]},
       "sprite": {"texture": "assets/rock.png", "layer": 1},
       "collider": {"shape": "sphere", "radius": 0.36, "friction": 0}
     },

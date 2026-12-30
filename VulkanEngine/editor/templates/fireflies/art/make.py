@@ -55,17 +55,17 @@ def pond():
     small = Image.new("RGB", (160, 90))
     for y in range(90):
         for x in range(160):
-            d = min(1, math.hypot((x - 104) / 105, (y - 30) / 78))
+            d = min(1, math.hypot((x - 118) / 112, (y - 30) / 78))
             top, low = (32, 104, 116), (7, 26, 50)
             small.putpixel((x, y), tuple(round(a + (b - a) * d ** .8) for a, b in zip(top, low)))
     image = small.resize((w * S, h * S), Image.BICUBIC).convert("RGBA")
     # The moon and its broken reflection.
-    image = Image.alpha_composite(image, glow(w, h, [(890, 190, 120, (190, 226, 214, 70))], 60))
+    image = Image.alpha_composite(image, glow(w, h, [(1010, 190, 120, (190, 226, 214, 70))], 60))
     layer, draw = canvas(w, h)
-    disc(draw, 890, 190, 46, (232, 244, 222, 150))
+    disc(draw, 1010, 190, 46, (232, 244, 222, 150))
     for i in range(9):
         y, width = 262 + i * 17, 40 - i * 3 + random.randint(-7, 7)
-        x = 890 + random.randint(-9, 9)
+        x = 1010 + random.randint(-9, 9)
         draw.rounded_rectangle([(x - width) * S, y * S, (x + width) * S, (y + 5) * S], 3 * S, fill=(214, 236, 218, 95 - i * 9))
     # Ripples.
     for _ in range(46):
@@ -177,8 +177,13 @@ def rings():
 
 
 def firefly():
-    image = glow(128, 128, [(64, 64, 30, (255, 214, 92, 150))], 12)
-    image = Image.alpha_composite(image, glow(128, 128, [(64, 64, 14, (255, 238, 150, 255))], 5))
+    halo = Image.new("L", (128, 128))
+    for y in range(128):
+        for x in range(128):
+            near = max(0, 1 - math.hypot(x - 63.5, y - 63.5) / 63)
+            halo.putpixel((x, y), round(235 * near ** 2.1))
+    image = Image.new("RGBA", (128 * S, 128 * S), (255, 214, 96, 255))
+    image.putalpha(halo.resize(image.size, Image.BICUBIC))
     draw = ImageDraw.Draw(image)
     for side in (-1, 1):
         draw.ellipse([(64 + side * 11 - 9) * S, 50 * S, (64 + side * 11 + 9) * S, 61 * S], fill=(224, 246, 255, 170))

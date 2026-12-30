@@ -179,11 +179,13 @@ ScriptHost::Build ScriptHost::build(const fs::path& project, const fs::path& lib
         return result;
     }
     fs::create_directories(objects, ec);
-    std::string oldFlags, error;
-    if (!readFile(objects / "flags", oldFlags) || oldFlags != flags) {
+    // Objects remember where their sources are, so a copied project starts anew.
+    const std::string made = flags + "\n" + fs::absolute(project).string();
+    std::string before, error;
+    if (!readFile(objects / "flags", before) || before != made) {
         fs::remove_all(objects, ec);
         fs::create_directories(objects, ec);
-        writeFileAtomic(objects / "flags", flags, error);
+        writeFileAtomic(objects / "flags", made, error);
     }
 
     struct Unit {
