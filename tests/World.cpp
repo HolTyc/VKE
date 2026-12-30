@@ -4,10 +4,13 @@
 
 #include "scene/Shapes.hpp"
 
+#include <vke/Assets.hpp>
 #include <vke/File.hpp>
+#include <vke/GameProcess.hpp>
 #include <vke/Navigation.hpp>
 #include <vke/Physics.hpp>
 #include <vke/Portal.hpp>
+#include <vke/ProjectCheck.hpp>
 #include <vke/Scene.hpp>
 #include <vke/SceneSerializer.hpp>
 #include <vke/ScriptHost.hpp>
@@ -18,6 +21,7 @@
 #include <functional>
 #include <map>
 #include <random>
+#include <set>
 #include <string>
 #include <unistd.h>
 
@@ -958,6 +962,86 @@ void senses() {
     questions();
     levels();
 }
+// ------------------------------------------------------------------- project
+
+// The new components in files, and pictures of a real project.
+int project() {
+    Model m;
+    m.quad({-9, 0, -9}, {-9, 0, 9}, {9, 0, 9}, {9, 0, -9});
+    m.save("ground.obj");
+    std::string error;
+    json scene = json::parse(R"({"version": 2, "entities": [
+        {"id": "0000000000000001", "name": "Ground", "transform": {}, "collider": {"shape": "mesh"},
+         "meshRenderer": {"mesh": "model:ground.obj"}},
+        {"id": "0000000000000002", "name": "Walker", "transform": {"position": [-2, 1, 0]}, "rigidBody": {},
+         "collider": {"shape": "capsule", "radius": 0.3, "height": 1.5}, "character": {"stepHeight": 0.2},
+         "navAgent": {"speed": 4, "target": {"entity": "0000000000000003"}},
+         "meshRenderer": {"mesh": "primitive:cube"}},
+        {"id": "0000000000000003", "name": "Goal", "transform": {"position": [6, 0.5, 0]}, "meshRenderer": {"mesh": "primitive:sphere"}},
+        {"id": "0000000000000004", "name": "Camera", "transform": {"position": [0, 6, 9], "rotation": [-35, 0, 0]}, "camera": {}},
+        {"id": "0000000000000005", "name": "Below", "transform": {"position": [0, -3, 0]}, "meshRenderer": {"mesh": "primitive:cube"}}]})");
+    auto save = [&] {
+        check(writeFileAtomic(scratch / "scenes/main.scene", scene.dump(), error), "Write a scene");
+        return checkProject(scratch, json::object());
+    };
+    fs::create_directories(scratch / "scenes");
+    check(writeFileAtomic(scratch / "project.json", R"({"name": "World", "dimension": "3D"})", error), "Write a project");
+    check(save().empty(), "Accept capsules, meshes, characters and agents");
+    Scene read;
+    SceneSerializer io(read, scratch);
+    check(io.loadFromFile(scratch / "scenes/main.scene", error) && io.warnings().empty(), "Load them");
+    const auto* c = read.findByName("Walker")->get<ColliderComponent>();
+    check(c->shape == ColliderComponent::Shape::Capsule && c->height == 1.5f && read.findByName("Walker")->has<CharacterComponent>(), "with their values");
+    const auto again = json::parse(io.serialize());
+    check(again["entities"][0]["collider"]["shape"] == "mesh" && !again["entities"][0]["collider"].contains("height") &&
+              again["entities"][1]["navAgent"]["target"]["entity"] == "0000000000000003", "Save them");
+    check(renameReferences(R"({"entities": [{"collider": {"shape": "mesh", "mesh": "model:a.obj"}}]})", "a.obj", "b.obj").find("model:b.obj") != std::string::npos,
+          "Follow a renamed file");
+    scene["entities"][0]["collider"]["mesh"] = "model:gone.obj";
+    scene["entities"][4]["collider"] = {{"shape", "mesh"}};
+    scene["entities"][1]["character"]["maxSlope"] = 120;
+    std::string codes;
+    for (const auto& issue : save()) codes += issue["code"].get<std::string>() + " ";
+    check(codes == "missing-asset out-of-range invalid-mesh ", "Report a missing file, a wrong value and a mesh without a model");
+    scene["entities"][0]["collider"].erase("mesh");
+    scene["entities"][4].erase("collider");
+    scene["entities"][1]["character"]["maxSlope"] = 45;
+    save();
+
+    const auto shot = [&](json request) {
+        request.update({{"mode", "shot"}, {"out", (scratch / "out.png").string()}, {"width", 320}, {"height", 180}});
+        return runGame(scratch, request, 60);
+    };
+    json result = shot({{"ids", true}, {"duration", 4}});
+    if (!result.value("ok", false)) {
+        const auto why = result.value("error", "");
+        std::cerr << "Cannot draw: " << why << "\n";
+        check(why.find("Vulkan") != std::string::npos, "Take a picture");
+        return 77;
+    }
+    json agent;
+    for (const auto& e : result["entities"]) if (e["name"] == "Walker") agent = e;
+    check(agent["navigation"]["state"] == "arrived" && agent["ground"] == "Ground" && near(agent["position"][0], 6, .6f),
+          "An agent from a scene file follows its target in a game");
+    const json picture = result["pictures"][0];
+    std::map<std::string, int> pixels;
+    std::set<std::string> colors;
+    int all = 0;
+    for (const auto& e : picture["entities"]) pixels[e["name"]] = e["pixels"], colors.insert(e["color"]), all += int(e["pixels"]);
+    check(pixels.size() == 3 && colors.size() == 3 && pixels["Ground"] > 5000 && pixels["Goal"] > 10 && all < 320 * 180,
+          "A color for each entity, with its size");
+    check(picture["hidden"] == json::array({"Below"}), "and a list of the hidden ones");
+    result = shot({{"ids", true}, {"view", "top"}});
+    const json top = result["pictures"][0];
+    // The ground is 18 units wide, and something 3 units below it is not seen.
+    json ground;
+    for (const auto& e : top["entities"]) if (e["name"] == "Ground") ground = e;
+    const float wide = (int(ground["box"][2]) - int(ground["box"][0]) + 1) * top["unitsPerPixel"].get<float>();
+    check(near(wide, 18, .3f) && top["up"] == "-z", "Measure in a picture from above");
+    result = runGame(scratch, {{"mode", "ask"}, {"duration", 4}, {"question", {{"ask", "distance"}, {"entities", {"Walker", "Goal"}}}}}, 60);
+    check(result["ok"] == true && near(result["centers"], .5f, .3f), "Ask while the game runs");
+    return 0;
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -968,6 +1052,7 @@ int main(int argc, char** argv) {
         {"callbacks", callbacks}, {"shapes", shapesSuite}, {"characters", characters}, {"navigation", navigation}, {"senses", senses}};
     for (const auto& [name, run] : suites)
         if (suite.empty() || suite == name) run();
+    const int skipped = suite.empty() || suite == "project" ? project() : 0;
     fs::remove_all(scratch);
-    return failures ? 1 : 0;
+    return failures ? 1 : skipped;
 }

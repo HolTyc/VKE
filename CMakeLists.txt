@@ -28,8 +28,10 @@ if(BUILD_TESTING AND TARGET vke-editor)
         VKE_EDITOR_TEMPLATE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/VulkanEngine/editor/templates"
         VKE_TEST_MODEL="${CMAKE_CURRENT_SOURCE_DIR}/VulkanEngine/projects/shooter/assets/models/kaykit/Knight.glb")
     target_link_libraries(world-tests PRIVATE vke-core)
-    foreach(suite IN ITEMS callbacks shapes characters navigation senses)
+    add_dependencies(world-tests vke-runner)
+    foreach(suite IN ITEMS callbacks shapes characters navigation senses project)
         add_test(NAME world_${suite} COMMAND world-tests ${suite})
+        set_tests_properties(world_${suite} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
     endforeach()
 
     # Drives the real editor with synthetic input, without opening a window.
