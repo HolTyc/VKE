@@ -151,9 +151,10 @@ public:
         playing_ = true;
         checkScripts();
     }
-    // An exception stops only one script in a game, but the whole playtest.
+    // An exception stops only one script in a game, but the whole playtest. The
+    // editor's trial looks for what the editor would not survive.
     void checkScripts() const {
-        if (!scriptError_.empty()) throw std::runtime_error(scriptError_);
+        if (!scriptError_.empty() && request_.at("mode") != "probe") throw std::runtime_error(scriptError_);
     }
 
     void set(const std::string& key, float value, bool pulse) override {

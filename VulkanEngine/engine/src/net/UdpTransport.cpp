@@ -56,7 +56,10 @@ public:
         setsockopt(fd_, SOL_SOCKET, SO_BROADCAST, &on, sizeof(on));
         if (host) {
             for (int i = 0; i < kGamePortCount; ++i)
-                if (bind(uint16_t(kGamePortFirst + i))) return true;
+                if (bind(uint16_t(kGamePortFirst + i))) {
+                    std::fprintf(stderr, "[net] listening on UDP port %d\n", kGamePortFirst + i);
+                    return true;
+                }
             std::fprintf(stderr, "[net] all discovery ports busy - hosting anyway, LAN PIN discovery "
                                  "will not find this host (rendezvous/direct join still work)\n");
         }
