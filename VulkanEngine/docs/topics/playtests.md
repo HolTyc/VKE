@@ -26,6 +26,7 @@ vke test Platform --json    # those with "Platform" in the name
 - A failed `expect` reports your text, the time, the positions of the entities the test asked for, and a picture.
 - Runs are repeatable: fixed steps, fixed seed, repeatable ids. Use `vke::random()` in scripts, never the clock or `rand()`.
 - `press`, `hold` and `release` take an action or any binding, such as `press("Enter")` or `press("PadA")` for menus.
+- `moveMouse(dx, dy)` queues relative motion in window pixels, positive right and down. Moves add together until the next step. The cursor starts at (0, 0) on `load()`. To click the center of the default 960×540 window, use `moveMouse(480, 270); press("MouseLeft"); run(1.f / 60);` with capture off.
 - Do not move and describe in one call: in `expect(walk(), "at " + where())` the text may be built before the walk. Store the result first.
 - A helper function shared by tests takes the test: `void walk(vke::Test& t) { t.hold("move_x", 1); t.run(1); }`, called with `walk(*this)`.
 - Play with the same input a person has. A test that moves the player directly proves nothing.
@@ -34,15 +35,18 @@ vke test Platform --json    # those with "Platform" in the name
 
 ## Quick experiments
 
-`vke play --input run.json` needs no C++. It reports events, final positions, script values and warnings.
+`vke play --input run.json` needs no C++. It reports events, final positions, script values and warnings. See `vke schema timeline` for the event fields.
 
 ```json
 {"duration": 3, "events": [
   {"at": 0.0, "hold": "move_x", "value": 1},
+  {"at": 0.2, "moveMouse": [100, -50]},
   {"at": 0.6, "press": "jump"},
   {"at": 1.0, "shot": "mid-jump"},
   {"at": 1.4, "release": "move_x"}]}
 ```
+
+Each event has a time in seconds and one operation. Use separate events at the same time to move and press a mouse button. Advance at least one step before taking a picture of the result. The same file works with `vke shot --input run.json`.
 
 ## Pictures
 

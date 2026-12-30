@@ -35,7 +35,25 @@ float read(const Window& window, const GLFWgamepadstate* pad, const std::string&
 
 } // namespace
 
+void Input::resetMouse(const Window& window) {
+    window.cursorPos(lastMouse_.x, lastMouse_.y);
+    captured_ = window.cursorCaptured();
+    haveMouse_ = true;
+    mouseDelta_ = fixedMouseDelta_ = {};
+}
+
 void Input::poll(const Window& window) {
+    // GLFW may warp the cursor when capture changes. A replay never warps.
+    if (!haveMouse_ || (captured_ != window.cursorCaptured() && !window.hasVirtualCursor())) {
+        resetMouse(window);
+    } else {
+        glm::dvec2 position;
+        window.cursorPos(position.x, position.y);
+        mouseDelta_ = glm::vec2(position - lastMouse_);
+        fixedMouseDelta_ += mouseDelta_;
+        lastMouse_ = position;
+    }
+
     GLFWgamepadstate pad;
     bool found = false;
     for (int id = GLFW_JOYSTICK_1; !source && !found && id <= GLFW_JOYSTICK_LAST; ++id)

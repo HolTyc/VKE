@@ -109,17 +109,28 @@ struct SpriteAnimationComponent : Component {
 // Coordinates in the UI start at the top left of the game viewport. At an
 // anchor of (1,0) the widget's top right corner follows the view's top right.
 struct UIComponent : Component {
-    std::string kind = "text"; // text, image, button or bar
+    std::string kind = "text"; // text, image, button, bar or panel
     std::string text, texturePath;
     std::shared_ptr<Texture> texture;
     glm::vec2 anchor{.5f}, offset{0}, size{200, 48};
-    glm::vec4 color{1}, background{.12f, .18f, .26f, 1};
+    uint64_t follow = 0; // Attach the widget's anchor to this entity's projected origin.
+    glm::vec4 color{1}, background{0};
+    glm::vec4 outline{0}, shadow{0};
+    float outlineWidth = 1.5f;
+    glm::vec2 shadowOffset{2, 2};
     float fontSize = 24, value = 1; // value fills a bar from 0 to 1
     int order = 0; // drawing and focus order, lowest first
     bool visible = true, enabled = true;
 
+    glm::vec4 defaultBackground() const {
+        return kind == "text" || kind == "image" ? glm::vec4(0) : glm::vec4(.12f, .18f, .26f, 1);
+    }
+
     // Runtime only. clicked is true for one update, from mouse, key or pad.
     bool clicked = false, focused = false, hovered = false;
+    bool focusRequested = false, automaticFocus = false;
+    // Applied before the next keyboard/gamepad input, without clicking.
+    void focus() { focusRequested = kind == "button" && visible && enabled; }
     glm::vec2 topLeft(glm::vec2 viewport) const {
         return (viewport - size) * anchor + offset;
     }

@@ -39,7 +39,7 @@ template <class Visit>
 void components(Visit visit) {
     visit.template operator()<Transform>("transform", "Transform", "Pose relative to the parent.");
     visit.template operator()<SpriteComponent>("sprite", "Sprite", "A textured or solid rectangle in a 2D scene.");
-    visit.template operator()<UIComponent>("ui", "Game UI", "Anchored text, image, button or bar.");
+    visit.template operator()<UIComponent>("ui", "Game UI", "Anchored text, image, button, bar or panel.");
     visit.template operator()<SpriteAnimationComponent>("animation", "Sprite Animation", "Sprite sheet and named clips.");
     visit.template operator()<TilemapComponent>("tilemap", "Tilemap", "Rows of characters and a matching tile legend.");
     visit.template operator()<CameraFollowComponent>("follow", "Camera Follow", "Track an entity within world limits.");
@@ -210,16 +210,32 @@ inline void each(AudioSourceComponent& c, auto visit) {
 }
 
 inline void each(UIComponent& c, auto visit) {
-    static constexpr const char* kinds[] = {"text", "image", "button", "bar"};
-    visit(Field{"kind", "Kind", "Type of widget.", {.choices = kinds}}, c.kind);
-    visit(Field{"text", "Text", "Display text or button label."}, c.text);
+    static constexpr const char* kinds[] = {"text", "image", "button", "bar", "panel"};
+    // The kind is visited first on load and in the Inspector. Keep custom
+    // colors, and let an explicit background below override the default.
+    const auto previous = c.defaultBackground();
+    visit(Field{"kind", "Kind", "Type of widget. Call focus() on a visible, enabled button to select it.", {.choices = kinds}}, c.kind);
+    if (previous != c.defaultBackground() && c.background == previous) c.background = c.defaultBackground();
+    const bool label = c.kind == "text" || c.kind == "button";
+    visit(Field{"text", "Text", "Display text or button label.", {.visible = label}}, c.text);
     visit(Field{"texture", "Texture", "Image file.", {.widget = Widget::Custom, .asset = "image"}}, c.texturePath);
-    visit(Field{"anchor", "Anchor", "Position in the view from top left to bottom right.", {"", 0, 1, .01f}}, c.anchor);
+    visit(Field{"follow", "Follow", "Attach to this entity's world position. Hide when the target is missing or out of view.",
+                {.omitDefault = true}}, c.follow);
+    visit(Field{"anchor", "Anchor", "Point on the widget attached to the same point in the view or to the followed entity.", {"", 0, 1, .01f}}, c.anchor);
     visit(Field{"offset", "Offset", "Displacement from the anchor.", {"px", -unlimited, unlimited, 1}}, c.offset);
     visit(Field{"size", "Size", "Width and height.", {"px", 1, unlimited, 1}}, c.size);
-    visit(Field{"color", "Color", "Foreground RGBA.", {"", 0, 1, .01f, Widget::Color}}, c.color);
-    visit(Field{"background", "Background", "Background RGBA of buttons and bars.", {"", 0, 1, .01f, Widget::Color}}, c.background);
-    visit(Field{"fontSize", "Font Size", "Text size.", {"px", 1, 512, .5f}}, c.fontSize);
+    visit(Field{"color", "Color", "Foreground RGBA.", {.min = 0, .max = 1, .widget = Widget::Color, .visible = c.kind != "panel"}}, c.color);
+    visit(Field{"background", "Background", "Fill RGBA. Transparent by default for text, dark for buttons, bars and panels.",
+                {.min = 0, .max = 1, .widget = Widget::Color, .visible = c.kind != "image"}}, c.background);
+    visit(Field{"fontSize", "Font Size", "Text size.", {.unit = "px", .min = 1, .max = 512, .step = .5f, .visible = label}}, c.fontSize);
+    visit(Field{"outline", "Outline", "Text outline RGBA. Zero alpha disables it.",
+                {.min = 0, .max = 1, .widget = Widget::Color, .omitDefault = true, .visible = label}}, c.outline);
+    visit(Field{"outlineWidth", "Outline Width", "Thickness around each letter.",
+                {.unit = "px", .min = 0, .max = 8, .step = .25f, .omitDefault = true, .visible = label && c.outline.a > 0}}, c.outlineWidth);
+    visit(Field{"shadow", "Shadow", "Text shadow RGBA. Zero alpha disables it.",
+                {.min = 0, .max = 1, .widget = Widget::Color, .omitDefault = true, .visible = label}}, c.shadow);
+    visit(Field{"shadowOffset", "Shadow Offset", "Distance right and down from the text.",
+                {.unit = "px", .step = 1, .omitDefault = true, .visible = label && c.shadow.a > 0}}, c.shadowOffset);
     visit(Field{"value", "Value", "Bar fill fraction.",
                 {.min = 0, .max = 1, .widget = Widget::Slider, .visible = c.kind == "bar"}}, c.value);
     visit(Field{"order", "Order", "Lower ones are drawn and focused first. May be negative."}, c.order);

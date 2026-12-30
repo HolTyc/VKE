@@ -148,6 +148,11 @@ bool Window::mouseButtonDown(int glfwButton) const {
 }
 
 void Window::cursorPos(double& x, double& y) const {
+    if (virtualCursor_) {
+        x = virtualX_;
+        y = virtualY_;
+        return;
+    }
     glfwGetCursorPos(window_, &x, &y);
 }
 

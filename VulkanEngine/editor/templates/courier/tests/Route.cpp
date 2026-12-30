@@ -2,6 +2,16 @@
 
 using vke::UIComponent;
 
+VKE_TEST(ClickStart) {
+    load();
+    moveMouse(322, 274); // Center of Start in the 960 × 540 playtest window.
+    run(1.f / 60);
+    expect(entity("Start").get<UIComponent>()->hovered, "Mouse reaches Start");
+    press("MouseLeft");
+    run(.1f);
+    expect(entity("Route").get<UIComponent>()->text.starts_with("01"), "Click starts the first delivery");
+}
+
 // The entire trip uses the same keys as a human. No direct moves or scene
 // loads after the title, so a broken gap, trigger or button fails the test.
 VKE_TEST(NightShift) {

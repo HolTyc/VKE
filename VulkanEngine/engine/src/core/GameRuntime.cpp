@@ -61,6 +61,7 @@ void GameRuntime::start(const std::string& scene) {
     app_.physics().reset();
     app_.navigation().reset();
     app_.input().reset();
+    app_.input().resetMouse(app_.window());
     app_.session().clear();
     app_.pendingScene_.clear();
     const auto& renderer = app_.renderer();
@@ -90,7 +91,7 @@ void GameRuntime::pollButtons() {
         buttons.click = uiInput_.pressed("click");
     }
     const auto size = app_.window().windowExtent();
-    updateButtons(app_.scene(), {float(size.width), float(size.height)}, buttons);
+    updateButtons(app_.scene(), {float(size.width), float(size.height)}, buttons, app_.renderer().cameraOverride());
 }
 
 void GameRuntime::update(float dt) {
@@ -146,6 +147,7 @@ void GameRuntime::switchScene() {
     app_.physics().reset();
     app_.navigation().reset();
     app_.input().reset();
+    app_.input().resetMouse(app_.window());
     scripts_.instantiate(app_.scene());
     trace("scene", file);
     app_.network().clearCallbacks();

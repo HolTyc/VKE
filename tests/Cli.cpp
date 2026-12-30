@@ -208,8 +208,23 @@ void killed(const fs::path& dir) {
     std::cout << stopped << " commands killed, " << finished << " finished first\n";
 }
 
+void mouseLook(const fs::path& dir) {
+    const auto project = create(dir, "firstperson");
+    const auto timeline = dir / "look.json";
+    write(timeline, R"({"duration":0.11666667,"events":[{"at":0,"moveMouse":[80,-25]},{"at":0,"moveMouse":[20,-25]}]})");
+    const auto native = vke(project, {"test", "MouseLook"});
+    const auto replay = vke(project, {"play", "--input", timeline.string()});
+    check(native.at("ok") && replay.at("ok"), "Run captured mouse look in a native test and a timeline");
+    check(native.at("tests").at(0).at("entities") == replay.at("entities"), "The camera and player end in the same pose");
+    write(timeline, R"([{"at":0,"moveMouse":[10]}])");
+    const auto bad = vke(project, {"play", "--input", timeline.string()});
+    check(!bad.at("ok") && bad.at("error").get<std::string>().find("[dx, dy]") != std::string::npos,
+          "Malformed motion reports the required pair of offsets");
+}
+
 // Small things that cost agents time when they made games.
 void details(const fs::path& dir) {
+    mouseLook(dir);
     const auto project = create(dir, "pickup");
     check(read(project / "AGENTS.md").find("`" + tool.string() + "`") != std::string::npos, "A project elsewhere names the whole path of the tool");
     const auto repository = fs::path(VKE_TEMPLATES).parent_path().parent_path().parent_path();

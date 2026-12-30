@@ -22,7 +22,7 @@ namespace {
 constexpr auto usage = R"(vke [--project DIR] COMMAND [--json]
   new DIR [--template NAME | --2d]       scaffold a game (default pickup, --2d for empty 2D)
   check | build                           validate or compile project code
-  schema [COMPONENT|SCRIPT] | docs [TOPIC]
+  schema [COMPONENT|SCRIPT|timeline] | docs [TOPIC]
   scene list | get [NAME|ID ...] | edit JSON   [--scene scenes/main.scene]
   shot [--at SEC] [--width N --height N] [--entity NAME] [--view front|side|top|all] [--cut off|N] [--ids] [--out FILE.png]
   ask distance A B | size A | below A|X,Y,Z | visible [A|X,Y,Z]   [--at SEC]
@@ -166,6 +166,19 @@ json run(const Options& op, const fs::path& dir) {
     const bool project = fs::is_regular_file(root / "project.json");
     if (command == "schema") {
         op.require(1, 2, {"timeout"});
+        if (sub == "timeline") {
+            return {{"name", sub}, {"schema", {
+                {"description", "An input file for play or shot. Use an array of events or an object with events, duration, scene and seed."},
+                {"events", {{"type", "array"}, {"description", "Each event has at (seconds) and one operation. Equal times keep file order."},
+                    {"fields", {
+                        {"at", {{"type", "number"}, {"unit", "s"}, {"min", 0}, {"max", 3600}}},
+                        {"press", {{"type", "string"}}}, {"hold", {{"type", "string"}}}, {"release", {{"type", "string"}}},
+                        {"value", {{"type", "number"}, {"min", -1}, {"max", 1}}},
+                        {"moveMouse", {{"type", "vec2"}, {"unit", "px"}, {"description", "Relative motion [right, down] on the next step."}}},
+                        {"shot", {{"type", "string"}}}
+                    }}}}
+            }}};
+        }
         const auto& components = vke::componentSchema();
         if (components.contains(sub)) return {{"name", sub}, {"schema", components.at(sub)}};
         auto scripts = json::object();

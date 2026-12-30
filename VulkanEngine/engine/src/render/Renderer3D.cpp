@@ -6,7 +6,7 @@
 #include "vke/Tilemap.hpp"
 
 #include "vke/Window.hpp"
-#include "SpriteBatch.h"
+#include "CameraView.hpp"
 #include "SpritePipeline.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -318,11 +318,7 @@ void Renderer3D::renderSprites(Scene& scene, Entity* camera) {
             });
     }
 
-    Camera2D view;
-    if (camera) {
-        view.Position = glm::vec2(camera->worldMatrix(true)[3]);
-        view.OrthoSize = std::max(0.01f, camera->get<CameraComponent>()->orthoSize);
-    }
+    const auto view = spriteCamera(camera);
     auto cmd = currentCommandBuffer();
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, spritePipeline_->GetHandle());
     spriteBatch_->Begin(cmd, frameIndex_, spritePipeline_->GetLayout(), view, sceneAspect_);

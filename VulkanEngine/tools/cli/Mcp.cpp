@@ -15,7 +15,7 @@ const Tool catalog[] = {
     {"new", "Create a VKE project from a starter template or set 2d for an empty 2D scene", "dir!", "template name 2d"},
     {"check", "Validate the project, including assets and script types", "", "timeout"},
     {"build", "Compile scripts, playtests and project shaders", "", "timeout"},
-    {"schema", "Describe component or script fields, defaults and ranges", "name", ""},
+    {"schema", "Describe component or script fields, or use timeline for play and shot events", "name", ""},
     {"docs", "List topics or read a short engine topic", "topic", ""},
     {"scene list", "Outline entities in a scene", "", "scene"},
     {"scene get", "Read entities by names or hexadecimal IDs", "entities", "scene"},
@@ -78,7 +78,7 @@ json schema(const Tool& tool) {
             property = {{"type","number"}};
         else if (key == "width" || key == "height" || key == "seed") property = {{"type","integer"}};
         else property = {{"type","string"}};
-        if (key == "input") property["description"] = "Path to a project input timeline JSON file";
+        if (key == "input") property["description"] = "Path to an input timeline JSON file. For mouse movement use {\"at\":0,\"moveMouse\":[dx,dy]} in events.";
     }
     return {{"type","object"}, {"properties", properties}, {"required", required}, {"additionalProperties",false}};
 }

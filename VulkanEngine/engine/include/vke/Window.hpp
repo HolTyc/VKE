@@ -54,6 +54,13 @@ public:
     bool keyDown(int glfwKey) const;
     bool mouseButtonDown(int glfwButton) const;
     void cursorPos(double& x, double& y) const;
+    // Playtest coordinates also reach scripts using window() and UI hit tests.
+    void setVirtualCursor(double x, double y) {
+        virtualCursor_ = true;
+        virtualX_ = x;
+        virtualY_ = y;
+    }
+    bool hasVirtualCursor() const { return virtualCursor_; }
 
     // Hides the cursor and locks it to the window (mouse-look controllers).
     // The editor releases the capture whenever Play stops.
@@ -64,6 +71,8 @@ public:
 
 private:
     GLFWwindow* window_ = nullptr;
+    bool virtualCursor_ = false;
+    double virtualX_ = 0, virtualY_ = 0;
     bool resized_ = false;
     // Last windowed geometry, restored when leaving fullscreen.
     int windowedX_ = 100, windowedY_ = 100, windowedW_ = 1280, windowedH_ = 720;

@@ -624,7 +624,9 @@ bool EditorGUI::drawComponentFields(Application& app, Entity& target, float labe
                             ImGui::TextDisabled("Outer angle must cover the inner angle.");
                         if (c->type != LightComponent::Type::Point) ImGui::TextDisabled("Direction follows rotation.");
                     } else if constexpr (std::is_same_v<C, SpriteComponent> || std::is_same_v<C, UIComponent>) {
-                        changed |= textureField(c->texturePath, c->texture, std::is_same_v<C, UIComponent>);
+                        if constexpr (std::is_same_v<C, UIComponent>) {
+                            if (c->kind == "image") changed |= textureField(c->texturePath, c->texture, true);
+                        } else changed |= textureField(c->texturePath, c->texture, false);
                     } else if constexpr (std::is_same_v<C, SpriteAnimationComponent>) {
                         changed |= drawAnimationInspector(*c);
                     } else if constexpr (std::is_same_v<C, TilemapComponent>) {

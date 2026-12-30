@@ -16,7 +16,6 @@ public:
 
     void onStart() override {
         setCursorCaptured(true);
-        last_ = mousePosition();
     }
 
     // Everything that moves the body happens in fixed steps.
@@ -32,8 +31,7 @@ public:
     }
 
     void onUpdate(float dt) override {
-        const glm::vec2 mouse = mousePosition(), moved = mouse - last_;
-        last_ = mouse;
+        const glm::vec2 moved = mouseDelta();
         transform().rotation.y -= moved.x * lookSensitivity + input().axis("look_x") * stickSpeed * dt;
         for (vke::Entity* child : entity().children())
             if (child->has<vke::CameraComponent>()) {
@@ -41,9 +39,6 @@ public:
                 pitch = std::clamp(pitch - moved.y * lookSensitivity + input().axis("look_y") * stickSpeed * dt, -89.f, 89.f);
             }
     }
-
-private:
-    glm::vec2 last_{0.0f};
 
     VKE_SCRIPT(PlayerController, VKE_PROPERTY(moveSpeed), VKE_PROPERTY(sprintSpeed), VKE_PROPERTY(jump),
                VKE_PROPERTY(lookSensitivity), VKE_PROPERTY(stickSpeed))

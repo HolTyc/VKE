@@ -424,6 +424,22 @@ void inputs() {
     input.poll(window);
     check(near(input.axis("move_x"), -.4f) && !input.held("move_x"), "Analog axis");
     check(input.axis("nothing") == 0 && !input.pressed("nothing"), "Unknown actions are silent");
+    window.setVirtualCursor(100, 40);
+    input.resetMouse(window);
+    window.setVirtualCursor(120, 45);
+    input.poll(window);
+    window.setVirtualCursor(130.5, 37);
+    input.poll(window);
+    check(input.mouseDelta() == glm::vec2(10.5, -8), "Mouse delta is relative to the previous frame");
+    input.beginFixed();
+    check(input.mouseDelta() == glm::vec2(30.5, -3), "Mouse motion accumulates until the first fixed step");
+    input.endFixed();
+    input.beginFixed();
+    check(input.mouseDelta() == glm::vec2(0), "Multiple fixed steps never repeat mouse motion");
+    input.endFixed();
+    check(input.mouseDelta() == glm::vec2(10.5, -8), "The frame still sees its own movement");
+    input.poll(window);
+    check(input.mouseDelta() == glm::vec2(0), "A stationary mouse clears the frame delta");
     for (const auto& action : Input::defaults())
         for (const auto* side : {&action.positive, &action.negative})
             for (const auto& name : *side)

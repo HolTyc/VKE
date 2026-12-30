@@ -18,6 +18,9 @@ public:
     void onStart() override {
         const int player = entity().get<vke::NetworkComponent>()->owner;
         entity().get<vke::SpriteComponent>()->color = kPlayers[player % kSeats].color;
+        auto& label = *entity().get<vke::UIComponent>();
+        label.text = mine() ? "YOU" : kPlayers[player % kSeats].name;
+        label.color = kPlayers[player % kSeats].color;
         vke::log(std::string(kPlayers[player % kSeats].name) + " is in the pond");
         if (auto* marker = ring.get(scene())) marker->get<vke::SpriteComponent>()->color.a = mine() ? .55f : 0;
     }

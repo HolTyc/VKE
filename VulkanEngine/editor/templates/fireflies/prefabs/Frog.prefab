@@ -4,6 +4,8 @@
     {"id": "000000000000f201", "name": "Frog",
       "transform": {"scale": [1.2, 1.2, 1]},
       "sprite": {"texture": "assets/frog.png", "layer": 3},
+      "ui": {"follow": {"entity": "000000000000f201"}, "offset": [0, -58], "size": [86, 24],
+             "fontSize": 18, "background": [0.02, 0.08, 0.12, 0.84], "order": -1},
       "rigidBody": {"gravityScale": 0},
       "collider": {"shape": "sphere", "radius": 0.3, "friction": 0},
       "network": {"lerpRate": 18},

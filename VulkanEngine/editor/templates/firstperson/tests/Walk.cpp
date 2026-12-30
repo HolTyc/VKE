@@ -1,5 +1,16 @@
 #include <vke/Test.hpp>
 
+VKE_TEST(MouseLook) {
+    load();
+    moveMouse(80, -25);
+    moveMouse(20, -25);
+    run(1.f / 60);
+    expect(std::abs(entity("Player").transform().rotation.y + 12) < .001f, "Mouse turns right");
+    expect(std::abs(entity("Player Camera").transform().rotation.x - 6) < .001f, "Mouse looks up");
+    run(.1f);
+    expect(std::abs(entity("Player").transform().rotation.y + 12) < .001f, "No drift after one move");
+}
+
 VKE_TEST(WalkForward) {
     load();
     run(.2f);

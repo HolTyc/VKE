@@ -1,6 +1,7 @@
 #include "vke/Script.hpp"
 
 #include "vke/Application.hpp"
+#include "vke/GameUI.hpp"
 #include "vke/SceneSerializer.hpp"
 #include "vke/Trace.hpp"
 
@@ -73,6 +74,11 @@ Session& Script::session() const { return app_->session(); }
 
 void Script::drawText(const std::string& text, glm::vec2 at, float size, const glm::vec4& color) const {
     app_->drawText(text, at, size, color);
+}
+
+std::optional<glm::vec2> Script::worldToScreen(glm::vec3 position) const {
+    const auto size = window().windowExtent();
+    return vke::worldToScreen(scene(), position, {size.width, size.height}, renderer().cameraOverride());
 }
 
 bool Script::keyDown(int key) const {

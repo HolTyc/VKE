@@ -1,5 +1,7 @@
 #pragma once
 
+#include <glm/vec2.hpp>
+
 #include <functional>
 #include <string>
 #include <unordered_map>
@@ -36,9 +38,12 @@ public:
     // fixed step, so it is neither missed nor seen twice at any frame rate.
     bool pressed(const std::string& action) const;
     bool released(const std::string& action) const;
+    // Pixels right and down. Like a press, movement lasts one fixed step.
+    glm::vec2 mouseDelta() const { return fixed_ ? fixedMouseDelta_ : mouseDelta_; }
 
     // ---- engine side -------------------------------------------------------
     void poll(const Window& window); // once per frame, by Application
+    void resetMouse(const Window& window);
     void beginFixed() { fixed_ = true; }
     void endFixed();
     void reset(); // forgets presses, for a fresh start of the game
@@ -56,6 +61,9 @@ private:
     std::vector<InputAction> actions_ = defaults();
     std::unordered_map<std::string, State> states_;
     bool fixed_ = false;
+    glm::dvec2 lastMouse_{0};
+    glm::vec2 mouseDelta_{0}, fixedMouseDelta_{0};
+    bool haveMouse_ = false, captured_ = false;
 };
 
 } // namespace vke

@@ -79,9 +79,16 @@ VKE_TEST(Duel, players = 2) {
     game.enter();
     run(3 - time()); // the same moment for both, however long joining took
     expect(game.all("Frog").size() == 2, "both frogs are here");
+    for (auto* frog : game.all("Frog")) {
+        const auto* label = frog->get<vke::UIComponent>();
+        expect(label && label->follow == frog->uuid(), "each name follows its own frog");
+        expect((label->text == "YOU") == (frog == &game.frog(player())), "only the local frog is YOU");
+    }
     if (player() == 0) {
         auto* fly = entity("Firefly").script<Firefly>();
         expect(fly && fly->pond.get(scene()) == &entity("Pond"), "the host assigned the pond at spawn");
+        const auto at = fly->worldToScreen(game.frog(0).worldPosition());
+        expect(at && glm::distance(*at, glm::vec2(291, 205.2f)) < .1f, "the host starts above and left of center");
         expect(!entity("Pond").script<Firefly>(), "a missing script returns null");
     }
     game.hunt(12);

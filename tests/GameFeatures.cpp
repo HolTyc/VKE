@@ -16,6 +16,7 @@
 #include <imgui.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 
@@ -87,6 +88,126 @@ void gameUI() {
     a.visible = false;
     updateButtons(scene, size, {.accept = true});
     check(!a.clicked && b.clicked, "Hidden buttons cannot be activated");
+
+    a.visible = true;
+    b.enabled = false;
+    updateButtons(scene, size, {});
+    check(a.focused, "Only enabled button gets focus");
+    b.enabled = true;
+    updateButtons(scene, size, {.accept = true});
+    check(b.clicked && !a.clicked, "Newly enabled first choice replaces automatic focus before activation");
+    updateButtons(scene, size, {.next = true});
+    b.enabled = false;
+    updateButtons(scene, size, {});
+    b.enabled = true;
+    updateButtons(scene, size, {});
+    check(a.focused && !b.focused, "A new choice preserves player navigation");
+    b.focus();
+    updateButtons(scene, size, {.accept = true});
+    check(b.clicked && !a.clicked, "A request selects an earlier button before activation");
+    a.focus();
+    updateButtons(scene, size, {});
+    check(a.focused && !b.focused && !a.clicked, "Requesting focus does not activate a button");
+    b.focus();
+    b.visible = false;
+    updateButtons(scene, size, {});
+    b.visible = true;
+    updateButtons(scene, size, {.accept = true});
+    check(a.clicked && !b.clicked, "A hidden button discards pending focus");
+}
+
+void worldLabels() {
+    Scene scene;
+    scene.is2D = true;
+    const glm::vec2 size{1280, 720};
+    check(!worldToScreen(scene, {}, size), "No projection without a camera");
+    auto& camera = scene.createEntity("Camera");
+    auto& lens = camera.add<CameraComponent>();
+    lens.orthoSize = 7.5f;
+    auto& player = scene.createEntity("Player");
+    player.transform().position = {2, 1, 0};
+    auto& label = scene.createEntity("Name").add<UIComponent>();
+    label.kind = "button";
+    label.follow = player.uuid();
+    label.size = {80, 20};
+    label.offset = {0, -40};
+    const auto at = worldToScreen(scene, player.worldPosition(), size);
+    check(at && glm::distance(*at, {736, 312}) < .01f, "2D projection uses 48 pixels per unit at this height");
+    updateButtons(scene, size, {.click = true, .cursor = {736, 272}});
+    check(label.clicked, "The label is clickable above its target");
+    player.transform().position = {5, 3, 0};
+    camera.transform().position = {2, 1, 0};
+    updateButtons(scene, {800, 360}, {.click = true, .cursor = {472, 112}});
+    check(label.clicked, "Hit testing follows a moving player, camera and resized viewport");
+    auto& editor = scene.createEntity("Editor");
+    editor.add<CameraComponent>().primary = false;
+    editor.transform().position = player.transform().position;
+    check(worldToScreen(scene, player.worldPosition(), size, editor.id()) == size * .5f,
+          "A camera override centers the label in the editor");
+    player.transform().position.x = 100;
+    updateButtons(scene, size, {.accept = true});
+    check(!label.focused && !label.clicked, "Offscreen buttons cannot take focus");
+    scene.destroyEntity(player.id());
+    updateButtons(scene, size, {.accept = true});
+    check(!label.focused && !label.clicked, "A removed target hides its button");
+
+    scene.is2D = false;
+    lens.fov = 90;
+    lens.farClip = 10;
+    const auto front = worldToScreen(scene, {3, 2, -2}, size);
+    check(front && glm::distance(*front, {820, 180}) < .01f, "Perspective uses vertical FOV and downward screen Y");
+    check(!worldToScreen(scene, {2, 1, 2}, size) && !worldToScreen(scene, {2, 1, -.01f}, size) &&
+          !worldToScreen(scene, {2, 1, -11}, size) && !worldToScreen(scene, {2, 1, -1}, {}),
+          "Behind, near, far and empty viewport are clipped");
+    camera.transform().rotation.y = 90;
+    const auto turned = worldToScreen(scene, {0, 1, 0}, size);
+    check(turned && glm::distance(*turned, size * .5f) < .01f, "Turning the camera changes the visible direction");
+}
+
+void uiStyles(const fs::path& dir) {
+    Scene scene;
+    SceneSerializer io(scene, dir);
+    std::string error;
+    if (!io.deserialize(R"({"version":2,"entities":[
+        {"id":"0000000000000001","name":"Plain","ui":{"text":"Plain"}},
+        {"id":"0000000000000002","name":"Button","ui":{"kind":"button"}},
+        {"id":"0000000000000003","name":"Panel","ui":{"kind":"panel","background":[0,0,1,1],
+            "follow":{"entity":"0000000000000001"},"offset":[0,-40]}},
+        {"id":"0000000000000004","name":"Label","ui":{"text":"Snow","background":[0,0,0,1],
+            "outline":[1,0,0,1],"outlineWidth":2,"shadow":[0,1,0,1],"shadowOffset":[3,4]}}
+    ]})", error)) return check(false, error.c_str());
+    const auto saved = io.serialize();
+    check(!json::parse(saved)["entities"][0]["ui"].contains("outline"), "Plain labels omit unused styling");
+    check(!json::parse(saved)["entities"][0]["ui"].contains("follow"), "Fixed widgets omit the target");
+    check(io.deserialize(saved, error) && io.serialize() == saved, "UI styles round trip");
+    auto ui = [&](const char* name) { return scene.findByName(name)->get<UIComponent>(); };
+    check(ui("Plain")->background.a == 0 && ui("Button")->background.a == 1, "Only controls default to opaque backgrounds");
+    check(ui("Label")->outlineWidth == 2 && ui("Label")->shadowOffset == glm::vec2(3, 4), "Read text effect dimensions");
+    ui("Button")->visible = false;
+    check(ui("Panel")->follow == 1, "Follow reference survives serialization");
+    scene.is2D = true;
+    scene.createEntity("Camera").add<CameraComponent>().orthoSize = 7.5f;
+    scene.findByName("Plain")->transform().position = {2, 1, 0};
+    auto* context = ImGui::CreateContext();
+    ImGui::GetIO().IniFilename = nullptr;
+    ImGui::GetIO().DisplaySize = {1280, 720};
+    ImGui::GetIO().Fonts->Build();
+    ImGui::NewFrame();
+    drawGameUI(scene, {}, {1280, 720});
+    const auto& vertices = ImGui::GetBackgroundDrawList()->VtxBuffer;
+    auto drawn = [&](ImU32 color) {
+        return std::any_of(vertices.begin(), vertices.end(), [&](const ImDrawVert& v) { return v.col == color; });
+    };
+    check(drawn(IM_COL32(0,0,255,255)) && drawn(IM_COL32_BLACK), "Panel and text background draw independently");
+    const auto panel = std::find_if(vertices.begin(), vertices.end(), [](const ImDrawVert& v) {
+        return v.col == IM_COL32(0,0,255,255);
+    });
+    check(panel != vertices.end() && std::abs(panel->pos.x - 636) < .01f && std::abs(panel->pos.y - 248) < .01f,
+          "Draw the panel centered 40 pixels above the projected target");
+    check(drawn(IM_COL32(255,0,0,255)) && drawn(IM_COL32(0,255,0,255)) && drawn(IM_COL32_WHITE),
+          "Text draws the outline, shadow and foreground");
+    ImGui::EndFrame();
+    ImGui::DestroyContext(context);
 }
 
 void tiles() {
@@ -217,10 +338,12 @@ int main() {
     session();
     spriteSheets();
     gameUI();
+    worldLabels();
     tiles();
     paint();
     char scratch[] = "/tmp/vke-game-features-XXXXXX";
     if (!mkdtemp(scratch)) return 1;
+    uiStyles(scratch);
     roundTrip(scratch);
     art(scratch);
     fs::remove_all(scratch);

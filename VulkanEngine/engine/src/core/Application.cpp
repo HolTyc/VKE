@@ -117,7 +117,7 @@ void Application::drawFrame() {
             const auto ratio = ImGui::GetIO().DisplayFramebufferScale;
             if (ratio.x > 0 && ratio.y > 0)
                 drawGameUI(*scene_, {view.offset.x / ratio.x, view.offset.y / ratio.y},
-                           {view.extent.width / ratio.x, view.extent.height / ratio.y});
+                           {view.extent.width / ratio.x, view.extent.height / ratio.y}, renderer_->cameraOverride());
             drawTexts();
         }
         renderer_->renderScene(*scene_);

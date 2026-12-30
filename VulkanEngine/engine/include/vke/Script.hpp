@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -34,7 +35,7 @@ class ScriptHost;
 
 // Bumped whenever Script / ScriptRegistry layout changes; the editor refuses
 // to load a scripts.so built against a different ABI.
-inline constexpr uint32_t VKE_SCRIPT_ABI = 11;
+inline constexpr uint32_t VKE_SCRIPT_ABI = 14;
 
 // Base class for game scripts. Subclass it, override the lifecycle hooks and
 // expose inspector-editable members with VKE_SCRIPT / VKE_PROPERTY:
@@ -113,6 +114,9 @@ public:
     bool keyDown(int key) const;            // key codes: vke/Keys.hpp
     bool mouseButtonDown(int button) const;
     glm::vec2 mousePosition() const;        // cursor position in window pixels
+    // Same pixels as mousePosition(). Empty outside the camera's view.
+    std::optional<glm::vec2> worldToScreen(glm::vec3 position) const;
+    glm::vec2 mouseDelta() const { return input().mouseDelta(); }
     // Hide + lock the cursor for mouse look. Play-stop releases it automatically.
     void setCursorCaptured(bool captured) const;
     bool cursorCaptured() const;

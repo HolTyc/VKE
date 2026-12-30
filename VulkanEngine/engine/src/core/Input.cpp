@@ -118,6 +118,7 @@ void Input::sample(const std::function<float(const std::string&)>& binding) {
 
 void Input::endFixed() {
     fixed_ = false;
+    fixedMouseDelta_ = {};
     for (auto& [name, s] : states_) s.fixedPressed = s.fixedReleased = false;
 }
 
@@ -125,6 +126,8 @@ void Input::reset() {
     // Keys that are still down must not count as new presses.
     for (auto& [name, s] : states_) s.pressed = s.released = s.fixedPressed = s.fixedReleased = false;
     fixed_ = false;
+    haveMouse_ = false;
+    mouseDelta_ = fixedMouseDelta_ = {};
 }
 
 } // namespace vke

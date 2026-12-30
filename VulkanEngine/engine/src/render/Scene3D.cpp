@@ -1,5 +1,6 @@
 // Drawing a 3D scene: what is visible from where, in which order, and lit by
 // what. The rest of Renderer3D (frames, resources) is in Renderer3D.cpp.
+#include "CameraView.hpp"
 #include "PortalViews.hpp"
 #include "Shader.hpp"
 #include "ShadowMaps.hpp"
@@ -648,9 +649,7 @@ void Renderer3D::drawPortals(VkCommandBuffer cmd, const DrawList& list, View& vi
 
 void Renderer3D::renderScene(Scene& scene) {
     if (!frameStarted_) return;
-    Entity* overrideCam = cameraOverride_ ? scene.find(cameraOverride_) : nullptr;
-    if (overrideCam && !overrideCam->has<CameraComponent>()) overrideCam = nullptr;
-    Entity* camEntity = overrideCam ? overrideCam : scene.primaryCamera();
+    Entity* camEntity = sceneCamera(scene, cameraOverride_);
     if (scene.is2D) return renderSprites(scene, camEntity);
 
     globalsUsed_ = instancesUsed_ = 0;
@@ -666,14 +665,13 @@ void Renderer3D::renderScene(Scene& scene) {
     } else {
         view.ubo.view = glm::lookAt(eye, glm::vec3{0.0f}, glm::vec3{0, 1, 0});
     }
-    view.proj = glm::perspective(glm::radians(lens.fov), sceneAspect_, lens.nearClip, lens.farClip);
-    view.proj[1][1] *= -1.0f; // GLM is GL-style; Vulkan clip space flips Y
+    view.proj = perspectiveProjection(lens, sceneAspect_);
     view.ubo.proj = view.proj;
     view.ubo.camPos = glm::vec4(eye, 1.0f);
     view.ubo.ambient = glm::vec4(ambientLight, 1.0f);
     view.area = sceneRect_;
     view.frustum = Frustum(view.proj * view.ubo.view);
-    view.editor = overrideCam != nullptr;
+    view.editor = camEntity && camEntity->id() == cameraOverride_;
 
     DrawList list = collect(scene);
     if (list.sun >= 0 || !list.spots.empty()) drawShadows(list, view, lens.nearClip, lens.farClip);

@@ -215,8 +215,10 @@ These helpers are available inside every `vke::Script`:
 | `spawn(prefab, position)` | Adds an instance of a prefab. Returns null if it cannot be read. |
 | `mine()`, `request(entity, text)` | Multiplayer: who decides, and asking them. See [topics/multiplayer.md](topics/multiplayer.md). |
 | `drawText(text, at, size, color)` | Shows text for one frame. `at` runs from `{0, 0}` (top left) to `{1, 1}`. |
+| `worldToScreen(position)` | Projects a world point to window pixels from the top left. Returns an empty optional outside the camera view or without a camera. For a label that tracks an entity, set [`ui.follow`](topics/ui.md#labels-that-follow-a-player). |
 | `keyDown(code)` | True while a key is held. Include `<vke/Keys.hpp>` for key names. |
 | `mouseButtonDown(code)` | True while a mouse button is held. Include `<vke/Keys.hpp>` for mouse names. |
+| `mousePosition()`, `mouseDelta()` | Cursor position and relative movement in window pixels. Positive X goes right and positive Y goes down. Use `moveMouse(dx, dy)` in [playtests](topics/playtests.md). |
 
 Entity helpers:
 

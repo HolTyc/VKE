@@ -51,16 +51,16 @@ The [implementation report](Progress.md) collected these requests from [Lantern 
 | Status | Wish | Games | Acceptance check |
 | --- | --- | --- | --- |
 | Done | Read another entity’s [script](topics/scripts.md#sharing-values) with `entity.script<T>()` and configure a spawned prefab | Lantern, Snow Fort | A thrower sets a ball’s range before its first `onStart`. A playtest reads the same instance and gets null for an absent script. |
-| Open | Move the mouse in playtests | Crypt | Replay the same mouse deltas from a native test and a JSON timeline. Both turn a captured camera by the same amount. |
+| Done | Move the mouse in [playtests](topics/playtests.md) with `moveMouse(dx, dy)` | Crypt | `cli_details` compares the First Person template’s native `MouseLook` test with a JSON replay. Both turn a captured camera by the same amount. |
 | Open | 2D lights, shadows and tile pictures | Lantern | Select a tile from a sprite sheet, then move a light past a hedge and see its shadow move without rebaking art. |
 | Open | Keep music and other state across scene changes | Lantern | Restart a garden and enter another one. The persistent loop continues once, and sounds local to the old scene stop. |
-| Open | Set button focus and give text outlines and panels | Snow Fort, Crypt | Focus a newly enabled Start button and activate it with Enter or a gamepad. Verify readable labels over snow and subtitles on a dark panel. |
-| Open | Convert world positions to screen coordinates | Snow Fort | A label stays over a moving player as the camera moves and the viewport resizes. |
+| Done | Set [button focus and style text](topics/ui.md) with outlines, shadows and panels | Snow Fort, Crypt | Focus a newly enabled Start button and activate it with Enter or a gamepad. Verify readable labels over snow and subtitles on a dark panel. |
+| Done | Convert world positions to screen coordinates with [`worldToScreen()` and `ui.follow`](topics/ui.md#labels-that-follow-a-player) | Snow Fort | `game_features` checks projection, drawing and button clicks as the camera, player and viewport change. Firefly Pond labels each player's frog. |
 | Open | Describe gates and lifts to `vke level` | Crypt | A declared open gate and lift route allow the exit check to pass. An unrelated unreachable trigger still fails. |
 | Open | Measure scene performance without a window | Crypt | Render a chosen scene at a specified time and resolution. Report frame timings, draw calls, objects and triangles without timing screenshot writes. |
 | Done | Create an [empty 2D project](topics/project.md) with `vke new DIR --2d` | Snow Fort | The project passes `vke check` and starts with one orthographic camera and no sun. |
 
-`cli_templates` checks both changes, and `cli_server` creates the 2D project through MCP. [Firefly Pond](../editor/templates/fireflies/scripts/Pond.cpp) uses the new lookup to tell each spawned firefly which pond should receive its score.
+`cli_templates` checks script lookup and project creation, and `cli_server` creates the 2D project through MCP. [Firefly Pond](../editor/templates/fireflies/scripts/Pond.cpp) gives each spawned firefly a reference to its pond. Its [menu](../editor/templates/fireflies/scenes/main.scene) shows button focus, a title outline and shadow, and a background behind the PIN. `game_features` checks focus changes, UI serialization and drawing.
 
 ### Additional [Moebius requests](../projects/moebius/ENGINE_REQUESTS.md)
 

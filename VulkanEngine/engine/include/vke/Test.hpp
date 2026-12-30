@@ -21,6 +21,7 @@ struct TestDriver {
     virtual ~TestDriver() = default;
     virtual void load(const std::string&) = 0;
     virtual void set(const std::string&, float, bool pulse) = 0;
+    virtual void moveMouse(float dx, float dy) = 0;
     virtual void run(float seconds) = 0;
     virtual void shot(const std::string&) = 0;
     virtual float time() const = 0;
@@ -55,6 +56,7 @@ public:
     void hold(const std::string& action, float value = 1) { driver_.set(action, value, false); }
     void press(const std::string& action) { driver_.set(action, 1, true); }
     void release(const std::string& action) { driver_.set(action, 0, false); }
+    void moveMouse(float dx, float dy) { driver_.moveMouse(dx, dy); }
     void run(float seconds) { driver_.run(seconds); }
     void shot(const std::string& name) { driver_.shot(name); }
     void expect(bool ok, const std::string& reason) {

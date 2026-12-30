@@ -128,7 +128,9 @@ public:
             renderer().waitIdle();
             scene().clear();
             playing_ = false;
+            nextCursor_ = {};
         }
+        window().setVirtualCursor(0, 0);
         std::string error;
         scene().is2D = project_.is2D;
         SceneSerializer io(scene(), renderer());
@@ -173,6 +175,13 @@ public:
         if (pulse) pulses_.insert(key);
     }
 
+    void moveMouse(float dx, float dy) override {
+        const auto next = nextCursor_ + glm::dvec2(dx, dy);
+        if (!std::isfinite(float(next.x)) || !std::isfinite(float(next.y)))
+            throw std::runtime_error("moveMouse requires finite pixel offsets [dx, dy]");
+        nextCursor_ = next;
+    }
+
     void onUpdate(float dt) override {
         runtime_.update(dt);
         renderer().postProcessTime += dt;
@@ -197,6 +206,7 @@ public:
         if (answer == net::Frame::Done) return false;
         ++ticks_;
         detail::workerTime(time());
+        window().setVirtualCursor(nextCursor_.x, nextCursor_.y);
         if (!step(GameRuntime::fixedStep, false)) throw std::runtime_error("Game closed during playtest");
         checkScripts();
         for (const auto& key : pulses_) held_.erase(key);
@@ -239,6 +249,13 @@ public:
             int target = tick(e.at("at").get<double>());
             run(float(target - ticks_) / 60);
             int count = 0;
+            if (e.contains("moveMouse")) {
+                const auto& delta = e.at("moveMouse");
+                if (!delta.is_array() || delta.size() != 2 || !delta[0].is_number() || !delta[1].is_number())
+                    throw std::runtime_error("moveMouse requires two pixel offsets [dx, dy]");
+                moveMouse(delta[0].get<float>(), delta[1].get<float>());
+                ++count;
+            }
             for (const std::string field : {"press", "hold", "release", "shot"}) {
                 if (!e.contains(field)) continue;
                 ++count;
@@ -246,9 +263,9 @@ public:
                 if (field == "shot") shot(key);
                 else set(key, field == "release" ? 0.f : e.value("value", 1.f), field == "press");
             }
-            if (count != 1) throw std::runtime_error("Each event requires exactly one of press, hold, release, shot");
+            if (count != 1) throw std::runtime_error("Each event requires exactly one of press, hold, release, moveMouse, shot");
             for (auto& [k, _] : e.items())
-                if (k != "at" && k != "hold" && k != "press" && k != "release" && k != "shot" && k != "value")
+                if (k != "at" && k != "hold" && k != "press" && k != "release" && k != "moveMouse" && k != "shot" && k != "value")
                     throw std::runtime_error("Unknown timeline field " + k);
         }
         const auto duration = tick(request_.value("duration", timeline.empty() ? 0. : time() + 1.));
@@ -307,6 +324,7 @@ private:
     ScriptHost scripts_{this};
     GameRuntime runtime_{*this, scripts_};
     int ticks_ = 0;
+    glm::dvec2 nextCursor_{0};
     bool playing_ = false;
     net::LockstepTransport* transport_ = nullptr; // owned by the network
     std::map<std::string, float> held_;
