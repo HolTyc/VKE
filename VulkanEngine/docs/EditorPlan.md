@@ -34,16 +34,12 @@ Every row is covered by an automated test that drives the real editor (`tests/Ed
 
 ## Known limits
 
-- Bodies move but do not tumble. There are no mesh or capsule colliders and no joints.
-- Prefabs cannot contain other prefabs. Applying overrides leaves out children that were added in the scene.
-- Multi-select edits transforms together, but the Inspector edits one entity.
-- Changes to an image or model on disk show up after reopening the project.
+- Bodies move but do not tumble, and there are no joints.
+- The members of a prefab instance cannot get another parent before **Unpack**, which also unpacks nested prefabs.
 - Packages are for Linux, and need a distribution at least as new as the one they were made on.
 
-## Next candidates
+## Done since then
 
-1. Nested prefabs, and Inspector edits that apply to every selected entity.
-2. Loading another scene from a script, so that games can have levels and menus.
-3. Reloading changed images, models and shaders while the editor is open.
+Nested prefabs, Inspector edits for several entities, loading scenes from scripts, and reloading changed images, models, sounds and shaders. [AgentPlan.md](AgentPlan.md) continues from here, and [Progress.md](../../Progress.md) records what was built.
 
 Keep advanced tools hidden until relevant to the selected entity or project type. Retain the lightweight in-game overlay for applications that embed the engine.

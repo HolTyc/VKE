@@ -69,7 +69,7 @@ on any publicly reachable machine and start the game with
 between the players. Joining by `ip:port` (port-forwarded host) works with no
 server at all. Attach a `vke::NetworkComponent` to an entity and it spawns and
 moves on every peer automatically. Try it: `./build/netdemo` on two machines.
-Details in `AGENTS.md`.
+Details in [docs/CompiledGames.md](docs/CompiledGames.md#multiplayer).
 
 ## Scripting
 
@@ -202,4 +202,4 @@ int main() {
 ```
 
 For the full engine API, conventions and gotchas (component reference, custom
-shaders, post-processing, editor controls, etc.), see `AGENTS.md`.
+shaders, post-processing, etc.), see [docs/CompiledGames.md](docs/CompiledGames.md).

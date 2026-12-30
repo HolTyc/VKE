@@ -17,14 +17,17 @@ HERE = Path(__file__).resolve().parent
 TASKS = json.loads((HERE / 'tasks.json').read_text())
 
 
-def prepare(engine, root, name):
-    template = engine / 'editor/templates' / TASKS[name][0]
-    shutil.copytree(template, root, ignore=shutil.ignore_patterns('.vke', 'template.json', 'build'))
-    if (root / 'gitignore').exists():
-        (root / 'gitignore').rename(root / '.gitignore')
-    shutil.copyfile(engine / 'AGENTS.md', root / 'AGENTS.md')
-    if (root / 'AGENTS.md').stat().st_size > 32768:
-        raise ValueError('Instructions exceed the 32 KiB project limit')
+def prepare(engine, root, name, cli=None):
+    if cli:  # what a person gets today: short instructions, and more through the tool
+        sp.run([cli, 'new', root, '--template', TASKS[name][0], '--name', 'Trial'], check=True, stdout=sp.DEVNULL)
+    else:  # the baseline: the engine's whole AGENTS.md
+        template = engine / 'editor/templates' / TASKS[name][0]
+        shutil.copytree(template, root, ignore=shutil.ignore_patterns('.vke', 'template.json', 'build'))
+        if (root / 'gitignore').exists():
+            (root / 'gitignore').rename(root / '.gitignore')
+        shutil.copyfile(engine / 'AGENTS.md', root / 'AGENTS.md')
+        if (root / 'AGENTS.md').stat().st_size > 32768:
+            raise ValueError('Instructions exceed the 32 KiB project limit')
     settings = root / 'project.json'
     settings.write_text(settings.read_text().replace('{{NAME}}', 'Trial'))
     scene = root / 'scenes/main.scene'
@@ -54,7 +57,7 @@ def run_trial(args, name, run):
         raise ValueError('Supply --model to make the experiment reproducible')
     with tempfile.TemporaryDirectory(prefix='vke-trial-') as tmp:
         root = Path(tmp) / 'game'
-        baseline = prepare(args.engine, root, name)
+        baseline = prepare(args.engine, root, name, args.cli)
         prompt = ('Edit only the project in this directory. Do not look outside it for any files '
                   'or use other agents. Use only the instructions here. '
                   + ('The vke CLI is available on PATH. ' if args.cli else '')
@@ -128,7 +131,7 @@ def main():
         for name in names:
             with tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp) / 'game'
-                baseline = prepare(args.engine, root, name)
+                baseline = prepare(args.engine, root, name, args.cli)
                 try:
                     passed = grade(root, name, baseline)
                 except (KeyError, StopIteration, FileNotFoundError, IndexError):

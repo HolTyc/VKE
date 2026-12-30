@@ -1,20 +1,49 @@
 # VKE — Vulkan engine and editor for 2D and 3D
 
-VKE is a C++20 game engine for Linux built on Vulkan, GLFW, GLM and Dear ImGui.
-Everything lives in one [`VulkanEngine/`](VulkanEngine/) folder: the engine
-library, a single editor for 2D and 3D projects, hot-reloaded C++ scripting,
-peer-to-peer multiplayer and several sample games.
+VKE is a C++20 game engine for Linux in which an AI agent does most of the work
+on a game, and you direct it, adjust things and take over in the editor whenever
+you like. It also works without any agent.
+
+Projects are plain text files. The agent changes them, checks them, plays the
+game without a window and looks at the pictures. You see its changes live in the
+editor and can undo a whole task with one click.
 
 ![The VKE editor with a 3D project open](VulkanEngine/docs/images/editor-3d.png)
 
 [Launcher](VulkanEngine/docs/images/launcher.png) · [2D workspace](VulkanEngine/docs/images/editor-2d.png) · [3D workspace](VulkanEngine/docs/images/editor-3d.png) · [Scripting guide](VulkanEngine/docs/Scripting.md) · [Editor plan](VulkanEngine/docs/EditorPlan.md)
+
+## Make a game with an AI agent
+
+1. Build VKE and start the editor with `./run.sh` (see [below](#build-and-launch-on-linux)).
+2. Create a project from a template and keep the editor open.
+3. Start your agent, for example Claude Code or Codex, in the project folder. It
+   reads the `AGENTS.md` there, which explains the `vke` tool.
+4. Say what you want: "Add a second level with moving platforms."
+5. Watch the result, press **Play** and tell it what feels wrong. Under
+   **Activity** you can undo a task, pin a note to an entity ("this jump is too
+   high") or lock one. "Make this bigger" works too, because the agent sees what
+   you selected.
+
+If you and the agent change the same scene, both changes are kept. Where you
+both changed the same value, yours stays and the editor shows the conflict.
+
+| `./build/vke` | What it does |
+| --- | --- |
+| `new`, `check`, `build`, `package` | Creates a project, finds every mistake in it, compiles and packages it |
+| `scene`, `schema`, `docs` | Reads and changes scenes, lists all fields, explains one topic at a time |
+| `play`, `test`, `shot` | Plays with simulated input, runs playtests and takes pictures, all without a window |
+| `task`, `status`, `note`, `lock` | Groups changes for undo, shows your selection, notes and locks |
+| `mcp` | Offers all of this to agents without a shell, e.g. `claude mcp add vke -- /path/to/VKE/build/vke mcp` |
+
+Agents can write C++ that runs on your computer with your rights, so use the
+agent's own sandbox and permission settings.
 
 ## Features
 
 ### One editor for 2D and 3D
 
 - **Launcher.** Start a 2D or 3D project from a template (Empty, Basic 2D,
-  Pickup Game, Basic 3D, First Person, Multiplayer or Portal Gun), open an existing one, or
+  Pickup Game, Courier, Basic 3D, First Person, Multiplayer or Portal Gun), open an existing one, or
   reopen one of the last four projects.
 - **Scene viewport.** Select one or several objects and move, rotate or scale
   them with handles, along world or local axes and with configurable snapping.
@@ -211,7 +240,7 @@ int main() {
 Put the sources in `VulkanEngine/projects/<name>/src/`, add a `CMakeLists.txt`
 containing `vke_add_project(<name>)`, and run the CMake configure again. The
 [engine guide](VulkanEngine/README.md) covers the project layout, and
-[`VulkanEngine/AGENTS.md`](VulkanEngine/AGENTS.md) is the full API reference.
+[`VulkanEngine/docs/CompiledGames.md`](VulkanEngine/docs/CompiledGames.md) is the API reference.
 
 ## Repository layout
 
@@ -227,8 +256,10 @@ containing `vke_add_project(<name>)`, and run the CMake configure again. The
     ├── assets/shaders/     # engine GLSL shaders, 2D sprite shaders included
     ├── projects/           # sample games, one folder each
     ├── samples/sprite2d/   # the original standalone 2D engine sample
+    ├── tools/cli/          # vke, the command-line tool and MCP server
+    ├── tools/agentbench/   # tasks that measure how well agents can use VKE
     ├── tools/rendezvous/   # PIN introduction server for internet play
-    ├── docs/               # scripting guide, editor plan, screenshots
+    ├── docs/               # topics for agents, guides, plans, screenshots
     └── cmake/              # the vke_add_project() helper
 ```
 
