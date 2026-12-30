@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "entities": [
+    {"id": "000000000000f201", "name": "Frog",
+      "transform": {"scale": [1.2, 1.2, 1]},
+      "sprite": {"texture": "assets/frog.png", "layer": 3},
+      "rigidBody": {"gravityScale": 0},
+      "collider": {"shape": "sphere", "radius": 0.3, "friction": 0},
+      "network": {"lerpRate": 18},
+      "scripts": [{"type": "Frog", "props": {"ring": {"entity": "000000000000f203"}}}]
+    },
+    {"id": "000000000000f202", "name": "Face", "parent": "000000000000f201",
+      "sprite": {"texture": "assets/face.png", "layer": 4}
+    },
+    {"id": "000000000000f203", "name": "Ring", "parent": "000000000000f201",
+      "transform": {"scale": [1.15, 1.15, 1]},
+      "sprite": {"texture": "assets/ring.png", "layer": 2, "color": [1, 1, 1, 0]}
+    }
+  ]
+}

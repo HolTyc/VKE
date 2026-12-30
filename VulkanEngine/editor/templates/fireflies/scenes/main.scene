@@ -1,0 +1,87 @@
+{
+  "version": 2,
+  "entities": [
+    {"id": "000000000000f001", "name": "Camera",
+      "camera": {"primary": true, "orthoSize": 5}
+    },
+    {"id": "000000000000f002", "name": "Water",
+      "transform": {"position": [0, 0, 0], "scale": [17.8, 10.0125, 1]},
+      "sprite": {"texture": "assets/pond.png", "layer": -20}
+    },
+    {"id": "000000000000f003", "name": "Lily",
+      "transform": {"position": [-6.6, 3.1, 0], "rotation": [0, 0, 15], "scale": [2.2, 2.2, 1]},
+      "sprite": {"texture": "assets/lily.png", "layer": -6}
+    },
+    {"id": "000000000000f004", "name": "Lily",
+      "transform": {"position": [-5.0, 3.75, 0], "rotation": [0, 0, 80], "scale": [1.4, 1.4, 1]},
+      "sprite": {"texture": "assets/lily2.png", "layer": -7}
+    },
+    {"id": "000000000000f005", "name": "Lotus",
+      "transform": {"position": [-6.95, 3.3, 0], "rotation": [0, 0, 10], "scale": [0.95, 0.95, 1]},
+      "sprite": {"texture": "assets/flower.png", "layer": -5}
+    },
+    {"id": "000000000000f006", "name": "Lily",
+      "transform": {"position": [6.7, -1.9, 0], "rotation": [0, 0, 200], "scale": [2, 2, 1]},
+      "sprite": {"texture": "assets/lily2.png", "layer": -6}
+    },
+    {"id": "000000000000f007", "name": "Lily",
+      "transform": {"position": [7.7, -0.7, 0], "rotation": [0, 0, 120], "scale": [1.3, 1.3, 1]},
+      "sprite": {"texture": "assets/lily.png", "layer": -7}
+    },
+    {"id": "000000000000f008", "name": "Lotus",
+      "transform": {"position": [7.0, -1.7, 0], "rotation": [0, 0, 40], "scale": [0.8, 0.8, 1]},
+      "sprite": {"texture": "assets/flower.png", "layer": -5}
+    },
+    {"id": "000000000000f009", "name": "Lily",
+      "transform": {"position": [-7.6, -1.3, 0], "rotation": [0, 0, 260], "scale": [1.5, 1.5, 1]},
+      "sprite": {"texture": "assets/lily.png", "layer": -6}
+    },
+    {"id": "000000000000f00a", "name": "Lily",
+      "transform": {"position": [1.1, -3.8, 0], "rotation": [0, 0, 310], "scale": [1.7, 1.7, 1]},
+      "sprite": {"texture": "assets/lily2.png", "layer": -6}
+    },
+    {"id": "000000000000f00b", "name": "Frog",
+      "transform": {"position": [-1.05, -2.15, 0], "rotation": [0, 0, -38], "scale": [1.5, 1.5, 1]},
+      "sprite": {"texture": "assets/frog.png", "layer": 2, "color": [0.56, 0.92, 0.42, 1]}
+    },
+    {"id": "000000000000f00c", "name": "Frog face",
+      "transform": {"position": [-1.05, -2.15, 0], "rotation": [0, 0, -38], "scale": [1.5, 1.5, 1]},
+      "sprite": {"texture": "assets/face.png", "layer": 3}
+    },
+    {"id": "000000000000f00d", "name": "Frog",
+      "transform": {"position": [3.0, -2.45, 0], "rotation": [0, 0, 52], "scale": [1.5, 1.5, 1]},
+      "sprite": {"texture": "assets/frog.png", "layer": 2, "color": [1, 0.64, 0.28, 1]}
+    },
+    {"id": "000000000000f00e", "name": "Frog face",
+      "transform": {"position": [3.0, -2.45, 0], "rotation": [0, 0, 52], "scale": [1.5, 1.5, 1]},
+      "sprite": {"texture": "assets/face.png", "layer": 3}
+    },
+    {"id": "000000000000f00f", "name": "Firefly",
+      "transform": {"position": [0.55, -1.35, 0], "scale": [1, 1, 1]},
+      "sprite": {"texture": "assets/firefly.png", "layer": 4}
+    },
+    {"id": "000000000000f010", "name": "Firefly",
+      "transform": {"position": [-4.7, 1.3, 0], "scale": [0.8, 0.8, 1]},
+      "sprite": {"texture": "assets/firefly.png", "layer": 4}
+    },
+    {"id": "000000000000f011", "name": "Firefly",
+      "transform": {"position": [5.6, 1.9, 0], "scale": [0.8, 0.8, 1]},
+      "sprite": {"texture": "assets/firefly.png", "layer": 4}
+    },
+    {"id": "000000000000f012", "name": "Title",
+      "ui": {"text": "FIREFLY POND", "anchor": [0.5, 0.16], "size": [900, 110], "fontSize": 92, "color": [1, 0.9, 0.56, 1]}
+    },
+    {"id": "000000000000f013", "name": "Host",
+      "ui": {"kind": "button", "text": "HOST A GAME", "anchor": [0.5, 0.4], "size": [320, 66], "fontSize": 28, "color": [0.86, 1, 0.9, 1], "background": [0.1, 0.4, 0.38, 1]}
+    },
+    {"id": "000000000000f014", "name": "Status",
+      "ui": {"text": "or type the PIN of a friend", "anchor": [0.5, 0.5], "size": [900, 34], "fontSize": 22, "color": [0.74, 0.88, 0.86, 1]}
+    },
+    {"id": "000000000000f015", "name": "Pin",
+      "ui": {"text": "_ _ _ _ _ _", "anchor": [0.5, 0.575], "size": [420, 60], "fontSize": 46}
+    },
+    {"id": "000000000000f016", "name": "Menu",
+      "scripts": [{"type": "Menu"}]
+    }
+  ]
+}

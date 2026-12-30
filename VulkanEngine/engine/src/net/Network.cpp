@@ -387,6 +387,21 @@ struct Network::Impl {
         return std::move(w.buf);
     }
 
+    // All script values, for a scene entity that the others have already. Or
+    // only what differs from `last`, which is updated: "" if nothing does.
+    static std::string encodeSynced(uint32_t netId, Entity& e, std::map<std::string, std::string>* last = nullptr) {
+        Writer w;
+        w.u8(InSync);
+        w.u32(netId);
+        const size_t empty = w.buf.size();
+        forEachSynced(e, [&](const std::string& key, const std::string& value) {
+            if (last && std::exchange((*last)[key], value) == value) return;
+            w.str8(key);
+            w.raw(value.data(), value.size());
+        });
+        return last && w.buf.size() == empty ? "" : std::move(w.buf);
+    }
+
     std::string encodeDespawn(uint32_t netId) const {
         Writer w;
         w.u8(InDespawn);
@@ -993,8 +1008,10 @@ struct Network::Impl {
             queueReliable(other, myPeer, encodePeerEvent(InPeerJoined, stored.peer));
         }
         if (!scenePath.empty()) queueReliable(stored, myPeer, encodeScene());
-        for (auto& [netId, o] : objects)
+        for (auto& [netId, o] : objects) {
             queueReliable(stored, o.owner, encodeSpawn(netId, o, scene, renderer));
+            if (o.placed) queueReliable(stored, o.owner, encodeSynced(netId, *scene.find(o.entityId)));
+        }
         queueReliable(stored, myPeer, std::string(1, char(InReady)));
 
         notify("onPeerJoined", net->onPeerJoined, stored.peer);
@@ -1142,6 +1159,7 @@ struct Network::Impl {
             o.entityId = e.id();
             forEachSynced(e, [&](const std::string& key, std::string value) { o.synced[key] = std::move(value); });
             broadcastReliable(encodeSpawn(nc.netId, o, scene, renderer), myPeer);
+            if (o.placed) broadcastReliable(encodeSynced(nc.netId, e), myPeer);
             objects[nc.netId] = std::move(o);
         });
         // The host no longer has these, so they were collected or destroyed.
@@ -1154,18 +1172,8 @@ struct Network::Impl {
         for (auto& [netId, o] : objects) {
             Entity* e = o.owner == myPeer ? scene.find(o.entityId) : nullptr;
             if (!e) continue;
-            Writer w;
-            w.u8(InSync);
-            w.u32(netId);
-            const size_t empty = w.buf.size();
-            forEachSynced(*e, [&](const std::string& key, const std::string& value) {
-                std::string& last = o.synced[key];
-                if (last == value) return;
-                last = value;
-                w.str8(key);
-                w.raw(value.data(), value.size());
-            });
-            if (w.buf.size() > empty) broadcastReliable(w.buf, myPeer);
+            if (const std::string changes = encodeSynced(netId, *e, &o.synced); !changes.empty())
+                broadcastReliable(changes, myPeer);
         }
     }
 

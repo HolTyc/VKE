@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "entities": [
+    {"id": "000000000000f301", "name": "Firefly",
+      "transform": {"scale": [0.95, 0.95, 1]},
+      "sprite": {"texture": "assets/firefly.png", "layer": 5},
+      "collider": {"shape": "sphere", "radius": 0.22, "trigger": true},
+      "network": {"lerpRate": 10},
+      "scripts": [{"type": "Firefly"}]
+    }
+  ]
+}
