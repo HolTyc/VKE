@@ -2,6 +2,12 @@
 
 // Project tests are a separate native library. They drive an actual game
 // worker and are never compiled into a shipped game.
+//
+// VKE_TEST(Name, players = 2) runs the same body in one process per player,
+// and run() moves all of them forward together. Whoever ends first plays on
+// until everyone has. Players connect without real sockets: the PIN is always
+// 123456 and every address leads to player 0.
+#include "Network.hpp"
 #include "Script.hpp"
 
 #include <stdexcept>
@@ -21,6 +27,7 @@ struct TestDriver {
     virtual Application& app() = 0;
     virtual Scene& scene() = 0;
     virtual Input& input() = 0;
+    virtual Network& network() = 0;
     virtual void disconnect(bool announce) = 0;
 };
 struct TestDesc {
@@ -58,8 +65,10 @@ public:
     Scene& scene() { return driver_.scene(); }
     Application& app() { return driver_.app(); }
     Input& input() { return driver_.input(); }
+    Network& network() { return driver_.network(); }
     int player() const { return driver_.player(); } // zero-based
     float time() const { return driver_.time(); }
+    // Without notice, the connection just goes dead, as if the cable was pulled.
     void disconnect(bool announce = true) { driver_.disconnect(announce); }
 private:
     detail::TestDriver& driver_;

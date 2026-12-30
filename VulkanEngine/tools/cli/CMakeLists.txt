@@ -1,7 +1,8 @@
 # Only the disposable worker loads native game or test libraries.
 find_package(PNG REQUIRED)
 add_executable(vke-runner Runner.cpp Pictures.cpp ${PROJECT_SOURCE_DIR}/editor/src/Project.cpp)
-target_include_directories(vke-runner PRIVATE ${PROJECT_SOURCE_DIR}/editor/src ${PROJECT_SOURCE_DIR}/engine/src/serial)
+target_include_directories(vke-runner PRIVATE ${PROJECT_SOURCE_DIR}/editor/src ${PROJECT_SOURCE_DIR}/engine/src/serial
+    ${PROJECT_SOURCE_DIR}/engine/src/net)
 target_link_libraries(vke-runner PRIVATE -Wl,--whole-archive vke -Wl,--no-whole-archive
     PNG::PNG nlohmann_json::nlohmann_json)
 set_target_properties(vke-runner PROPERTIES ENABLE_EXPORTS ON RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
