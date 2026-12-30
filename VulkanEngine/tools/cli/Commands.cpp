@@ -131,6 +131,7 @@ json askScene(const fs::path& root, const Options& op, json question, double tim
     vke::SceneSerializer io(scene, root);
     const auto file = op.get("scene", project.mainScene);
     if (!io.loadFromFile(root / file, error)) throw std::runtime_error(file + ": " + error);
+    question["gravity"] = glm::length(project.gravity);
     return vke::ask(scene, question);
 }
 

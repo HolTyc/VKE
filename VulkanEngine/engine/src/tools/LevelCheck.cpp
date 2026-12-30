@@ -83,7 +83,7 @@ void overlaps(const Space& space, const std::set<std::pair<int, int>>& touching,
 struct Player {
     Entity* entity = nullptr;
     NavShape shape;
-    float speed = 5, jump = 1; // jump: height
+    float speed = 5, jump = 1, gravity = 9.81f; // jump: height
 };
 
 Player findPlayer(Scene& scene, const json& options, Report& report) {
@@ -101,6 +101,7 @@ Player findPlayer(Scene& scene, const json& options, Report& report) {
     if (!p.entity) return p;
     auto* collider = p.entity->get<ColliderComponent>();
     if (collider && !collider->trigger) p.shape = Navigation::shapeOf(scene, *p.entity);
+    p.gravity = std::max(options.value("gravity", p.gravity), .01f);
     // Scripts usually call them that. The jump is a speed upwards there.
     if (const auto* scripts = p.entity->get<ScriptComponent>())
         for (const auto& slot : scripts->slots)
@@ -109,13 +110,14 @@ Player findPlayer(Scene& scene, const json& options, Report& report) {
                 const auto* whole = std::get_if<int>(&value);
                 const float v = number ? *number : whole ? float(*whole) : 0;
                 if (v > 0 && (name == "speed" || name == "moveSpeed")) p.speed = v;
-                if (v > 0 && (name == "jump" || name == "jumpSpeed")) p.jump = v * v / (2 * 9.81f);
+                if (v > 0 && (name == "jump" || name == "jumpSpeed")) p.jump = v * v / (2 * p.gravity);
             }
     p.speed = options.value("speed", p.speed);
     p.jump = options.value("jump", p.jump);
-    report.assumed = {{"player", identity(*p.entity)}, {"speed", p.speed}, {"jumpHeight", std::round(p.jump * 100) / 100},
-                      {"radius", p.shape.radius}, {"height", p.shape.height}, {"stepHeight", p.shape.stepHeight},
-                      {"maxSlope", p.shape.maxSlope}};
+    auto round = [](float v) { return std::round(double(v) * 100) / 100; };
+    report.assumed = {{"player", identity(*p.entity)}, {"speed", round(p.speed)}, {"jumpHeight", round(p.jump)}, {"gravity", round(p.gravity)},
+                      {"radius", round(p.shape.radius)}, {"height", round(p.shape.height)},
+                      {"stepHeight", round(p.shape.stepHeight)}, {"maxSlope", round(p.shape.maxSlope)}};
     return p;
 }
 
@@ -155,7 +157,7 @@ struct Ground {
 float flight(const Player& p, float up) {
     const float rest = p.jump - up;
     if (rest < 0) return 0;
-    return p.speed * (std::sqrt(2 * p.jump / 9.81f) + std::sqrt(2 * std::min(rest, 20.f) / 9.81f));
+    return p.speed * (std::sqrt(2 * p.jump / p.gravity) + std::sqrt(2 * std::min(rest, 20.f) / p.gravity));
 }
 
 bool canJump(NavGrid& grid, const Player& p, const glm::vec3& a, const glm::vec3& b) {
@@ -316,6 +318,7 @@ void reach(const Space& space, const json& options, Report& report) {
         if (!seen) continue;
         const glm::vec3 middle = grid.position(inner);
         const auto owner = space.look(middle + glm::vec3(0, .05f, 0), {0, -1, 0}, 1, [](const Piece& p) { return !p.solid; });
+        if (owner.piece >= 0 && space.things[space.thingOf[owner.piece]].moves) continue; // a lift
         const Entity& e = owner.piece < 0 ? *player.entity : *space.pieces[owner.piece].entity;
         const auto it = closest.find(int(r));
         const bool ferry = std::any_of(lifts.begin(), lifts.end(), [&](Aabb lift) {

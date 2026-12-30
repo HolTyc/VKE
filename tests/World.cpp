@@ -9,11 +9,14 @@
 #include <vke/Physics.hpp>
 #include <vke/Portal.hpp>
 #include <vke/Scene.hpp>
+#include <vke/SceneSerializer.hpp>
 #include <vke/ScriptHost.hpp>
+#include <vke/Senses.hpp>
 
 #include <chrono>
 #include <cmath>
 #include <functional>
+#include <map>
 #include <random>
 #include <string>
 #include <unistd.h>
@@ -806,6 +809,151 @@ void navigation() {
         check(all < 1 && one < .2f, "Fast enough for the start of a level");
     }
 }
+// --------------------------------------------------------------------- senses
+
+using nlohmann::json;
+
+Entity& drawn(World& w, const char* name, vec3 position, vec3 size, bool collides = true, const char* mesh = "primitive:cube") {
+    auto& e = w.block(name, position, size);
+    if (!collides) e.remove<ColliderComponent>();
+    e.add<MeshRendererComponent>().meshSource = mesh;
+    return e;
+}
+
+void questions() {
+    World w;
+    drawn(w, "Floor", {0, -.5f, 0}, {20, 1, 20});
+    drawn(w, "Wall", {0, 1.5f, -4}, {6, 3, .5f});
+    drawn(w, "Ball", {3, 2, 2}, vec3(1), false, "primitive:sphere");
+    auto& table = drawn(w, "Table", {-3, .8f, 2}, {2, .1f, 1});
+    auto& leg = drawn(w, "Leg", {-3, .375f, 2}, {.1f, .75f, .1f}, false);
+    w.scene.setParent(leg, &table);
+    drawn(w, "Cup", {-3, 1.05f, 2}, vec3(.2f), false);
+    drawn(w, "Hidden", {0, 1, -8}, vec3(1));
+    auto& camera = w.scene.createEntity("Camera");
+    camera.transform().position = {0, 1.5f, 8};
+    camera.add<CameraComponent>();
+
+    auto answer = ask(w.scene, {{"ask", "distance"}, {"entities", {"Table", "Ball"}}});
+    check(near(answer["gap"], std::hypot(4.5f, .65f, .0f) - .0f, .2f) && near(answer["offset"][0], 6) && answer["between"].is_null(),
+          "The distance between two things");
+    check(near(answer["gap"], glm::length(vec3(3, 2, 2) - vec3(-2, .85f, 2)) - .5f, .002f), "measured between their surfaces");
+    answer = ask(w.scene, {{"ask", "distance"}, {"entities", {"Camera", "Hidden"}}});
+    check(answer["between"]["name"] == "Wall", "What is between them");
+    answer = ask(w.scene, {{"ask", "size"}, {"entity", "Table"}});
+    check(near(answer["size"][1], .85f, .001f) && near(answer["min"][1], 0, .001f) && near(answer["colliderSize"][1], .1f, .001f),
+          "Size with children, and of the collider");
+    answer = ask(w.scene, {{"ask", "below"}, {"entity", "Ball"}});
+    check(answer["below"][0]["name"] == "Floor" && near(answer["below"][0]["gap"], 1.5f, .001f) && answer["supported"] == 0, "What is below");
+    answer = ask(w.scene, {{"ask", "below"}, {"entity", "Cup"}});
+    check(answer["below"][0]["name"] == "Table" && near(answer["below"][0]["gap"], .1f, .001f), "First");
+    answer = ask(w.scene, {{"ask", "below"}, {"entity", {-2.4f, 5, 2}}});
+    check(answer["below"].size() == 1 && near(answer["below"][0]["gap"], 4.15f, .001f), "below a place");
+    answer = ask(w.scene, {{"ask", "visible"}});
+    std::map<std::string, json> seen, hidden;
+    for (const auto& item : answer["visible"]) seen[item["name"]] = item;
+    for (const auto& item : answer["hidden"]) hidden[item["name"]] = item;
+    check(seen.contains("Ball") && seen["Ball"]["right"] > 20 && seen["Ball"]["right"] < 35 && seen["Ball"]["seen"] == 1, "What the camera sees");
+    check(hidden.contains("Hidden") && hidden["Hidden"]["behind"] == "Wall" && !seen.contains("Hidden"), "and what hides the rest");
+    camera.transform().rotation.y = 180;
+    answer = ask(w.scene, {{"ask", "visible"}});
+    check(answer["visible"].size() <= 1, "Nothing behind it");
+    for (const auto& bad : {json{{"ask", "size"}, {"entity", "Nobody"}}, json{{"ask", "smell"}}}) {
+        bool refused = false;
+        try { ask(w.scene, bad); } catch (const std::runtime_error&) { refused = true; }
+        check(refused, "Refuse what has no answer");
+    }
+}
+
+// A level that a person would call finished.
+void goodLevel(World& w) {
+    drawn(w, "Ground", {0, -.5f, 0}, {30, 1, 30});
+    drawn(w, "Wall North", {0, 1.5f, -15}, {30.5f, 3, .5f});
+    drawn(w, "Wall West", {-15, 1.5f, 0}, {.5f, 3, 30.5f}); // they meet in a corner
+    drawn(w, "Picture", {-14.7f, 1.5f, 4}, {.06f, 1, 1}, false);
+    drawn(w, "Crate", {4, .5f, 4}, vec3(1));
+    drawn(w, "Upper crate", {4.2f, 1.5f, 4}, vec3(1));
+    drawn(w, "Post", {-5, .9f, 5}, {.3f, 2, .3f}); // let into the ground
+    for (int i = 0; i < 8; ++i) drawn(w, "Step", {5 + i * .35f, .125f * (i + 1), -8}, {.35f, .25f * (i + 1), 3});
+    drawn(w, "Gallery", {10.2f, 1, -8}, {5, 2, 3});
+    drawn(w, "Stone", {19, -.5f, 0}, {4, 1, 4});       // an easy jump over 2 units
+    drawn(w, "High stone", {24, .1f, 0}, {4, 1, 4});
+    auto& coin = drawn(w, "Coin", {0, 1, 8}, vec3(.4f)); // turned by a script
+    coin.get<ColliderComponent>()->trigger = true;
+    coin.add<ScriptComponent>().slots.push_back({"Rotator", {}, nullptr});
+    auto& pit = w.block("Fell down", {0, -20, 0}, {200, 1, 200});
+    pit.get<ColliderComponent>()->trigger = true;
+    auto& player = walker(w, {0, 1, 0});
+    player.name = "Player";
+}
+
+void levels() {
+    auto problems = [](World& w, const json& options = json::object()) {
+        json question = options;
+        question["ask"] = "level";
+        const json answer = ask(w.scene, question);
+        std::string out;
+        for (const auto& issue : answer["diagnostics"])
+            out += (out.empty() ? "" : " ") + issue["code"].get<std::string>() + ":" + issue["entity"]["name"].get<std::string>();
+        if (out.empty() != answer["ok"].get<bool>() && answer.dump().find("note") == std::string::npos) out += " not ok";
+        if (std::getenv("VERBOSE")) std::cerr << answer.dump(1) << '\n';
+        return out;
+    };
+    auto planted = [&](const char* expected, const std::function<void(World&)>& plant) {
+        World w;
+        goodLevel(w);
+        plant(w);
+        const auto found = problems(w);
+        if (found != expected) std::cerr << "FAILED: expected '" << expected << "', found '" << found << "'\n", ++failures;
+    };
+    planted("", [](World&) {});
+    planted("floating:Barrel", [](World& w) { drawn(w, "Barrel", {-3, .8f, -3}, vec3(1)); });
+    planted("floating:Lamp", [](World& w) { drawn(w, "Lamp", {-3, 2.5f, -3}, vec3(.3f), false, "primitive:sphere"); });
+    planted("overlap:Chest", [](World& w) { drawn(w, "Chest", {-14.9f, .5f, 0}, {.8f, 1, 1}); });
+    planted("overlap:Crate", [](World& w) { drawn(w, "Crate twin", {4, .5f, 4}, vec3(1)); });
+    planted("unreachable:Balcony", [](World& w) { drawn(w, "Balcony", {-10, 3, -10}, {5, .3f, 5}); });
+    planted("gap-too-wide:Island", [](World& w) { drawn(w, "Island", {24, -.5f, -14}, {5, 1, 5}); });
+    planted("unreachable:Key", [](World& w) {
+        w.block("Key", {-10, 9, 9}, vec3(1)).get<ColliderComponent>()->trigger = true;
+    });
+    planted("player-start:Player", [](World& w) { w.scene.findByName("Player")->transform().position = {0, 1, 40}; });
+    {
+        World w;
+        goodLevel(w);
+        drawn(w, "Island", {24, -.5f, -14}, {5, 1, 5});
+        check(problems(w, {{"speed", 12}}).empty(), "A faster player gets there");
+        check(problems(w, {{"speed", 12}, {"jump", .2f}}) != "", "but not without jumping");
+        auto& lift = drawn(w, "Lift", {18.2f, 2.5f, -14}, {2, .2f, 2});
+        lift.add<RigidBodyComponent>().kinematic = true;
+        const json answer = ask(w.scene, {{"ask", "level"}});
+        check(answer["ok"] == true && answer["diagnostics"].size() == 1 && answer["diagnostics"][0]["severity"] == "note", "A lift may carry them");
+    }
+    {
+        // A room closed with walls, on a mesh level with a model.
+        World w;
+        Model m;
+        m.quad({-15, 0, -15}, {-15, 0, 15}, {15, 0, 15}, {15, 0, -15});
+        m.quad({5, 0, -15}, {5, 0, 15}, {5, 1.5f, 15}, {5, 1.5f, -15}); // seen over, not climbed
+        auto& e = level(w, m.save("room.obj"));
+        e.add<MeshRendererComponent>().meshSource = "model:room.obj";
+        walker(w, {-5, 1, 0}).name = "Player";
+        check(problems(w) == "unreachable:Level", "Ground behind a wall of a level mesh");
+        check(problems(w, {{"jump", 1.6f}}).empty(), "unless the player jumps over it");
+    }
+    for (const std::string name : {"firstperson", "portal", "basic3d", "multiplayer"}) {
+        World w;
+        SceneSerializer io(w.scene, fs::path(VKE_EDITOR_TEMPLATE_DIR) / name);
+        std::string error;
+        check(io.loadFromFile(fs::path(VKE_EDITOR_TEMPLATE_DIR) / name / "scenes/main.scene", error), "Open a template");
+        const auto found = problems(w);
+        if (!found.empty()) std::cerr << "FAILED: template " << name << ": " << found << '\n', ++failures;
+    }
+}
+
+void senses() {
+    questions();
+    levels();
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -813,7 +961,7 @@ int main(int argc, char** argv) {
     char pattern[] = "/tmp/vke-world-XXXXXX";
     scratch = ::mkdtemp(pattern);
     const std::pair<const char*, void (*)()> suites[] = {
-        {"callbacks", callbacks}, {"shapes", shapesSuite}, {"characters", characters}, {"navigation", navigation}};
+        {"callbacks", callbacks}, {"shapes", shapesSuite}, {"characters", characters}, {"navigation", navigation}, {"senses", senses}};
     for (const auto& [name, run] : suites)
         if (suite.empty() || suite == name) run();
     fs::remove_all(scratch);

@@ -80,7 +80,7 @@ json size(const Space& space, const json& question) {
     if (!drawn.empty() && !solid.empty()) {
         out["drawnSize"] = vector(drawn.size());
         out["colliderSize"] = vector(solid.size());
-    } else out["has"] = !drawn.empty() ? "a mesh but no collider" : !solid.empty() ? "a collider but no mesh" : "neither a mesh nor a collider";
+    } else out["note"] = !drawn.empty() ? "a mesh but no collider" : !solid.empty() ? "a collider but no mesh" : "neither a mesh nor a collider";
     return out;
 }
 

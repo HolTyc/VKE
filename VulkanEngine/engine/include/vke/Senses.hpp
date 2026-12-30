@@ -12,7 +12,7 @@ class Scene;
 // {"ask": "size", "entity": A}
 // {"ask": "below", "entity": A or [x, y, z]}
 // {"ask": "visible", "entity": A or [x, y, z]}   without one, from the camera
-// {"ask": "level", "player": A, "speed": 5, "jump": 1.2}   all optional
+// {"ask": "level", "player": A, "speed": 5, "jump": 1.2, "gravity": 9.81}   all optional
 //
 // Entities are given by name or id, and include what is below them in the
 // hierarchy. "level" looks for mistakes: things that float or overlap, and

@@ -245,7 +245,9 @@ public:
         scene().forEach<ScriptComponent>([&](Entity&, ScriptComponent& sc) {
             for (auto& slot : sc.slots) scripts_.captureProps(slot);
         });
-        json answer = vke::ask(scene(), request_.at("question"));
+        json question = request_.at("question");
+        question["gravity"] = glm::length(physics().gravity);
+        json answer = vke::ask(scene(), question);
         if (!answer.contains("ok")) answer["ok"] = true;
         answer["time"] = time();
         return answer;
