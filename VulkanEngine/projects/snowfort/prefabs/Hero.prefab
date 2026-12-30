@@ -1,0 +1,699 @@
+{
+ "version": 2,
+ "entities": [
+  {
+   "id": "000000000000a001",
+   "name": "Hero",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "network": {
+    "lerpRate": 16
+   },
+   "collider": {
+    "shape": "sphere",
+    "radius": 0.38,
+    "friction": 0
+   },
+   "rigidBody": {
+    "gravityScale": 0
+   },
+   "scripts": [
+    {
+     "type": "Hero"
+    }
+   ]
+  },
+  {
+   "id": "000000000000a002",
+   "name": "Ring",
+   "parent": "000000000000a001",
+   "transform": {
+    "position": [
+     0,
+     0.02,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1.45,
+     0.89,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/ring.png",
+    "layer": 500
+   }
+  },
+  {
+   "id": "000000000000a003",
+   "name": "Body",
+   "parent": "000000000000a001",
+   "transform": {
+    "position": [
+     0,
+     0.92,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2.2,
+     2.2,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/children.png",
+    "layer": 1000
+   },
+   "animation": {
+    "columns": 18,
+    "rows": 16,
+    "clip": "Red_idle_down",
+    "clips": {
+     "Red_idle_down": {
+      "first": 0,
+      "count": 2,
+      "fps": 1.8,
+      "loop": true
+     },
+     "Red_run_down": {
+      "first": 2,
+      "count": 6,
+      "fps": 13,
+      "loop": true
+     },
+     "Red_charge_down": {
+      "first": 8,
+      "count": 2,
+      "fps": 7,
+      "loop": true
+     },
+     "Red_throw_down": {
+      "first": 10,
+      "count": 3,
+      "fps": 14,
+      "loop": false
+     },
+     "Red_scoop_down": {
+      "first": 13,
+      "count": 4,
+      "fps": 9,
+      "loop": true
+     },
+     "Red_hurt_down": {
+      "first": 17,
+      "count": 1,
+      "fps": 1,
+      "loop": true
+     },
+     "Red_idle_up": {
+      "first": 18,
+      "count": 2,
+      "fps": 1.8,
+      "loop": true
+     },
+     "Red_run_up": {
+      "first": 20,
+      "count": 6,
+      "fps": 13,
+      "loop": true
+     },
+     "Red_charge_up": {
+      "first": 26,
+      "count": 2,
+      "fps": 7,
+      "loop": true
+     },
+     "Red_throw_up": {
+      "first": 28,
+      "count": 3,
+      "fps": 14,
+      "loop": false
+     },
+     "Red_scoop_up": {
+      "first": 31,
+      "count": 4,
+      "fps": 9,
+      "loop": true
+     },
+     "Red_hurt_up": {
+      "first": 35,
+      "count": 1,
+      "fps": 1,
+      "loop": true
+     },
+     "Red_idle_side": {
+      "first": 36,
+      "count": 2,
+      "fps": 1.8,
+      "loop": true
+     },
+     "Red_run_side": {
+      "first": 38,
+      "count": 6,
+      "fps": 13,
+      "loop": true
+     },
+     "Red_charge_side": {
+      "first": 44,
+      "count": 2,
+      "fps": 7,
+      "loop": true
+     },
+     "Red_throw_side": {
+      "first": 46,
+      "count": 3,
+      "fps": 14,
+      "loop": false
+     },
+     "Red_scoop_side": {
+      "first": 49,
+      "count": 4,
+      "fps": 9,
+      "loop": true
+     },
+     "Red_hurt_side": {
+      "first": 53,
+      "count": 1,
+      "fps": 1,
+      "loop": true
+     },
+     "Red_frozen": {
+      "first": 54,
+      "count": 1,
+      "fps": 1
+     },
+     "Red_cheer": {
+      "first": 55,
+      "count": 2,
+      "fps": 4
+     },
+     "Blue_idle_down": {
+      "first": 72,
+      "count": 2,
+      "fps": 1.8,
+      "loop": true
+     },
+     "Blue_run_down": {
+      "first": 74,
+      "count": 6,
+      "fps": 13,
+      "loop": true
+     },
+     "Blue_charge_down": {
+      "first": 80,
+      "count": 2,
+      "fps": 7,
+      "loop": true
+     },
+     "Blue_throw_down": {
+      "first": 82,
+      "count": 3,
+      "fps": 14,
+      "loop": false
+     },
+     "Blue_scoop_down": {
+      "first": 85,
+      "count": 4,
+      "fps": 9,
+      "loop": true
+     },
+     "Blue_hurt_down": {
+      "first": 89,
+      "count": 1,
+      "fps": 1,
+      "loop": true
+     },
+     "Blue_idle_up": {
+      "first": 90,
+      "count": 2,
+      "fps": 1.8,
+      "loop": true
+     },
+     "Blue_run_up": {
+      "first": 92,
+      "count": 6,
+      "fps": 13,
+      "loop": true
+     },
+     "Blue_charge_up": {
+      "first": 98,
+      "count": 2,
+      "fps": 7,
+      "loop": true
+     },
+     "Blue_throw_up": {
+      "first": 100,
+      "count": 3,
+      "fps": 14,
+      "loop": false
+     },
+     "Blue_scoop_up": {
+      "first": 103,
+      "count": 4,
+      "fps": 9,
+      "loop": true
+     },
+     "Blue_hurt_up": {
+      "first": 107,
+      "count": 1,
+      "fps": 1,
+      "loop": true
+     },
+     "Blue_idle_side": {
+      "first": 108,
+      "count": 2,
+      "fps": 1.8,
+      "loop": true
+     },
+     "Blue_run_side": {
+      "first": 110,
+      "count": 6,
+      "fps": 13,
+      "loop": true
+     },
+     "Blue_charge_side": {
+      "first": 116,
+      "count": 2,
+      "fps": 7,
+      "loop": true
+     },
+     "Blue_throw_side": {
+      "first": 118,
+      "count": 3,
+      "fps": 14,
+      "loop": false
+     },
+     "Blue_scoop_side": {
+      "first": 121,
+      "count": 4,
+      "fps": 9,
+      "loop": true
+     },
+     "Blue_hurt_side": {
+      "first": 125,
+      "count": 1,
+      "fps": 1,
+      "loop": true
+     },
+     "Blue_frozen": {
+      "first": 126,
+      "count": 1,
+      "fps": 1
+     },
+     "Blue_cheer": {
+      "first": 127,
+      "count": 2,
+      "fps": 4
+     },
+     "Green_idle_down": {
+      "first": 144,
+      "count": 2,
+      "fps": 1.8,
+      "loop": true
+     },
+     "Green_run_down": {
+      "first": 146,
+      "count": 6,
+      "fps": 13,
+      "loop": true
+     },
+     "Green_charge_down": {
+      "first": 152,
+      "count": 2,
+      "fps": 7,
+      "loop": true
+     },
+     "Green_throw_down": {
+      "first": 154,
+      "count": 3,
+      "fps": 14,
+      "loop": false
+     },
+     "Green_scoop_down": {
+      "first": 157,
+      "count": 4,
+      "fps": 9,
+      "loop": true
+     },
+     "Green_hurt_down": {
+      "first": 161,
+      "count": 1,
+      "fps": 1,
+      "loop": true
+     },
+     "Green_idle_up": {
+      "first": 162,
+      "count": 2,
+      "fps": 1.8,
+      "loop": true
+     },
+     "Green_run_up": {
+      "first": 164,
+      "count": 6,
+      "fps": 13,
+      "loop": true
+     },
+     "Green_charge_up": {
+      "first": 170,
+      "count": 2,
+      "fps": 7,
+      "loop": true
+     },
+     "Green_throw_up": {
+      "first": 172,
+      "count": 3,
+      "fps": 14,
+      "loop": false
+     },
+     "Green_scoop_up": {
+      "first": 175,
+      "count": 4,
+      "fps": 9,
+      "loop": true
+     },
+     "Green_hurt_up": {
+      "first": 179,
+      "count": 1,
+      "fps": 1,
+      "loop": true
+     },
+     "Green_idle_side": {
+      "first": 180,
+      "count": 2,
+      "fps": 1.8,
+      "loop": true
+     },
+     "Green_run_side": {
+      "first": 182,
+      "count": 6,
+      "fps": 13,
+      "loop": true
+     },
+     "Green_charge_side": {
+      "first": 188,
+      "count": 2,
+      "fps": 7,
+      "loop": true
+     },
+     "Green_throw_side": {
+      "first": 190,
+      "count": 3,
+      "fps": 14,
+      "loop": false
+     },
+     "Green_scoop_side": {
+      "first": 193,
+      "count": 4,
+      "fps": 9,
+      "loop": true
+     },
+     "Green_hurt_side": {
+      "first": 197,
+      "count": 1,
+      "fps": 1,
+      "loop": true
+     },
+     "Green_frozen": {
+      "first": 198,
+      "count": 1,
+      "fps": 1
+     },
+     "Green_cheer": {
+      "first": 199,
+      "count": 2,
+      "fps": 4
+     },
+     "Gold_idle_down": {
+      "first": 216,
+      "count": 2,
+      "fps": 1.8,
+      "loop": true
+     },
+     "Gold_run_down": {
+      "first": 218,
+      "count": 6,
+      "fps": 13,
+      "loop": true
+     },
+     "Gold_charge_down": {
+      "first": 224,
+      "count": 2,
+      "fps": 7,
+      "loop": true
+     },
+     "Gold_throw_down": {
+      "first": 226,
+      "count": 3,
+      "fps": 14,
+      "loop": false
+     },
+     "Gold_scoop_down": {
+      "first": 229,
+      "count": 4,
+      "fps": 9,
+      "loop": true
+     },
+     "Gold_hurt_down": {
+      "first": 233,
+      "count": 1,
+      "fps": 1,
+      "loop": true
+     },
+     "Gold_idle_up": {
+      "first": 234,
+      "count": 2,
+      "fps": 1.8,
+      "loop": true
+     },
+     "Gold_run_up": {
+      "first": 236,
+      "count": 6,
+      "fps": 13,
+      "loop": true
+     },
+     "Gold_charge_up": {
+      "first": 242,
+      "count": 2,
+      "fps": 7,
+      "loop": true
+     },
+     "Gold_throw_up": {
+      "first": 244,
+      "count": 3,
+      "fps": 14,
+      "loop": false
+     },
+     "Gold_scoop_up": {
+      "first": 247,
+      "count": 4,
+      "fps": 9,
+      "loop": true
+     },
+     "Gold_hurt_up": {
+      "first": 251,
+      "count": 1,
+      "fps": 1,
+      "loop": true
+     },
+     "Gold_idle_side": {
+      "first": 252,
+      "count": 2,
+      "fps": 1.8,
+      "loop": true
+     },
+     "Gold_run_side": {
+      "first": 254,
+      "count": 6,
+      "fps": 13,
+      "loop": true
+     },
+     "Gold_charge_side": {
+      "first": 260,
+      "count": 2,
+      "fps": 7,
+      "loop": true
+     },
+     "Gold_throw_side": {
+      "first": 262,
+      "count": 3,
+      "fps": 14,
+      "loop": false
+     },
+     "Gold_scoop_side": {
+      "first": 265,
+      "count": 4,
+      "fps": 9,
+      "loop": true
+     },
+     "Gold_hurt_side": {
+      "first": 269,
+      "count": 1,
+      "fps": 1,
+      "loop": true
+     },
+     "Gold_frozen": {
+      "first": 270,
+      "count": 1,
+      "fps": 1
+     },
+     "Gold_cheer": {
+      "first": 271,
+      "count": 2,
+      "fps": 4
+     }
+    }
+   }
+  },
+  {
+   "id": "000000000000a004",
+   "name": "Arrow",
+   "parent": "000000000000a001",
+   "transform": {
+    "position": [
+     0,
+     2.4,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.42,
+     0.37,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/arrow.png",
+    "layer": 2500,
+    "color": [
+     1,
+     1,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "id": "000000000000a005",
+   "name": "Target",
+   "parent": "000000000000a001",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1.33,
+     0.92,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/target.png",
+    "layer": 2400,
+    "color": [
+     1,
+     1,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "id": "000000000000a006",
+   "name": "ChargeBack",
+   "parent": "000000000000a001",
+   "transform": {
+    "position": [
+     0,
+     -0.42,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1.22,
+     0.24,
+     1
+    ]
+   },
+   "sprite": {
+    "color": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "layer": 2501
+   }
+  },
+  {
+   "id": "000000000000a007",
+   "name": "ChargeFill",
+   "parent": "000000000000a001",
+   "transform": {
+    "position": [
+     0,
+     -0.42,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1.1,
+     0.13,
+     1
+    ]
+   },
+   "sprite": {
+    "color": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "layer": 2502
+   }
+  }
+ ]
+}

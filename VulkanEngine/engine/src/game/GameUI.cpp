@@ -90,7 +90,10 @@ void drawGameUI(Scene& scene, glm::vec2 origin, glm::vec2 viewport) {
         const ImVec2 a{topLeft.x, topLeft.y}, b{a.x + size.x, a.y + size.y};
         const auto color = tint(ui->color);
         if (ui->kind == "image") {
-            if (ui->texture) list->AddImage((ImTextureID)ui->texture->descriptorSet(), a, b, {0, 0}, {1, 1}, color);
+            if (const auto* image = ui->texture.get()) {
+                const float x = .5f / image->width(), y = .5f / image->height(); // see renderSprites
+                list->AddImage((ImTextureID)image->descriptorSet(), a, b, {x, y}, {1 - x, 1 - y}, color);
+            }
             else list->AddRectFilled(a, b, color); // a solid color panel
         } else if (ui->kind == "bar") {
             list->AddRectFilled(a, b, tint(ui->background));

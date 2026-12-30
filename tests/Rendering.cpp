@@ -510,6 +510,24 @@ void manyTextures(Stage& stage) {
     check(all.back()->width() == 1, "200 textures at the same time");
 }
 
+// The upper edge of a sprite must not show the color of its lower edge.
+void spriteEdges(Stage& stage) {
+    const auto file = scratch / "edges.ppm";
+    std::ofstream out(file, std::ios::binary);
+    out << "P6\n4 4\n255\n";
+    for (int i = 0; i < 16; ++i) out << (i < 8 ? std::string("\0\0\xff", 3) : std::string("\xff\0\0", 3));
+    out.close();
+    stage.scene().is2D = true;
+    stage.camera({0, 0, 0});
+    auto& e = stage.scene().createEntity("Sprite");
+    e.transform().scale = {8, 8, 1};
+    e.add<SpriteComponent>().texture = stage.renderer().loadTexture(file.string());
+    const Picture p = stage.shoot("edges");
+    stage.scene().is2D = false;
+    check(p.at(160, 26).r < 3 && p.at(160, 26).b > 250, "The upper edge has only its own color");
+    check(p.at(160, 213).r > 250 && p.at(160, 213).b < 3, "and so has the lower one");
+}
+
 void animationBlending(Stage& stage) {
     // "low" holds the bone at x = 0, "high" at x = 2.
     const std::vector<float> zero(9, 0.f), two = {2, 0, 0, 2, 0, 0, 2, 0, 0};
@@ -657,7 +675,7 @@ int main(int argc, char** argv) {
         {"stepKeys", stepKeys}, {"missingShaders", missingShaders}, {"modelTextures", modelTextures},
         {"normalMaps", normalMaps}, {"sunShadow", sunShadow}, {"skinnedShadow", skinnedShadow}, {"spotShadow", spotShadow},
         {"portalShadow", portalShadow}, {"transparency", transparency}, {"particles", particles}, {"culling", culling},
-        {"manyLights", manyLights}, {"manyTextures", manyTextures},
+        {"manyLights", manyLights}, {"manyTextures", manyTextures}, {"spriteEdges", spriteEdges},
         {"animationBlending", animationBlending}, {"sceneFields", sceneFields}};
     try {
         if (argc > 1 && !std::strcmp(argv[1], "bench")) {

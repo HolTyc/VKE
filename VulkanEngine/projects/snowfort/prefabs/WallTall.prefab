@@ -1,0 +1,101 @@
+{
+ "version": 2,
+ "entities": [
+  {
+   "id": "000000000000c101",
+   "name": "SnowWall",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "network": {
+    "lerpRate": 0
+   },
+   "collider": {
+    "size": [
+     0.6,
+     1.6,
+     1
+    ]
+   },
+   "scripts": [
+    {
+     "type": "SnowWall",
+     "props": {
+      "full": [
+       1.042,
+       2.083,
+       1
+      ],
+      "home": [
+       0,
+       0.096,
+       0
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "000000000000c102",
+   "name": "Look",
+   "parent": "000000000000c101",
+   "transform": {
+    "position": [
+     0,
+     0.096,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1.042,
+     2.083,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/wall_tall.png",
+    "layer": 1000
+   },
+   "animation": {
+    "columns": 3,
+    "rows": 1,
+    "clip": "hit0",
+    "clips": {
+     "hit0": {
+      "first": 0,
+      "count": 1,
+      "fps": 1
+     },
+     "hit1": {
+      "first": 1,
+      "count": 1,
+      "fps": 1
+     },
+     "hit2": {
+      "first": 2,
+      "count": 1,
+      "fps": 1
+     }
+    }
+   }
+  }
+ ]
+}

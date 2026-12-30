@@ -31,7 +31,8 @@ void session() {
     run.set("name", "Quill");
     run.set("respawn", glm::vec3(3));
     check(run.get("score", 0) == 10 && run.get<std::string>("name") == "Quill", "Typed session values");
-    check(run.get("score", .5f) == .5f && run.get<glm::vec3>("respawn") == glm::vec3(3), "Type mismatch uses fallback");
+    check(run.get("score", .5f) == 10.f && run.get("score", false), "Numbers convert to each other");
+    check(run.get<glm::vec3>("respawn") == glm::vec3(3) && run.get("respawn", 7) == 7, "Another type gives the fallback, with a warning");
     run.erase("score");
     check(!run.contains("score") && run.contains("name"), "Removing one key");
     run.clear();

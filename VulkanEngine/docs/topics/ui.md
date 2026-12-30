@@ -18,6 +18,10 @@ void onUpdate(float) override {
 }
 ```
 
+- Widgets with a lower `order` are drawn first and get the focus first. Give panels behind buttons a negative one.
+- A widget is placed by `anchor` and `offset` only. A parent does not move it.
+- Only buttons and bars draw their `background`. Put an `image` without a texture, or with one, behind a text.
+
 Update text the same way: `scene().findByName("Score")->get<vke::UIComponent>()->text = "3 / 6";`. `visible` hides a widget and `enabled` false makes a button inactive.
 
 Check the result with `vke shot`. Long texts can leave their box.

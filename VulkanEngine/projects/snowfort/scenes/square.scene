@@ -1,0 +1,2231 @@
+{
+ "version": 2,
+ "entities": [
+  {
+   "id": "0000000000002001",
+   "name": "Camera",
+   "transform": {
+    "position": [
+     0,
+     0,
+     10
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "camera": {
+    "orthoSize": 7.5
+   }
+  },
+  {
+   "id": "0000000000002002",
+   "prefab": "prefabs/Village.prefab",
+   "overrides": {
+    "000000000000e001": {
+     "transform": {
+      "position": [
+       0,
+       0,
+       0
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "0000000000002003",
+   "name": "Match",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "network": {},
+   "scripts": [
+    {
+     "type": "Match"
+    }
+   ]
+  },
+  {
+   "id": "0000000000002004",
+   "name": "Hud",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "scripts": [
+    {
+     "type": "Hud"
+    }
+   ]
+  },
+  {
+   "id": "0000000000002005",
+   "name": "Music",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "audio": {
+    "clip": "assets/sounds/music.wav",
+    "volume": 0.22,
+    "loop": true
+   }
+  },
+  {
+   "id": "0000000000002006",
+   "name": "Panel0",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -468.0,
+     6
+    ],
+    "size": [
+     300,
+     80
+    ],
+    "order": 10,
+    "visible": false,
+    "texture": "assets/panel.png"
+   }
+  },
+  {
+   "id": "0000000000002007",
+   "name": "Edge0",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -468.0,
+     6
+    ],
+    "size": [
+     300,
+     80
+    ],
+    "order": 11,
+    "visible": false,
+    "texture": "assets/panel_edge.png"
+   }
+  },
+  {
+   "id": "0000000000002008",
+   "name": "Portrait0",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -579.0,
+     10
+    ],
+    "size": [
+     66,
+     66
+    ],
+    "order": 12,
+    "visible": false,
+    "texture": "assets/portrait0.png"
+   }
+  },
+  {
+   "id": "0000000000002009",
+   "name": "Name0",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -479.0,
+     12
+    ],
+    "size": [
+     130,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 19
+   }
+  },
+  {
+   "id": "000000000000200a",
+   "name": "State0",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -479.0,
+     42
+    ],
+    "size": [
+     130,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 17,
+    "color": [
+     0.75,
+     0.88,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": "000000000000200b",
+   "name": "Ball0",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -418.0,
+     44
+    ],
+    "size": [
+     28,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "texture": "assets/snowball.png"
+   }
+  },
+  {
+   "id": "000000000000200c",
+   "name": "Snow0",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -381.0,
+     44
+    ],
+    "size": [
+     50,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 20
+   }
+  },
+  {
+   "id": "000000000000200d",
+   "name": "Heart00",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -525.0,
+     42
+    ],
+    "size": [
+     30,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/heart.png"
+   }
+  },
+  {
+   "id": "000000000000200e",
+   "name": "Star00",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -404.0,
+     12
+    ],
+    "size": [
+     28,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/star.png"
+   }
+  },
+  {
+   "id": "000000000000200f",
+   "name": "Heart01",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -493.0,
+     42
+    ],
+    "size": [
+     30,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/heart.png"
+   }
+  },
+  {
+   "id": "0000000000002010",
+   "name": "Star01",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -374.0,
+     12
+    ],
+    "size": [
+     28,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/star.png"
+   }
+  },
+  {
+   "id": "0000000000002011",
+   "name": "Heart02",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -461.0,
+     42
+    ],
+    "size": [
+     30,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/heart.png"
+   }
+  },
+  {
+   "id": "0000000000002012",
+   "name": "Star02",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -344.0,
+     12
+    ],
+    "size": [
+     28,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/star.png"
+   }
+  },
+  {
+   "id": "0000000000002013",
+   "name": "TagBack0",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     0
+    ],
+    "size": [
+     64,
+     28
+    ],
+    "order": 4,
+    "visible": false,
+    "texture": "assets/pill.png"
+   }
+  },
+  {
+   "id": "0000000000002014",
+   "name": "Tag0",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     0
+    ],
+    "size": [
+     62,
+     24
+    ],
+    "order": 5,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 17
+   }
+  },
+  {
+   "id": "0000000000002015",
+   "name": "Panel1",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -156.0,
+     6
+    ],
+    "size": [
+     300,
+     80
+    ],
+    "order": 10,
+    "visible": false,
+    "texture": "assets/panel.png"
+   }
+  },
+  {
+   "id": "0000000000002016",
+   "name": "Edge1",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -156.0,
+     6
+    ],
+    "size": [
+     300,
+     80
+    ],
+    "order": 11,
+    "visible": false,
+    "texture": "assets/panel_edge.png"
+   }
+  },
+  {
+   "id": "0000000000002017",
+   "name": "Portrait1",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -267.0,
+     10
+    ],
+    "size": [
+     66,
+     66
+    ],
+    "order": 12,
+    "visible": false,
+    "texture": "assets/portrait1.png"
+   }
+  },
+  {
+   "id": "0000000000002018",
+   "name": "Name1",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -167.0,
+     12
+    ],
+    "size": [
+     130,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 19
+   }
+  },
+  {
+   "id": "0000000000002019",
+   "name": "State1",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -167.0,
+     42
+    ],
+    "size": [
+     130,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 17,
+    "color": [
+     0.75,
+     0.88,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": "000000000000201a",
+   "name": "Ball1",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -106.0,
+     44
+    ],
+    "size": [
+     28,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "texture": "assets/snowball.png"
+   }
+  },
+  {
+   "id": "000000000000201b",
+   "name": "Snow1",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -69.0,
+     44
+    ],
+    "size": [
+     50,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 20
+   }
+  },
+  {
+   "id": "000000000000201c",
+   "name": "Heart10",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -213.0,
+     42
+    ],
+    "size": [
+     30,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/heart.png"
+   }
+  },
+  {
+   "id": "000000000000201d",
+   "name": "Star10",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -92.0,
+     12
+    ],
+    "size": [
+     28,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/star.png"
+   }
+  },
+  {
+   "id": "000000000000201e",
+   "name": "Heart11",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -181.0,
+     42
+    ],
+    "size": [
+     30,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/heart.png"
+   }
+  },
+  {
+   "id": "000000000000201f",
+   "name": "Star11",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -62.0,
+     12
+    ],
+    "size": [
+     28,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/star.png"
+   }
+  },
+  {
+   "id": "0000000000002020",
+   "name": "Heart12",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -149.0,
+     42
+    ],
+    "size": [
+     30,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/heart.png"
+   }
+  },
+  {
+   "id": "0000000000002021",
+   "name": "Star12",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     -32.0,
+     12
+    ],
+    "size": [
+     28,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/star.png"
+   }
+  },
+  {
+   "id": "0000000000002022",
+   "name": "TagBack1",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     0
+    ],
+    "size": [
+     64,
+     28
+    ],
+    "order": 4,
+    "visible": false,
+    "texture": "assets/pill.png"
+   }
+  },
+  {
+   "id": "0000000000002023",
+   "name": "Tag1",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     0
+    ],
+    "size": [
+     62,
+     24
+    ],
+    "order": 5,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 17
+   }
+  },
+  {
+   "id": "0000000000002024",
+   "name": "Panel2",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     156.0,
+     6
+    ],
+    "size": [
+     300,
+     80
+    ],
+    "order": 10,
+    "visible": false,
+    "texture": "assets/panel.png"
+   }
+  },
+  {
+   "id": "0000000000002025",
+   "name": "Edge2",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     156.0,
+     6
+    ],
+    "size": [
+     300,
+     80
+    ],
+    "order": 11,
+    "visible": false,
+    "texture": "assets/panel_edge.png"
+   }
+  },
+  {
+   "id": "0000000000002026",
+   "name": "Portrait2",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     45.0,
+     10
+    ],
+    "size": [
+     66,
+     66
+    ],
+    "order": 12,
+    "visible": false,
+    "texture": "assets/portrait2.png"
+   }
+  },
+  {
+   "id": "0000000000002027",
+   "name": "Name2",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     145.0,
+     12
+    ],
+    "size": [
+     130,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 19
+   }
+  },
+  {
+   "id": "0000000000002028",
+   "name": "State2",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     145.0,
+     42
+    ],
+    "size": [
+     130,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 17,
+    "color": [
+     0.75,
+     0.88,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": "0000000000002029",
+   "name": "Ball2",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     206.0,
+     44
+    ],
+    "size": [
+     28,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "texture": "assets/snowball.png"
+   }
+  },
+  {
+   "id": "000000000000202a",
+   "name": "Snow2",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     243.0,
+     44
+    ],
+    "size": [
+     50,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 20
+   }
+  },
+  {
+   "id": "000000000000202b",
+   "name": "Heart20",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     99.0,
+     42
+    ],
+    "size": [
+     30,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/heart.png"
+   }
+  },
+  {
+   "id": "000000000000202c",
+   "name": "Star20",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     220.0,
+     12
+    ],
+    "size": [
+     28,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/star.png"
+   }
+  },
+  {
+   "id": "000000000000202d",
+   "name": "Heart21",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     131.0,
+     42
+    ],
+    "size": [
+     30,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/heart.png"
+   }
+  },
+  {
+   "id": "000000000000202e",
+   "name": "Star21",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     250.0,
+     12
+    ],
+    "size": [
+     28,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/star.png"
+   }
+  },
+  {
+   "id": "000000000000202f",
+   "name": "Heart22",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     163.0,
+     42
+    ],
+    "size": [
+     30,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/heart.png"
+   }
+  },
+  {
+   "id": "0000000000002030",
+   "name": "Star22",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     280.0,
+     12
+    ],
+    "size": [
+     28,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/star.png"
+   }
+  },
+  {
+   "id": "0000000000002031",
+   "name": "TagBack2",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     0
+    ],
+    "size": [
+     64,
+     28
+    ],
+    "order": 4,
+    "visible": false,
+    "texture": "assets/pill.png"
+   }
+  },
+  {
+   "id": "0000000000002032",
+   "name": "Tag2",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     0
+    ],
+    "size": [
+     62,
+     24
+    ],
+    "order": 5,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 17
+   }
+  },
+  {
+   "id": "0000000000002033",
+   "name": "Panel3",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     468.0,
+     6
+    ],
+    "size": [
+     300,
+     80
+    ],
+    "order": 10,
+    "visible": false,
+    "texture": "assets/panel.png"
+   }
+  },
+  {
+   "id": "0000000000002034",
+   "name": "Edge3",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     468.0,
+     6
+    ],
+    "size": [
+     300,
+     80
+    ],
+    "order": 11,
+    "visible": false,
+    "texture": "assets/panel_edge.png"
+   }
+  },
+  {
+   "id": "0000000000002035",
+   "name": "Portrait3",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     357.0,
+     10
+    ],
+    "size": [
+     66,
+     66
+    ],
+    "order": 12,
+    "visible": false,
+    "texture": "assets/portrait3.png"
+   }
+  },
+  {
+   "id": "0000000000002036",
+   "name": "Name3",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     457.0,
+     12
+    ],
+    "size": [
+     130,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 19
+   }
+  },
+  {
+   "id": "0000000000002037",
+   "name": "State3",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     457.0,
+     42
+    ],
+    "size": [
+     130,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 17,
+    "color": [
+     0.75,
+     0.88,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": "0000000000002038",
+   "name": "Ball3",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     518.0,
+     44
+    ],
+    "size": [
+     28,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "texture": "assets/snowball.png"
+   }
+  },
+  {
+   "id": "0000000000002039",
+   "name": "Snow3",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     555.0,
+     44
+    ],
+    "size": [
+     50,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 20
+   }
+  },
+  {
+   "id": "000000000000203a",
+   "name": "Heart30",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     411.0,
+     42
+    ],
+    "size": [
+     30,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/heart.png"
+   }
+  },
+  {
+   "id": "000000000000203b",
+   "name": "Star30",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     532.0,
+     12
+    ],
+    "size": [
+     28,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/star.png"
+   }
+  },
+  {
+   "id": "000000000000203c",
+   "name": "Heart31",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     443.0,
+     42
+    ],
+    "size": [
+     30,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/heart.png"
+   }
+  },
+  {
+   "id": "000000000000203d",
+   "name": "Star31",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     562.0,
+     12
+    ],
+    "size": [
+     28,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/star.png"
+   }
+  },
+  {
+   "id": "000000000000203e",
+   "name": "Heart32",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     475.0,
+     42
+    ],
+    "size": [
+     30,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/heart.png"
+   }
+  },
+  {
+   "id": "000000000000203f",
+   "name": "Star32",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     592.0,
+     12
+    ],
+    "size": [
+     28,
+     28
+    ],
+    "order": 12,
+    "visible": false,
+    "color": [
+     0.25,
+     0.22,
+     0.42,
+     1
+    ],
+    "texture": "assets/star.png"
+   }
+  },
+  {
+   "id": "0000000000002040",
+   "name": "TagBack3",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     0
+    ],
+    "size": [
+     64,
+     28
+    ],
+    "order": 4,
+    "visible": false,
+    "texture": "assets/pill.png"
+   }
+  },
+  {
+   "id": "0000000000002041",
+   "name": "Tag3",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     0
+    ],
+    "size": [
+     62,
+     24
+    ],
+    "order": 5,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 17
+   }
+  },
+  {
+   "id": "0000000000002042",
+   "name": "Banner",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.29
+    ],
+    "offset": [
+     0,
+     0
+    ],
+    "size": [
+     900,
+     150
+    ],
+    "order": 20,
+    "visible": false,
+    "texture": "assets/banner.png"
+   }
+  },
+  {
+   "id": "0000000000002043",
+   "name": "Big",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.29
+    ],
+    "offset": [
+     0,
+     -24
+    ],
+    "size": [
+     880,
+     70
+    ],
+    "order": 21,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 50
+   }
+  },
+  {
+   "id": "0000000000002044",
+   "name": "Small",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.29
+    ],
+    "offset": [
+     0,
+     34
+    ],
+    "size": [
+     880,
+     40
+    ],
+    "order": 21,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 22,
+    "color": [
+     0.86,
+     0.84,
+     0.97,
+     1
+    ]
+   }
+  },
+  {
+   "id": "0000000000002045",
+   "name": "Count",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     30
+    ],
+    "size": [
+     200,
+     150
+    ],
+    "order": 21,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 130,
+    "color": [
+     1,
+     0.88,
+     0.6,
+     1
+    ]
+   }
+  },
+  {
+   "id": "0000000000002046",
+   "name": "NoteBack",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     0,
+     92
+    ],
+    "size": [
+     620,
+     50
+    ],
+    "order": 18,
+    "visible": false,
+    "texture": "assets/bar.png"
+   }
+  },
+  {
+   "id": "0000000000002047",
+   "name": "Note",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     0,
+     96
+    ],
+    "size": [
+     600,
+     38
+    ],
+    "order": 19,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 21,
+    "color": [
+     0.85,
+     0.93,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": "0000000000002048",
+   "name": "NewsBack",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0,
+     1
+    ],
+    "offset": [
+     16,
+     -14
+    ],
+    "size": [
+     250,
+     50
+    ],
+    "order": 18,
+    "visible": false,
+    "texture": "assets/bar.png"
+   }
+  },
+  {
+   "id": "0000000000002049",
+   "name": "News",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0,
+     1
+    ],
+    "offset": [
+     16,
+     -20
+    ],
+    "size": [
+     250,
+     38
+    ],
+    "order": 19,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 20
+   }
+  },
+  {
+   "id": "000000000000204a",
+   "name": "LeaveBack",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     0
+    ],
+    "size": [
+     460,
+     60
+    ],
+    "order": 40,
+    "visible": false,
+    "texture": "assets/bar.png"
+   }
+  },
+  {
+   "id": "000000000000204b",
+   "name": "Leave",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     -2
+    ],
+    "size": [
+     440,
+     40
+    ],
+    "order": 41,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 22,
+    "color": [
+     1,
+     0.86,
+     0.6,
+     1
+    ]
+   }
+  },
+  {
+   "id": "000000000000204c",
+   "name": "SnowBar",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     1
+    ],
+    "offset": [
+     0,
+     -8
+    ],
+    "size": [
+     300,
+     58
+    ],
+    "order": 10,
+    "visible": false,
+    "texture": "assets/bar.png"
+   }
+  },
+  {
+   "id": "000000000000204d",
+   "name": "HintBack",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     0
+    ],
+    "size": [
+     270,
+     34
+    ],
+    "order": 21,
+    "visible": false,
+    "texture": "assets/pill_wide.png"
+   }
+  },
+  {
+   "id": "000000000000204e",
+   "name": "Hint",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     0
+    ],
+    "size": [
+     400,
+     28
+    ],
+    "order": 22,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 19,
+    "color": [
+     1,
+     0.95,
+     0.8,
+     1
+    ]
+   }
+  },
+  {
+   "id": "000000000000204f",
+   "name": "Pin",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     1,
+     1
+    ],
+    "offset": [
+     -16,
+     -16
+    ],
+    "size": [
+     180,
+     36
+    ],
+    "order": 18,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 22,
+    "color": [
+     1,
+     0.88,
+     0.62,
+     1
+    ]
+   }
+  },
+  {
+   "id": "0000000000002050",
+   "name": "Pocket0",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     1
+    ],
+    "offset": [
+     -105.0,
+     -18
+    ],
+    "size": [
+     38,
+     38
+    ],
+    "order": 11,
+    "visible": false,
+    "texture": "assets/snowball.png"
+   }
+  },
+  {
+   "id": "0000000000002051",
+   "name": "Pocket1",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     1
+    ],
+    "offset": [
+     -63.0,
+     -18
+    ],
+    "size": [
+     38,
+     38
+    ],
+    "order": 11,
+    "visible": false,
+    "texture": "assets/snowball.png"
+   }
+  },
+  {
+   "id": "0000000000002052",
+   "name": "Pocket2",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     1
+    ],
+    "offset": [
+     -21.0,
+     -18
+    ],
+    "size": [
+     38,
+     38
+    ],
+    "order": 11,
+    "visible": false,
+    "texture": "assets/snowball.png"
+   }
+  },
+  {
+   "id": "0000000000002053",
+   "name": "Pocket3",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     1
+    ],
+    "offset": [
+     21.0,
+     -18
+    ],
+    "size": [
+     38,
+     38
+    ],
+    "order": 11,
+    "visible": false,
+    "texture": "assets/snowball.png"
+   }
+  },
+  {
+   "id": "0000000000002054",
+   "name": "Pocket4",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     1
+    ],
+    "offset": [
+     63.0,
+     -18
+    ],
+    "size": [
+     38,
+     38
+    ],
+    "order": 11,
+    "visible": false,
+    "texture": "assets/snowball.png"
+   }
+  },
+  {
+   "id": "0000000000002055",
+   "name": "Pocket5",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     1
+    ],
+    "offset": [
+     105.0,
+     -18
+    ],
+    "size": [
+     38,
+     38
+    ],
+    "order": 11,
+    "visible": false,
+    "texture": "assets/snowball.png"
+   }
+  }
+ ]
+}

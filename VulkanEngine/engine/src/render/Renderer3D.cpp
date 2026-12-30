@@ -359,7 +359,10 @@ void Renderer3D::renderSprites(Scene& scene, Entity* camera) {
         if (auto* sprite = entity->get<SpriteComponent>()) {
             const auto& texture = sprite->texture ? sprite->texture : whiteTexture_;
             const auto* animation = entity->get<SpriteAnimationComponent>();
-            const auto uv = animation ? animation->uv(texture->width(), texture->height()) : glm::vec4(0, 0, 1, 1);
+            // From the middle of the first texel to that of the last. Textures
+            // repeat, so that beyond it the opposite edge would shine through.
+            const glm::vec2 half = .5f / glm::vec2(texture->width(), texture->height());
+            const auto uv = animation ? animation->uv(texture->width(), texture->height()) : glm::vec4(half, 1.f - half);
             add(sprite->layer, entity->worldMatrix(true), sprite->color, *texture, uv);
         }
         if (auto* effect = entity->get<ParticleEmitterComponent>()) {

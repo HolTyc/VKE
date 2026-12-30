@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "name": "Snow Fort",
+  "dimension": "2D",
+  "mainScene": "scenes/main.scene",
+  "gravity": [
+    0,
+    0,
+    0
+  ],
+  "window": {
+    "width": 1280,
+    "height": 720,
+    "fullscreen": false
+  },
+  "input": {
+    "move_x": {
+      "positive": [
+        "D",
+        "Right",
+        "PadRight",
+        "LeftStickRight"
+      ],
+      "negative": [
+        "A",
+        "Left",
+        "PadLeft",
+        "LeftStickLeft"
+      ]
+    },
+    "move_y": {
+      "positive": [
+        "W",
+        "Up",
+        "PadUp",
+        "LeftStickUp"
+      ],
+      "negative": [
+        "S",
+        "Down",
+        "PadDown",
+        "LeftStickDown"
+      ]
+    },
+    "throw": [
+      "Space",
+      "J",
+      "PadA"
+    ],
+    "scoop": [
+      "E",
+      "K",
+      "PadX"
+    ],
+    "build": [
+      "Q",
+      "L",
+      "PadB"
+    ],
+    "accept": [
+      "Enter",
+      "PadA"
+    ],
+    "back": [
+      "Escape",
+      "Backspace",
+      "PadB"
+    ],
+    "digit_0": [
+      "0"
+    ],
+    "cancel": [
+      "Escape",
+      "PadB"
+    ],
+    "digit_1": [
+      "1"
+    ],
+    "digit_2": [
+      "2"
+    ],
+    "digit_3": [
+      "3"
+    ],
+    "digit_4": [
+      "4"
+    ],
+    "digit_5": [
+      "5"
+    ],
+    "digit_6": [
+      "6"
+    ],
+    "digit_7": [
+      "7"
+    ],
+    "digit_8": [
+      "8"
+    ],
+    "digit_9": [
+      "9"
+    ],
+    "leave": [
+      "Escape",
+      "PadBack"
+    ]
+  }
+}

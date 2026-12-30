@@ -51,6 +51,8 @@ public:
 - `entity().get<vke::NetworkComponent>()->owner` is the player number, for colors and scores. The host is 0.
 - `VKE_SYNC` takes float, int, bool, vec3, string and EntityRef. Everything else stays local, such as sprite colors
   changed later. Derive looks and sounds from synced values on every computer.
+- A copy starts as the owner's entity is at that moment, children included. Later only the top entity's transform and
+  `VKE_SYNC` values follow. So do not take a "full size" from a child in `onStart` when the owner animates it.
 - Copies have kinematic bodies and no active camera. Only the owner may destroy an entity.
 - Players enter with `network().host()`, then `network().pin()`, and `network().join("123456")`. Joining takes a
   moment: watch `network().state()`, `inSession()`, `peers()` and `failReason()`.

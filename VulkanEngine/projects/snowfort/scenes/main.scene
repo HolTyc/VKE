@@ -1,0 +1,1432 @@
+{
+ "version": 2,
+ "entities": [
+  {
+   "id": "0000000000001001",
+   "name": "Camera",
+   "transform": {
+    "position": [
+     0,
+     0,
+     10
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "camera": {
+    "orthoSize": 7.5
+   }
+  },
+  {
+   "id": "0000000000001002",
+   "prefab": "prefabs/Village.prefab",
+   "overrides": {
+    "000000000000e001": {
+     "transform": {
+      "position": [
+       0,
+       0,
+       0
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "0000000000001003",
+   "name": "Lobby",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "network": {},
+   "scripts": [
+    {
+     "type": "Lobby"
+    }
+   ]
+  },
+  {
+   "id": "0000000000001004",
+   "name": "Menu",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "scripts": [
+    {
+     "type": "Menu"
+    }
+   ]
+  },
+  {
+   "id": "0000000000001005",
+   "name": "Music",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "audio": {
+    "clip": "assets/sounds/music.wav",
+    "volume": 0.45,
+    "loop": true
+   }
+  },
+  {
+   "id": "0000000000001006",
+   "name": "Logo",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     0,
+     28
+    ],
+    "size": [
+     867,
+     190
+    ],
+    "order": 20,
+    "visible": true,
+    "texture": "assets/logo.png"
+   }
+  },
+  {
+   "id": "0000000000001007",
+   "name": "HostButton",
+   "ui": {
+    "kind": "button",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     0
+    ],
+    "size": [
+     320,
+     62
+    ],
+    "order": 1,
+    "visible": true,
+    "text": "Host a game",
+    "fontSize": 28,
+    "background": [
+     0.85,
+     0.42,
+     0.2,
+     1
+    ]
+   }
+  },
+  {
+   "id": "0000000000001008",
+   "name": "JoinButton",
+   "ui": {
+    "kind": "button",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     78
+    ],
+    "size": [
+     320,
+     62
+    ],
+    "order": 2,
+    "visible": true,
+    "text": "Join a game",
+    "fontSize": 28,
+    "background": [
+     0.24,
+     0.21,
+     0.43,
+     1
+    ]
+   }
+  },
+  {
+   "id": "0000000000001009",
+   "name": "QuitButton",
+   "ui": {
+    "kind": "button",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     156
+    ],
+    "size": [
+     320,
+     62
+    ],
+    "order": 3,
+    "visible": true,
+    "text": "Quit",
+    "fontSize": 28,
+    "background": [
+     0.24,
+     0.21,
+     0.43,
+     1
+    ]
+   }
+  },
+  {
+   "id": "000000000000100a",
+   "name": "Card",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     70
+    ],
+    "size": [
+     660,
+     430
+    ],
+    "order": -10,
+    "visible": false,
+    "texture": "assets/panel_big.png"
+   }
+  },
+  {
+   "id": "000000000000100b",
+   "name": "CardTitle",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     -96
+    ],
+    "size": [
+     600,
+     44
+    ],
+    "order": -8,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 30,
+    "color": [
+     1,
+     0.88,
+     0.62,
+     1
+    ]
+   }
+  },
+  {
+   "id": "000000000000100c",
+   "name": "Pin",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     -46
+    ],
+    "size": [
+     600,
+     64
+    ],
+    "order": -8,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 56
+   }
+  },
+  {
+   "id": "000000000000100d",
+   "name": "CardHint",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     172
+    ],
+    "size": [
+     640,
+     34
+    ],
+    "order": -8,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 19,
+    "color": [
+     0.82,
+     0.8,
+     0.95,
+     1
+    ]
+   }
+  },
+  {
+   "id": "000000000000100e",
+   "name": "Box0",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     -229.0,
+     30
+    ],
+    "size": [
+     76,
+     92
+    ],
+    "order": -8,
+    "visible": false,
+    "texture": "assets/digit.png"
+   }
+  },
+  {
+   "id": "000000000000100f",
+   "name": "Digit0",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     -229.0,
+     28
+    ],
+    "size": [
+     70,
+     80
+    ],
+    "order": -7,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 52,
+    "color": [
+     0.2,
+     0.17,
+     0.36,
+     1
+    ]
+   }
+  },
+  {
+   "id": "0000000000001010",
+   "name": "Box1",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     -143.0,
+     30
+    ],
+    "size": [
+     76,
+     92
+    ],
+    "order": -8,
+    "visible": false,
+    "texture": "assets/digit.png"
+   }
+  },
+  {
+   "id": "0000000000001011",
+   "name": "Digit1",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     -143.0,
+     28
+    ],
+    "size": [
+     70,
+     80
+    ],
+    "order": -7,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 52,
+    "color": [
+     0.2,
+     0.17,
+     0.36,
+     1
+    ]
+   }
+  },
+  {
+   "id": "0000000000001012",
+   "name": "Box2",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     -57.0,
+     30
+    ],
+    "size": [
+     76,
+     92
+    ],
+    "order": -8,
+    "visible": false,
+    "texture": "assets/digit.png"
+   }
+  },
+  {
+   "id": "0000000000001013",
+   "name": "Digit2",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     -57.0,
+     28
+    ],
+    "size": [
+     70,
+     80
+    ],
+    "order": -7,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 52,
+    "color": [
+     0.2,
+     0.17,
+     0.36,
+     1
+    ]
+   }
+  },
+  {
+   "id": "0000000000001014",
+   "name": "Box3",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     57.0,
+     30
+    ],
+    "size": [
+     76,
+     92
+    ],
+    "order": -8,
+    "visible": false,
+    "texture": "assets/digit.png"
+   }
+  },
+  {
+   "id": "0000000000001015",
+   "name": "Digit3",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     57.0,
+     28
+    ],
+    "size": [
+     70,
+     80
+    ],
+    "order": -7,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 52,
+    "color": [
+     0.2,
+     0.17,
+     0.36,
+     1
+    ]
+   }
+  },
+  {
+   "id": "0000000000001016",
+   "name": "Box4",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     143.0,
+     30
+    ],
+    "size": [
+     76,
+     92
+    ],
+    "order": -8,
+    "visible": false,
+    "texture": "assets/digit.png"
+   }
+  },
+  {
+   "id": "0000000000001017",
+   "name": "Digit4",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     143.0,
+     28
+    ],
+    "size": [
+     70,
+     80
+    ],
+    "order": -7,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 52,
+    "color": [
+     0.2,
+     0.17,
+     0.36,
+     1
+    ]
+   }
+  },
+  {
+   "id": "0000000000001018",
+   "name": "Box5",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     229.0,
+     30
+    ],
+    "size": [
+     76,
+     92
+    ],
+    "order": -8,
+    "visible": false,
+    "texture": "assets/digit.png"
+   }
+  },
+  {
+   "id": "0000000000001019",
+   "name": "Digit5",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     229.0,
+     28
+    ],
+    "size": [
+     70,
+     80
+    ],
+    "order": -7,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 52,
+    "color": [
+     0.2,
+     0.17,
+     0.36,
+     1
+    ]
+   }
+  },
+  {
+   "id": "000000000000101a",
+   "name": "Seat0",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     -213.0,
+     68
+    ],
+    "size": [
+     132,
+     166
+    ],
+    "order": -8,
+    "visible": false,
+    "texture": "assets/slot.png"
+   }
+  },
+  {
+   "id": "000000000000101b",
+   "name": "Face0",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     -213.0,
+     50
+    ],
+    "size": [
+     96,
+     96
+    ],
+    "order": -7,
+    "visible": false,
+    "texture": "assets/portrait0.png"
+   }
+  },
+  {
+   "id": "000000000000101c",
+   "name": "SeatName0",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     -213.0,
+     112
+    ],
+    "size": [
+     130,
+     28
+    ],
+    "order": -7,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 22
+   }
+  },
+  {
+   "id": "000000000000101d",
+   "name": "SeatNote0",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     -213.0,
+     135
+    ],
+    "size": [
+     130,
+     20
+    ],
+    "order": -7,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 15,
+    "color": [
+     0.8,
+     0.78,
+     0.93,
+     1
+    ]
+   }
+  },
+  {
+   "id": "000000000000101e",
+   "name": "Seat1",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     -71.0,
+     68
+    ],
+    "size": [
+     132,
+     166
+    ],
+    "order": -8,
+    "visible": false,
+    "texture": "assets/slot.png"
+   }
+  },
+  {
+   "id": "000000000000101f",
+   "name": "Face1",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     -71.0,
+     50
+    ],
+    "size": [
+     96,
+     96
+    ],
+    "order": -7,
+    "visible": false,
+    "texture": "assets/portrait1.png"
+   }
+  },
+  {
+   "id": "0000000000001020",
+   "name": "SeatName1",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     -71.0,
+     112
+    ],
+    "size": [
+     130,
+     28
+    ],
+    "order": -7,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 22
+   }
+  },
+  {
+   "id": "0000000000001021",
+   "name": "SeatNote1",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     -71.0,
+     135
+    ],
+    "size": [
+     130,
+     20
+    ],
+    "order": -7,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 15,
+    "color": [
+     0.8,
+     0.78,
+     0.93,
+     1
+    ]
+   }
+  },
+  {
+   "id": "0000000000001022",
+   "name": "Seat2",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     71.0,
+     68
+    ],
+    "size": [
+     132,
+     166
+    ],
+    "order": -8,
+    "visible": false,
+    "texture": "assets/slot.png"
+   }
+  },
+  {
+   "id": "0000000000001023",
+   "name": "Face2",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     71.0,
+     50
+    ],
+    "size": [
+     96,
+     96
+    ],
+    "order": -7,
+    "visible": false,
+    "texture": "assets/portrait2.png"
+   }
+  },
+  {
+   "id": "0000000000001024",
+   "name": "SeatName2",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     71.0,
+     112
+    ],
+    "size": [
+     130,
+     28
+    ],
+    "order": -7,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 22
+   }
+  },
+  {
+   "id": "0000000000001025",
+   "name": "SeatNote2",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     71.0,
+     135
+    ],
+    "size": [
+     130,
+     20
+    ],
+    "order": -7,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 15,
+    "color": [
+     0.8,
+     0.78,
+     0.93,
+     1
+    ]
+   }
+  },
+  {
+   "id": "0000000000001026",
+   "name": "Seat3",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     213.0,
+     68
+    ],
+    "size": [
+     132,
+     166
+    ],
+    "order": -8,
+    "visible": false,
+    "texture": "assets/slot.png"
+   }
+  },
+  {
+   "id": "0000000000001027",
+   "name": "Face3",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     213.0,
+     50
+    ],
+    "size": [
+     96,
+     96
+    ],
+    "order": -7,
+    "visible": false,
+    "texture": "assets/portrait3.png"
+   }
+  },
+  {
+   "id": "0000000000001028",
+   "name": "SeatName3",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     213.0,
+     112
+    ],
+    "size": [
+     130,
+     28
+    ],
+    "order": -7,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 22
+   }
+  },
+  {
+   "id": "0000000000001029",
+   "name": "SeatNote3",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     213.0,
+     135
+    ],
+    "size": [
+     130,
+     20
+    ],
+    "order": -7,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 15,
+    "color": [
+     0.8,
+     0.78,
+     0.93,
+     1
+    ]
+   }
+  },
+  {
+   "id": "000000000000102a",
+   "name": "StartButton",
+   "ui": {
+    "kind": "button",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     -120,
+     226
+    ],
+    "size": [
+     220,
+     54
+    ],
+    "order": 1,
+    "visible": false,
+    "text": "Start",
+    "fontSize": 26,
+    "background": [
+     0.85,
+     0.42,
+     0.2,
+     1
+    ]
+   }
+  },
+  {
+   "id": "000000000000102b",
+   "name": "LeaveButton",
+   "ui": {
+    "kind": "button",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     120,
+     226
+    ],
+    "size": [
+     220,
+     54
+    ],
+    "order": 2,
+    "visible": false,
+    "text": "Leave",
+    "fontSize": 26,
+    "background": [
+     0.24,
+     0.21,
+     0.43,
+     1
+    ]
+   }
+  },
+  {
+   "id": "000000000000102c",
+   "name": "MessageBack",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     1
+    ],
+    "offset": [
+     0,
+     -70
+    ],
+    "size": [
+     640,
+     56
+    ],
+    "order": 30,
+    "visible": false,
+    "texture": "assets/bar.png"
+   }
+  },
+  {
+   "id": "000000000000102d",
+   "name": "Message",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     1
+    ],
+    "offset": [
+     0,
+     -74
+    ],
+    "size": [
+     620,
+     48
+    ],
+    "order": 31,
+    "visible": false,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 22,
+    "color": [
+     1,
+     0.86,
+     0.6,
+     1
+    ]
+   }
+  },
+  {
+   "id": "000000000000102e",
+   "name": "HelpBack",
+   "ui": {
+    "kind": "image",
+    "anchor": [
+     0.5,
+     1
+    ],
+    "offset": [
+     0,
+     -8
+    ],
+    "size": [
+     1010,
+     52
+    ],
+    "order": 9,
+    "visible": true,
+    "texture": "assets/bar_wide.png"
+   }
+  },
+  {
+   "id": "000000000000102f",
+   "name": "Help",
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     1
+    ],
+    "offset": [
+     0,
+     -13
+    ],
+    "size": [
+     1000,
+     40
+    ],
+    "order": 9,
+    "visible": true,
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "fontSize": 18,
+    "color": [
+     0.86,
+     0.84,
+     0.97,
+     1
+    ],
+    "text": "Move  WASD / stick       Throw  hold Space / A       Scoop  E / X       Wall  Q / B"
+   }
+  },
+  {
+   "id": "0000000000001030",
+   "name": "Title Red",
+   "transform": {
+    "position": [
+     -7.4,
+     -0.38,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2.2,
+     2.2,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/children.png",
+    "layer": 1026
+   },
+   "animation": {
+    "columns": 18,
+    "rows": 16,
+    "clip": "Red_charge_side",
+    "clips": {
+     "Red_charge_side": {
+      "first": 44,
+      "count": 2,
+      "fps": 7,
+      "loop": true
+     }
+    }
+   }
+  },
+  {
+   "id": "0000000000001031",
+   "name": "Title Blue",
+   "transform": {
+    "position": [
+     7.4,
+     -0.38,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2.2,
+     2.2,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/children.png",
+    "layer": 1026
+   },
+   "animation": {
+    "columns": 18,
+    "rows": 16,
+    "clip": "Blue_idle_down",
+    "clips": {
+     "Blue_idle_down": {
+      "first": 72,
+      "count": 2,
+      "fps": 1.8,
+      "loop": true
+     }
+    }
+   }
+  },
+  {
+   "id": "0000000000001032",
+   "name": "Title Green",
+   "transform": {
+    "position": [
+     -6.9,
+     -4.18,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     2.2,
+     2.2,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/children.png",
+    "layer": 1102
+   },
+   "animation": {
+    "columns": 18,
+    "rows": 16,
+    "clip": "Green_cheer",
+    "clips": {
+     "Green_cheer": {
+      "first": 199,
+      "count": 2,
+      "fps": 4
+     }
+    }
+   }
+  },
+  {
+   "id": "0000000000001033",
+   "name": "Title Gold",
+   "transform": {
+    "position": [
+     6.9,
+     -4.18,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     -2.2,
+     2.2,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/children.png",
+    "layer": 1102
+   },
+   "animation": {
+    "columns": 18,
+    "rows": 16,
+    "clip": "Gold_scoop_side",
+    "clips": {
+     "Gold_scoop_side": {
+      "first": 265,
+      "count": 4,
+      "fps": 9,
+      "loop": true
+     }
+    }
+   }
+  }
+ ]
+}

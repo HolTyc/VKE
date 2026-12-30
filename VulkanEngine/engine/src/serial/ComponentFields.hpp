@@ -218,11 +218,11 @@ inline void each(UIComponent& c, auto visit) {
     visit(Field{"offset", "Offset", "Displacement from the anchor.", {"px", -unlimited, unlimited, 1}}, c.offset);
     visit(Field{"size", "Size", "Width and height.", {"px", 1, unlimited, 1}}, c.size);
     visit(Field{"color", "Color", "Foreground RGBA.", {"", 0, 1, .01f, Widget::Color}}, c.color);
-    visit(Field{"background", "Background", "Background RGBA.", {"", 0, 1, .01f, Widget::Color}}, c.background);
+    visit(Field{"background", "Background", "Background RGBA of buttons and bars.", {"", 0, 1, .01f, Widget::Color}}, c.background);
     visit(Field{"fontSize", "Font Size", "Text size.", {"px", 1, 512, .5f}}, c.fontSize);
     visit(Field{"value", "Value", "Bar fill fraction.",
                 {.min = 0, .max = 1, .widget = Widget::Slider, .visible = c.kind == "bar"}}, c.value);
-    visit(Field{"order", "Order", "Drawing and keyboard focus order."}, c.order);
+    visit(Field{"order", "Order", "Lower ones are drawn and focused first. May be negative."}, c.order);
     visit(Field{"visible", "Visible", "Show the widget."}, c.visible);
     visit(Field{"enabled", "Enabled", "Allow interaction."}, c.enabled);
 }

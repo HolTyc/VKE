@@ -9,7 +9,7 @@ session().clear();                         // a new game
 
 - The new scene starts from its file. Everything else from the old one is gone, including pointers and ids.
 - Restart a level by loading it again.
-- The type in `get` has to match the one in `set`: `get("time", 0.f)` for a float.
+- `get` converts between numbers and bools. For a string or vector ask for the same type, or you get the second value and a warning.
 - `mainScene` in `project.json` is the first scene, usually the title.
 - An invalid scene keeps the running one and logs a warning.
 - `session()` lasts until the game ends. Write a file yourself for anything that should last longer.

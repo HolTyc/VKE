@@ -1,0 +1,48 @@
+{
+ "version": 2,
+ "entities": [
+  {
+   "id": "000000000000d001",
+   "name": "Splat",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1.7,
+     1.7,
+     1
+    ]
+   },
+   "sprite": {
+    "texture": "assets/splat.png",
+    "layer": 2000
+   },
+   "animation": {
+    "columns": 6,
+    "rows": 1,
+    "clip": "burst",
+    "clips": {
+     "burst": {
+      "first": 0,
+      "count": 6,
+      "fps": 15,
+      "loop": false
+     }
+    }
+   },
+   "scripts": [
+    {
+     "type": "Splat"
+    }
+   ]
+  }
+ ]
+}
