@@ -1,5 +1,8 @@
 #include "vke/EditorGUI.hpp"
 
+#include "../serial/ComponentFields.hpp"
+#include "vke/GameInspector.hpp"
+
 #include "vke/Application.hpp"
 #include "vke/Renderer3D.hpp"
 #include "vke/Script.hpp"
@@ -17,9 +20,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <string_view>
+#include <type_traits>
 
 namespace vke {
 
@@ -349,17 +355,14 @@ void EditorGUI::drawInspector(Application& app) {
     // ---- Transform -------------------------------------------------------
     if (ImGui::CollapsingHeader("Transform", ImGuiTreeNodeFlags_DefaultOpen)) {
         auto& t = entity->transform();
-        if (app.scene().is2D) {
-            ImGui::DragFloat2("Position", &t.position.x, 0.05f);
-            if (!entity->has<CameraComponent>() || entity->has<SpriteComponent>()) {
-                ImGui::DragFloat("Rotation", &t.rotation.z, 0.5f, 0, 0, "%.1f deg");
-                ImGui::DragFloat2("Scale", &t.scale.x, 0.05f);
-            }
-        } else {
-            ImGui::DragFloat3("Position", &t.position.x, 0.05f);
-            ImGui::DragFloat3("Rotation", &t.rotation.x, 0.5f);
-            ImGui::DragFloat3("Scale", &t.scale.x, 0.05f, 0.001f, 1000.0f);
-        }
+        fields::each(t, [&](const fields::Field& f, glm::vec3& v) {
+            if (app.scene().is2D) {
+                if (&v != &t.position && entity->has<CameraComponent>() && !entity->has<SpriteComponent>()) return;
+                if (&v == &t.rotation) ImGui::DragFloat(f.label, &v.z, f.step, 0, 0, "%.1f deg");
+                else ImGui::DragFloat2(f.label, &v.x, f.step);
+            } else if (&v == &t.scale) ImGui::DragFloat3(f.label, &v.x, f.step, .001f, 1000.f);
+            else ImGui::DragFloat3(f.label, &v.x, f.step);
+        });
     }
 
     drawComponentFields(app, *entity);
@@ -383,12 +386,13 @@ bool EditorGUI::drawComponentFields(Application& app, Entity& target, float labe
         return id.c_str();
     };
     // Files that fail to load keep their path and are shown as missing.
-    auto textureField = [&](std::string& path, std::shared_ptr<Texture>& texture) {
+    auto textureField = [&](std::string& path, std::shared_ptr<Texture>& texture, bool ui = false) {
         const bool picked = assetField(field("Texture"), AssetKind::Image, texture != nullptr, path);
         if (picked) {
+            renderer_.waitIdle();
             texture.reset();
             try {
-                if (!path.empty()) texture = renderer_.loadTexture(path);
+                if (!path.empty()) texture = ui ? renderer_.loadUITexture(path) : renderer_.loadTexture(path);
             } catch (const std::exception& ex) {
                 std::fprintf(stderr, "[vke] %s\n", ex.what());
             }
@@ -401,281 +405,213 @@ bool EditorGUI::drawComponentFields(Application& app, Entity& target, float labe
         }
         return picked;
     };
-    auto materialFields = [&](Material& m) {
-        bool edited = ImGui::ColorEdit4(field("Albedo"), &m.albedo.x);
-        edited |= textureField(m.texturePath, m.texture);
-        if (!m.texturePath.empty())
-            edited |= ImGui::DragFloat(field("Tiling"), &m.uvScale, .05f, .01f, 1000.f, "%.2f");
-        edited |= ImGui::DragFloat(field("Shininess"), &m.shininess, 1.0f, 1.0f, 256.0f);
-        edited |= ImGui::DragFloat(field("Specular"), &m.specular, 0.01f, 0.0f, 1.0f);
-        return edited;
-    };
-    if (auto* sprite = entity->get<SpriteComponent>()) {
-        bool open = ImGui::CollapsingHeader("Sprite", ImGuiTreeNodeFlags_DefaultOpen);
-        bool removed = false;
-        if (ImGui::BeginPopupContextItem("##sprite_ctx")) {
-            removed = ImGui::MenuItem("Remove Component");
-            ImGui::EndPopup();
-        }
-        if (open && !removed) {
-            changed |= ImGui::ColorEdit4(field("Tint"), &sprite->color.x);
-            changed |= ImGui::DragInt(field("Layer"), &sprite->layer);
-            changed |= textureField(sprite->texturePath, sprite->texture);
-        }
-        changed |= removed;
-        if (removed) entity->remove<SpriteComponent>();
-    }
-
-    // ---- MeshRenderer ----------------------------------------------------
-    if (auto* mr = entity->get<MeshRendererComponent>()) {
-        bool open = ImGui::CollapsingHeader("Mesh Renderer", ImGuiTreeNodeFlags_DefaultOpen);
-        bool removed = false;
-        if (ImGui::BeginPopupContextItem("##mr_ctx")) {
-            if (ImGui::MenuItem("Remove Component")) removed = true;
-            ImGui::EndPopup();
-        }
-        if (open && !removed) {
-            const std::string source = mr->mesh ? mr->mesh->source : mr->meshSource;
-            constexpr std::pair<const char*, const char*> primitives[] = {
-                {"Cube", "primitive:cube"}, {"Sphere", "primitive:sphere"}, {"Plane", "primitive:plane"}};
-            std::string mesh = source.starts_with("model:") ? source.substr(6) : "";
-            for (auto [name, value] : primitives)
-                if (source == value) mesh = name;
-            if (assetField(field("Mesh"), AssetKind::Model, mr->mesh != nullptr, mesh, {"Cube", "Sphere", "Plane"})) {
-                mr->meshSource = mesh.empty() ? "" : "model:" + mesh;
-                for (auto [name, value] : primitives)
-                    if (mesh == name) mr->meshSource = value;
-                mr->mesh.reset();
-                try {
-                    if (!mr->meshSource.empty()) mr->mesh = renderer_.loadMesh(mr->meshSource);
-                } catch (const std::exception& ex) {
-                    std::fprintf(stderr, "[vke] %s\n", ex.what());
+    const bool flat = app.scene().is2D;
+    // The field table also drives file conversion and validation. Only
+    // controls needing other engine objects are implemented below by hand.
+    auto ordinary = [&]<class C>(C& c) {
+        fields::each(c, [&]<class T>(const fields::Field& f, T& value) {
+            using fields::Widget;
+            if (f.widget == Widget::Custom || !f.visible) return;
+            const std::string_view key = f.key;
+            if constexpr (std::is_same_v<C, CameraComponent>)
+                if (flat != (key == "orthoSize")) return;
+            if constexpr (std::is_same_v<C, RigidBodyComponent>)
+                if (flat && key == "keepUpright") return;
+            const char* label = field(f.label);
+            constexpr auto clamp = ImGuiSliderFlags_AlwaysClamp;
+            if constexpr (std::is_enum_v<T> || std::is_same_v<T, std::string>) {
+                if (f.choices.empty()) {
+                    if constexpr (std::is_same_v<T, std::string>) changed |= ImGui::InputText(label, &value);
+                } else {
+                    auto selected = [&](size_t i) {
+                        if constexpr (std::is_enum_v<T>) return static_cast<size_t>(value) == i;
+                        else return value == f.choices[i];
+                    };
+                    auto title = [&](size_t i) {
+                        std::string text = f.choices[i];
+                        if (flat && text == "sphere") return std::string("Circle");
+                        if (text == "mainView") return std::string("Main view only");
+                        if (text == "portalViews") return std::string("Portal views only");
+                        if (!text.empty()) text[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(text[0])));
+                        return text;
+                    };
+                    std::string current = "Unknown";
+                    for (size_t i = 0; i < f.choices.size(); ++i)
+                        if (selected(i)) current = title(i);
+                    if (ImGui::BeginCombo(label, current.c_str())) {
+                        for (size_t i = 0; i < f.choices.size(); ++i)
+                            if (ImGui::Selectable(title(i).c_str(), selected(i))) {
+                                if constexpr (std::is_enum_v<T>) value = static_cast<T>(i);
+                                else value = f.choices[i];
+                                changed = true;
+                            }
+                        ImGui::EndCombo();
+                    }
                 }
-                changed = true;
+            } else if constexpr (std::is_same_v<T, float>) {
+                if (f.widget == Widget::Slider)
+                    changed |= ImGui::SliderFloat(label, &value, f.min, f.max, "%.2f", clamp);
+                else changed |= ImGui::DragFloat(label, &value, f.step, f.min, f.max, "%.3f", clamp);
+            } else if constexpr (std::is_same_v<T, int>) {
+                const int lo = f.min == -fields::unlimited ? 0 : static_cast<int>(f.min);
+                const int hi = f.max == fields::unlimited ? 0 : static_cast<int>(f.max);
+                changed |= ImGui::DragInt(label, &value, 1, lo, hi, "%d", clamp);
+            } else if constexpr (std::is_same_v<T, bool>) {
+                changed |= ImGui::Checkbox(label, &value);
+            } else if constexpr (std::is_same_v<T, uint64_t>) {
+                EntityRef link(value);
+                if (entityField(label, app.scene(), link)) {
+                    value = link.uuid;
+                    changed = true;
+                }
+            } else if constexpr (std::is_same_v<T, glm::vec2> || std::is_same_v<T, glm::vec3> ||
+                                 std::is_same_v<T, glm::vec4>) {
+                if (f.widget == Widget::Color && value.length() == 4) changed |= ImGui::ColorEdit4(label, &value.x);
+                else if (f.widget == Widget::Color && value.length() == 3) changed |= ImGui::ColorEdit3(label, &value.x);
+                else {
+                    const int axes = flat && value.length() == 3 ? 2 : value.length();
+                    changed |= ImGui::DragScalarN(label, ImGuiDataType_Float, &value.x, axes,
+                                                   f.step, &f.min, &f.max, "%.2f", clamp);
+                }
             }
-            changed |= materialFields(mr->material);
-
-            const char* views[] = {"Everywhere", "Main view only", "Portal views only"};
-            int view = static_cast<int>(mr->visibility);
-            if (ImGui::Combo(field("Visible"), &view, views, 3)) {
-                mr->visibility = static_cast<Visibility>(view);
-                changed = true;
+            ImGui::SetItemTooltip("%s", f.description);
+        });
+    };
+    auto materialFields = [&](Material& m) {
+        ordinary(m);
+        changed |= textureField(m.texturePath, m.texture);
+    };
+    fields::components([&]<class C>(const char* key, const char* title, const char*) {
+        if constexpr (!std::is_same_v<C, Transform>) {
+            auto* c = entity->get<C>();
+            if (!c) return;
+            const bool open = ImGui::CollapsingHeader(title, ImGuiTreeNodeFlags_DefaultOpen);
+            ImGui::PushID(key);
+            bool remove = false;
+            if (ImGui::BeginPopupContextItem("##ctx")) {
+                remove = ImGui::MenuItem("Remove Component");
+                ImGui::EndPopup();
             }
-            if (ImGui::BeginCombo(field("Shader"), mr->material.shader.c_str())) {
-                for (const auto& name : renderer_.shaderNames()) {
-                    if (ImGui::Selectable(name.c_str(), name == mr->material.shader)) {
-                        mr->material.shader = name;
+            if (remove) {
+                renderer_.waitIdle();
+                entity->remove<C>();
+                changed = true;
+            } else if (open) {
+                if constexpr (std::is_same_v<C, MeshRendererComponent>) {
+                    auto* mr = c;
+                    const std::string source = mr->mesh ? mr->mesh->source : mr->meshSource;
+                    constexpr std::pair<const char*, const char*> primitives[] = {
+                        {"Cube", "primitive:cube"}, {"Sphere", "primitive:sphere"}, {"Plane", "primitive:plane"}};
+                    std::string mesh = source.starts_with("model:") ? source.substr(6) : "";
+                    for (auto [name, value] : primitives)
+                        if (source == value) mesh = name;
+                    if (assetField(field("Mesh"), AssetKind::Model, mr->mesh != nullptr, mesh, {"Cube", "Sphere", "Plane"})) {
+                        mr->meshSource = mesh.empty() ? "" : "model:" + mesh;
+                        for (auto [name, value] : primitives)
+                            if (mesh == name) mr->meshSource = value;
+                        renderer_.waitIdle();
+                        mr->mesh.reset();
+                        try {
+                            if (!mr->meshSource.empty()) mr->mesh = renderer_.loadMesh(mr->meshSource);
+                        } catch (const std::exception& ex) {
+                            std::fprintf(stderr, "[vke] %s\n", ex.what());
+                        }
                         changed = true;
                     }
-                }
-                ImGui::EndCombo();
-            }
-            ImGui::TextDisabled("%u verts / %u indices",
-                                mr->mesh ? mr->mesh->vertexCount() : 0,
-                                mr->mesh ? mr->mesh->indexCount() : 0);
-        }
-        changed |= removed;
-        if (removed) {
-            renderer_.waitIdle();
-            entity->remove<MeshRendererComponent>();
-        }
-    }
-
-    // ---- SkinnedMeshRenderer ---------------------------------------------
-    if (auto* smr = entity->get<SkinnedMeshRendererComponent>()) {
-        bool open = ImGui::CollapsingHeader("Animated Mesh", ImGuiTreeNodeFlags_DefaultOpen);
-        bool removed = false;
-        if (ImGui::BeginPopupContextItem("##smr_ctx")) {
-            if (ImGui::MenuItem("Remove Component")) removed = true;
-            ImGui::EndPopup();
-        }
-        if (open && !removed) {
-            if (assetField(field("Model"), AssetKind::Model, smr->model != nullptr, smr->modelPath)) {
-                // Keep the clip if the new model has one with the same name.
-                if (smr->model && smr->clip >= 0 && smr->clip < static_cast<int>(smr->model->clips().size()))
-                    smr->clipName = smr->model->clips()[smr->clip].name;
-                smr->model.reset();
-                try {
-                    if (!smr->modelPath.empty()) smr->model = renderer_.loadSkinnedModel(smr->modelPath);
-                } catch (const std::exception& ex) {
-                    std::fprintf(stderr, "[vke] %s\n", ex.what());
-                }
-                if (smr->model) smr->play(std::max(smr->model->clipIndex(smr->clipName), 0), true);
-                changed = true;
-            }
-            if (smr->model) {
-                const auto& clips = smr->model->clips();
-                const bool valid = smr->clip >= 0 && smr->clip < static_cast<int>(clips.size());
-                if (ImGui::BeginCombo(field("Clip"), valid ? clips[smr->clip].name.c_str() : "Bind pose")) {
-                    for (int i = -1; i < static_cast<int>(clips.size()); ++i) {
-                        ImGui::PushID(i);
-                        if (ImGui::Selectable(i < 0 ? "Bind pose" : clips[i].name.c_str(), i == smr->clip)) {
-                            smr->play(i, true);
-                            changed = true;
+                    materialFields(mr->material);
+                    ordinary(*mr);
+                    if (ImGui::BeginCombo(field("Shader"), mr->material.shader.c_str())) {
+                        for (const auto& name : renderer_.shaderNames()) {
+                            if (ImGui::Selectable(name.c_str(), name == mr->material.shader)) {
+                                mr->material.shader = name;
+                                changed = true;
+                            }
                         }
-                        ImGui::PopID();
+                        ImGui::EndCombo();
                     }
-                    ImGui::EndCombo();
+                    ImGui::TextDisabled("%u verts / %u indices",
+                                        mr->mesh ? mr->mesh->vertexCount() : 0,
+                                        mr->mesh ? mr->mesh->indexCount() : 0);
+                } else if constexpr (std::is_same_v<C, SkinnedMeshRendererComponent>) {
+                    auto* smr = c;
+                    if (assetField(field("Model"), AssetKind::Model, smr->model != nullptr, smr->modelPath)) {
+                        // Keep the clip if the new model has one with the same name.
+                        if (smr->model && smr->clip >= 0 && smr->clip < static_cast<int>(smr->model->clips().size()))
+                            smr->clipName = smr->model->clips()[smr->clip].name;
+                        renderer_.waitIdle();
+                        smr->model.reset();
+                        try {
+                            if (!smr->modelPath.empty()) smr->model = renderer_.loadSkinnedModel(smr->modelPath);
+                        } catch (const std::exception& ex) {
+                            std::fprintf(stderr, "[vke] %s\n", ex.what());
+                        }
+                        if (smr->model) {
+                            smr->play(std::max(smr->model->clipIndex(smr->clipName), 0), true);
+                            if (!smr->model->clips().empty()) smr->clipName = smr->model->clips()[smr->clip].name;
+                        }
+                        changed = true;
+                    }
+                    if (smr->model) {
+                        const auto& clips = smr->model->clips();
+                        const bool valid = smr->clip >= 0 && smr->clip < static_cast<int>(clips.size());
+                        if (ImGui::BeginCombo(field("Clip"), valid ? clips[smr->clip].name.c_str() : "Bind pose")) {
+                            for (int i = -1; i < static_cast<int>(clips.size()); ++i) {
+                                ImGui::PushID(i);
+                                if (ImGui::Selectable(i < 0 ? "Bind pose" : clips[i].name.c_str(), i == smr->clip)) {
+                                    smr->play(i, true);
+                                    smr->clipName = i < 0 ? "" : clips[i].name;
+                                    changed = true;
+                                }
+                                ImGui::PopID();
+                            }
+                            ImGui::EndCombo();
+                        }
+                    }
+                    ordinary(*smr);
+                    materialFields(smr->material);
+                } else if constexpr (std::is_same_v<C, PortalComponent>) {
+                    auto* p = c;
+                    EntityRef target(p->target);
+                    if (entityField(field("Leads to"), app.scene(), target)) {
+                        p->target = target.uuid;
+                        // Both ways, unless the other one leads elsewhere already.
+                        if (Entity* other = target.get(app.scene()))
+                            if (auto* back = other->get<PortalComponent>(); back && !back->target) back->target = entity->uuid();
+                        changed = true;
+                    }
+                    ordinary(*c);
+                } else {
+                    if constexpr (std::is_same_v<C, AudioSourceComponent>) {
+                        std::error_code ec;
+                        const bool found = !c->clip.empty() && std::filesystem::exists(renderer_.resolvePath(c->clip), ec);
+                        changed |= assetField(field("Clip"), AssetKind::Audio, found, c->clip);
+                        if (found && ImGui::SmallButton("Listen")) app.audio().play(c->clip, c->volume, c->pitch);
+                    }
+                    ordinary(*c);
+                    if constexpr (std::is_same_v<C, CameraComponent>) {
+                        if (ImGui::Checkbox(field("Primary"), &c->primary)) {
+                            changed = true;
+                            if (scriptHost_ && c->primary)
+                                app.scene().forEach<CameraComponent>([&](Entity&, CameraComponent& other) {
+                                    other.primary = &other == c;
+                                });
+                        }
+                    } else if constexpr (std::is_same_v<C, LightComponent>) {
+                        if (c->type == LightComponent::Type::Spot && c->outerAngle < c->innerAngle)
+                            ImGui::TextDisabled("Outer angle must cover the inner angle.");
+                        if (c->type != LightComponent::Type::Point) ImGui::TextDisabled("Direction follows rotation.");
+                    } else if constexpr (std::is_same_v<C, SpriteComponent> || std::is_same_v<C, UIComponent>) {
+                        changed |= textureField(c->texturePath, c->texture, std::is_same_v<C, UIComponent>);
+                    } else if constexpr (std::is_same_v<C, SpriteAnimationComponent>) {
+                        changed |= drawAnimationInspector(*c);
+                    } else if constexpr (std::is_same_v<C, TilemapComponent>) {
+                        changed |= drawTilemapInspector(*c);
+                    }
                 }
             }
-            changed |= ImGui::DragFloat(field("Speed"), &smr->speed, .01f, -10.f, 10.f, "%.2f");
-            changed |= ImGui::Checkbox(field("Playing"), &smr->playing);
-            changed |= ImGui::Checkbox(field("Loop"), &smr->loop);
-            changed |= materialFields(smr->material);
+            ImGui::PopID();
         }
-        changed |= removed;
-        if (removed) {
-            renderer_.waitIdle();
-            entity->remove<SkinnedMeshRendererComponent>();
-        }
-    }
-
-    // ---- Light -----------------------------------------------------------
-    if (auto* light = entity->get<LightComponent>()) {
-        bool open = ImGui::CollapsingHeader("Light", ImGuiTreeNodeFlags_DefaultOpen);
-        bool removed = false;
-        if (ImGui::BeginPopupContextItem("##light_ctx")) {
-            if (ImGui::MenuItem("Remove Component")) removed = true;
-            ImGui::EndPopup();
-        }
-        if (open && !removed) {
-            const char* types[] = {"Directional", "Point", "Spot"};
-            int type = static_cast<int>(light->type);
-            if (ImGui::Combo(field("Type"), &type, types, 3)) {
-                light->type = static_cast<LightComponent::Type>(type);
-                changed = true;
-            }
-            changed |= ImGui::ColorEdit3(field("Color"), &light->color.x);
-            changed |= ImGui::DragFloat(field("Intensity"), &light->intensity, 0.05f, 0.0f, 50.0f);
-            if (light->type != LightComponent::Type::Directional)
-                changed |= ImGui::DragFloat(field("Range"), &light->range, 0.1f, 0.1f, 200.0f);
-            if (light->type == LightComponent::Type::Spot) {
-                changed |= ImGui::DragFloat(field("Inner Angle"), &light->innerAngle, 0.5f, 1.0f, 89.0f);
-                changed |= ImGui::DragFloat(field("Outer Angle"), &light->outerAngle, 0.5f, 1.0f, 89.0f);
-                light->outerAngle = std::max(light->outerAngle, light->innerAngle);
-            }
-            if (light->type != LightComponent::Type::Point)
-                ImGui::TextDisabled("Direction follows rotation.");
-        }
-        changed |= removed;
-        if (removed) entity->remove<LightComponent>();
-    }
-
-    // ---- Camera ----------------------------------------------------------
-    if (auto* cam = entity->get<CameraComponent>()) {
-        bool open = ImGui::CollapsingHeader("Camera", ImGuiTreeNodeFlags_DefaultOpen);
-        bool removed = false;
-        if (ImGui::BeginPopupContextItem("##cam_ctx")) {
-            if (ImGui::MenuItem("Remove Component")) removed = true;
-            ImGui::EndPopup();
-        }
-        if (open && !removed) {
-            if (app.scene().is2D) {
-                changed |= ImGui::DragFloat(field("Half height"), &cam->orthoSize, 0.05f, 0.05f, 1000.0f);
-            } else {
-                changed |= ImGui::SliderFloat(field("FOV"), &cam->fov, 10.0f, 120.0f, "%.0f deg");
-                changed |= ImGui::DragFloat(field("Near"), &cam->nearClip, 0.01f, 0.001f, 10.0f);
-                changed |= ImGui::DragFloat(field("Far"), &cam->farClip, 1.0f, 1.0f, 10000.0f);
-            }
-            if (ImGui::Checkbox(field("Primary"), &cam->primary)) {
-                changed = true;
-                if (scriptHost_ && cam->primary) {
-                    app.scene().forEach<CameraComponent>([cam](Entity&, CameraComponent& other) {
-                        other.primary = &other == cam;
-                    });
-                }
-            }
-        }
-        changed |= removed;
-        if (removed) entity->remove<CameraComponent>();
-    }
-
-    // ---- Portal ------------------------------------------------------------
-    if (auto* p = entity->get<PortalComponent>(); p && !app.scene().is2D) {
-        if (ImGui::CollapsingHeader("Portal", ImGuiTreeNodeFlags_DefaultOpen)) {
-            EntityRef target(p->target);
-            if (entityField(field("Leads to"), app.scene(), target)) {
-                p->target = target.uuid;
-                // Both ways, unless the other one leads elsewhere already.
-                if (Entity* other = target.get(app.scene()))
-                    if (auto* back = other->get<PortalComponent>(); back && !back->target) back->target = entity->uuid();
-                changed = true;
-            }
-            changed |= ImGui::DragFloat2(field("Size"), &p->size.x, .02f, .1f, 100.f, "%.2f");
-            changed |= ImGui::ColorEdit3(field("Rim"), &p->color.x);
-            changed |= ImGui::SliderFloat(field("Open"), &p->open, 0.f, 1.f, "%.2f");
-            if (ImGui::SmallButton("Remove portal")) {
-                entity->remove<PortalComponent>();
-                changed = true;
-            }
-        }
-    }
-
-    // ---- Physics -----------------------------------------------------------
-    const bool flat = app.scene().is2D;
-    auto section = [&](const char* title, auto&& remove, auto&& fields) {
-        const bool open = ImGui::CollapsingHeader(title, ImGuiTreeNodeFlags_DefaultOpen);
-        bool removed = false;
-        ImGui::PushID(title);
-        if (ImGui::BeginPopupContextItem("##ctx")) {
-            removed = ImGui::MenuItem("Remove Component");
-            ImGui::EndPopup();
-        }
-        if (open && !removed) fields();
-        if (removed) remove();
-        changed |= removed;
-        ImGui::PopID();
-    };
-    if (auto* c = entity->get<ColliderComponent>())
-        section("Collider", [&] { entity->remove<ColliderComponent>(); }, [&] {
-            const char* shapes[] = {"Box", flat ? "Circle" : "Sphere"};
-            int shape = static_cast<int>(c->shape);
-            if (ImGui::Combo(field("Shape"), &shape, shapes, 2)) {
-                c->shape = static_cast<ColliderComponent::Shape>(shape);
-                changed = true;
-            }
-            const int axes = flat ? 2 : 3;
-            if (c->shape == ColliderComponent::Shape::Box)
-                changed |= ImGui::DragScalarN(field("Size"), ImGuiDataType_Float, &c->size.x, axes, .02f, nullptr, nullptr, "%.2f");
-            else
-                changed |= ImGui::DragFloat(field("Radius"), &c->radius, .01f, .01f, 1000.f, "%.2f");
-            changed |= ImGui::DragScalarN(field("Offset"), ImGuiDataType_Float, &c->offset.x, axes, .02f, nullptr, nullptr, "%.2f");
-            changed |= ImGui::Checkbox(field("Trigger"), &c->trigger);
-            ImGui::SetItemTooltip("Reports what enters it instead of blocking");
-            if (!c->trigger) {
-                changed |= ImGui::DragFloat(field("Friction"), &c->friction, .01f, 0.f, 2.f, "%.2f");
-                changed |= ImGui::DragFloat(field("Bounciness"), &c->bounciness, .01f, 0.f, 1.f, "%.2f");
-            }
-        });
-    if (auto* b = entity->get<RigidBodyComponent>())
-        section("Rigid Body", [&] { entity->remove<RigidBodyComponent>(); }, [&] {
-            changed |= ImGui::Checkbox(field("Kinematic"), &b->kinematic);
-            ImGui::SetItemTooltip("Moves only by its velocity or a script, and pushes others");
-            if (!b->kinematic) {
-                changed |= ImGui::DragFloat(field("Mass"), &b->mass, .05f, .001f, 100000.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-                changed |= ImGui::DragFloat(field("Gravity"), &b->gravityScale, .02f, -10.f, 10.f, "x %.2f");
-                changed |= ImGui::DragFloat(field("Damping"), &b->damping, .02f, 0.f, 100.f, "%.2f");
-                if (!flat) changed |= ImGui::Checkbox(field("Upright"), &b->keepUpright);
-                if (!flat) ImGui::SetItemTooltip("Portals change its course but do not turn it");
-            }
-            changed |= ImGui::DragScalarN(field("Velocity"), ImGuiDataType_Float, &b->velocity.x, flat ? 2 : 3, .05f, nullptr, nullptr, "%.2f");
-        });
-
-    // ---- Audio -------------------------------------------------------------
-    if (auto* a = entity->get<AudioSourceComponent>())
-        section("Audio Source", [&] { entity->remove<AudioSourceComponent>(); }, [&] {
-            std::error_code ec;
-            const bool found = !a->clip.empty() && std::filesystem::exists(renderer_.resolvePath(a->clip), ec);
-            changed |= assetField(field("Clip"), AssetKind::Audio, found, a->clip);
-            if (found && ImGui::SmallButton("Listen")) app.audio().play(a->clip, a->volume, a->pitch);
-            changed |= ImGui::SliderFloat(field("Volume"), &a->volume, 0.f, 1.f, "%.2f");
-            changed |= ImGui::DragFloat(field("Pitch"), &a->pitch, .01f, .1f, 4.f, "%.2f");
-            changed |= ImGui::Checkbox(field("Loop"), &a->loop);
-            changed |= ImGui::Checkbox(field("On start"), &a->playOnStart);
-            changed |= ImGui::Checkbox(field("Spatial"), &a->spatial);
-            ImGui::SetItemTooltip("Quieter with distance from the camera");
-            if (a->spatial) changed |= ImGui::DragFloat(field("Range"), &a->range, .1f, .1f, 1000.f, "%.1f");
-        });
+    });
 
     // ---- Scripts -----------------------------------------------------------
     if (scriptHost_) {
@@ -764,6 +700,15 @@ bool EditorGUI::drawComponentFields(Application& app, Entity& target, float labe
                 changed = true;
                 entity->add<SpriteComponent>();
             }
+            if (!entity->has<SpriteAnimationComponent>() && ImGui::MenuItem("Sprite Animation")) {
+                changed = true;
+                if (!entity->has<SpriteComponent>()) entity->add<SpriteComponent>();
+                entity->add<SpriteAnimationComponent>();
+            }
+            if (!entity->has<TilemapComponent>() && ImGui::MenuItem("Tilemap")) {
+                changed = true;
+                entity->add<TilemapComponent>();
+            }
         } else {
             if (!entity->has<MeshRendererComponent>() && ImGui::MenuItem("Mesh Renderer")) {
                 changed = true;
@@ -785,6 +730,18 @@ bool EditorGUI::drawComponentFields(Application& app, Entity& target, float labe
         if (!entity->has<CameraComponent>() && ImGui::MenuItem("Camera")) {
             changed = true;
             entity->add<CameraComponent>().primary = scriptHost_ && app.scene().primaryCamera() == nullptr;
+        }
+        if (entity->has<CameraComponent>() && !entity->has<CameraFollowComponent>() && ImGui::MenuItem("Camera Follow")) {
+            changed = true;
+            entity->add<CameraFollowComponent>();
+        }
+        if (!entity->has<UIComponent>() && ImGui::MenuItem("Game UI")) {
+            changed = true;
+            entity->add<UIComponent>();
+        }
+        if (!entity->has<ParticleEmitterComponent>() && ImGui::MenuItem("Particles")) {
+            changed = true;
+            entity->add<ParticleEmitterComponent>();
         }
         if (!entity->has<ColliderComponent>() && ImGui::MenuItem("Collider")) {
             changed = true;

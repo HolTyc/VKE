@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AssetBrowser.hpp"
+#include "ArtReview.hpp"
 #include "FileDialog.hpp"
 #include "Project.hpp"
 #include "SceneHistory.hpp"
@@ -14,6 +15,7 @@
 #include <vke/SceneSerializer.hpp>
 #include <vke/ScriptHost.hpp>
 #include <vke/Assets.hpp>
+#include <vke/Tasks.hpp>
 
 #include <filesystem>
 #include <functional>
@@ -35,12 +37,13 @@ protected:
     void onUpdate(float dt) override;
     void onGui() override;
     void onSceneRendered() override;
+    float idlePollSeconds() const override;
 
 private:
     friend struct EditorDriver; // tests/EditorDriver.hpp
     enum class State { NoProject, Edit, Play };
     enum class Action { None, NewProject, OpenProject, OpenScene, Quit };
-    enum class Bottom { Hidden, Project, Console };
+    enum class Bottom { Hidden, Project, Console, Activity };
 
     void request(Action action, std::filesystem::path path = {});
     void proceed();
@@ -114,8 +117,21 @@ private:
     void drawHierarchyRow(vke::Entity& entity, int depth, bool tree);
     void drawInspector();
     void drawConsole();
+    void drawActivity();
     void drawStatus();
     void shortcuts();
+
+    // Changes to the open scene are checked again synchronously on Save.
+    void beginActivity(std::string text);
+    void watchProject(float dt, bool force = false);
+    bool syncScene();
+    void publishState();
+    void checkProject();
+    void loadShaders();
+    void acknowledgeFiles(const std::vector<std::filesystem::path>& files);
+    void setSelectedLocks(bool locked);
+    void showEntities(const nlohmann::json& items);
+    bool selectedLocked();
 
     State state_ = State::NoProject;
     Project project_;
@@ -126,6 +142,13 @@ private:
     std::vector<std::filesystem::path> recent_;
 
     SceneHistory history_;
+    ArtReview artReview_;
+    vke::tasks::Session session_;
+    float projectWatchIn_ = 0;
+    std::string disk_, settingsDisk_, lastWatchError_, noteText_;
+    nlohmann::json versions_, activity_, directions_, conflicts_, showAfterOpen_;
+    bool notesTab_ = false, focusNote_ = false, pinPosition_ = false;
+    std::vector<std::string> registeredShaders_;
     std::unique_ptr<Thumbnails> thumbnails_;
     Selection selection_;
     uint32_t inspected_ = 0;

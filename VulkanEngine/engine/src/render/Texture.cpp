@@ -95,7 +95,7 @@ void fillImage(VulkanContext& ctx, VkImage image, const unsigned char* rgba,
 } // namespace
 
 Texture::Texture(VulkanContext& ctx, VkDescriptorPool pool, VkDescriptorSetLayout layout,
-                 const std::string& path)
+                 const std::string& path, bool srgb)
     : ctx_(ctx) {
     int w = 0, h = 0, channels = 0;
     stbi_uc* pixels = stbi_load(path.c_str(), &w, &h, &channels, 4);
@@ -103,7 +103,7 @@ Texture::Texture(VulkanContext& ctx, VkDescriptorPool pool, VkDescriptorSetLayou
         throw std::runtime_error("Failed to load texture '" + path + "'");
     width_ = static_cast<uint32_t>(w);
     height_ = static_cast<uint32_t>(h);
-    upload(pixels, pool, layout);
+    upload(pixels, pool, layout, srgb);
     stbi_image_free(pixels);
     source = "file:" + path;
 }

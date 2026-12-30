@@ -244,6 +244,24 @@ uint32_t Viewport::pick(Scene& scene, Entity& camera, vec2 at) const {
     return hitTest(scene, o, d).id;
 }
 
+void Viewport::pin(Entity& camera, bool flat, vec3 world, int number) const {
+    if (size.x <= 0 || size.y <= 0) return;
+    const auto clip = projectionView(camera, flat, size.x / size.y) * vec4(world, 1);
+    if (clip.w <= 0 || (!flat && (clip.z < 0 || clip.z > clip.w))) return;
+    const auto point = pos + (vec2(clip) / clip.w + 1.f) * .5f * size;
+    if (any(lessThan(point, pos)) || any(greaterThan(point, pos + size))) return;
+    auto* list = ImGui::GetBackgroundDrawList();
+    char text[24];
+    std::snprintf(text, sizeof(text), "%d", number);
+    const auto label = ImGui::CalcTextSize(text);
+    const vec2 badge = point + vec2(0, -21);
+    list->PushClipRect(screen(pos), screen(pos + size), true);
+    list->AddLine(screen(point), screen(badge), ui::gold, 2.f);
+    list->AddCircleFilled(screen(badge), std::max(11.f, label.x * .5f + 4), ui::gold);
+    list->AddText(screen(badge - vec2(label.x, label.y) * .5f), ui::base, text);
+    list->PopClipRect();
+}
+
 vec3 Viewport::dropPoint(Scene& scene, Entity& camera, vec2 at) const {
     vec3 o, d;
     View(camera, scene.is2D, pos, size, at).ray(at, o, d);

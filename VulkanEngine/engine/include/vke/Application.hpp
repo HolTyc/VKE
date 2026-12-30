@@ -7,6 +7,7 @@
 #include "Physics.hpp"
 #include "Renderer3D.hpp"
 #include "Scene.hpp"
+#include "Session.hpp"
 #include "Window.hpp"
 
 #include <chrono>
@@ -51,10 +52,14 @@ public:
     // The same loop one frame at a time, for tools and tests. A positive dt
     // replaces the measured frame time. step() returns false once closed.
     void start();
-    bool step(float dt = 0);
+    bool step(float dt = 0, bool render = true);
+    // Render the stepped state without running the script hooks or clock again.
+    void drawFrame();
     void finish();
 
     Scene&      scene() { return *scene_; }
+    Session&    session() { return session_; }
+    bool loadScene(const std::string& path); // handled by GameRuntime at a frame boundary
     Renderer3D& renderer() { return *renderer_; }
     Window&     window() { return *window_; }
     // Peer-to-peer multiplayer (see Network.hpp). Pumped automatically every
@@ -94,12 +99,15 @@ public:
     void advanceAnimations(float dt);
 
 protected:
+    // Bound a wait for external project changes in an OnDemand editor.
+    virtual float idlePollSeconds() const { return 0; }
     virtual void onStart() {}
     virtual void onUpdate(float /*dt*/) {}
     virtual void onSceneRendered() {} // optional overlays in the scene pass
     virtual void onGui() {} // extra ImGui windows (called when config.editor or config.gui is set)
 
 private:
+    friend class GameRuntime;
     void drawTexts();
     struct Text {
         std::string text;
@@ -112,6 +120,8 @@ private:
     std::unique_ptr<Window>     window_;
     std::unique_ptr<Renderer3D> renderer_;
     std::unique_ptr<Audio>      audio_; // outlives the sounds in the scene
+    Session session_;
+    std::string pendingScene_;
     std::unique_ptr<Scene>      scene_;
     std::unique_ptr<EditorGUI>  editor_;
     std::unique_ptr<Network>    network_;

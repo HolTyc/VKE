@@ -82,7 +82,10 @@ VkExtent2D Window::windowExtent() const {
 }
 
 void Window::pollEvents() { glfwPollEvents(); }
-void Window::waitEvents() { glfwWaitEvents(); }
+void Window::waitEvents(double timeout) {
+    if (timeout > 0) glfwWaitEventsTimeout(timeout);
+    else glfwWaitEvents();
+}
 void Window::requestRedraw() { glfwPostEmptyEvent(); }
 
 bool Window::isFullscreen() const {

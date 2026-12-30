@@ -1,0 +1,288 @@
+#include "Commands.hpp"
+
+#include "Package.hpp"
+#include "Project.hpp"
+#include <vke/File.hpp>
+#include <vke/GameProcess.hpp>
+#include <vke/SceneEdit.hpp>
+#include <vke/Schema.hpp>
+#include <vke/Tasks.hpp>
+
+#include <cmath>
+#include <map>
+#include <set>
+#include <sstream>
+
+namespace tools {
+namespace {
+constexpr auto usage = R"(vke [--project DIR] COMMAND [--json]
+  new DIR [--template pickup]             scaffold a game
+  check | build                           validate or compile project code
+  schema [COMPONENT|SCRIPT] | docs [TOPIC]
+  scene list | get [NAME|ID ...] | edit JSON   [--scene scenes/main.scene]
+  shot [--at SEC] [--entity NAME] [--view front|side|top|all] [--out FILE.png]
+  play [--input TIMELINE.json] [--duration SEC] [--seed N] [--debug]
+  test [NAME] [--timeout SEC]             run native C++ playtests
+  task begin TITLE [--copy] | end | list | undo [ID]
+  note TEXT [--entity ID | --position '[x,y,z]'] | note remove ID
+  lock ID | unlock ID | status | art check
+  package [OUTDIR] | mcp
+Use 'vke docs' for examples. Only build or run trusted native projects.)";
+
+struct Options {
+    std::vector<std::string> positional;
+    std::map<std::string, std::string> flags;
+    explicit Options(const std::vector<std::string>& args) {
+        bool end = false;
+        for (size_t i = 0; i < args.size(); ++i) {
+            auto key = args[i];
+            if (key == "--") { end = true; continue; }
+            if (end || !key.starts_with("--")) { positional.push_back(key); continue; }
+            if (key == "--json") continue;
+            key.erase(0, 2);
+            if (flags.contains(key)) throw Usage("Duplicate option --" + key);
+            if (key == "copy" || key == "debug" || key == "help") flags[key] = "true";
+            else {
+                if (++i == args.size() || args[i].starts_with("--")) throw Usage("Missing value after --" + key);
+                flags[key] = args[i];
+            }
+        }
+    }
+    std::string get(const std::string& flag, std::string fallback = {}) const {
+        return flags.contains(flag) ? flags.at(flag) : fallback;
+    }
+    std::string arg(size_t i) const { return i < positional.size() ? positional[i] : ""; }
+    void require(size_t min, size_t max, std::set<std::string> allowed = {}) const {
+        if (positional.size() < min || positional.size() > max)
+            throw Usage("Wrong number of arguments for " + arg(0) + ". Run vke --help");
+        for (const auto& [key, _] : flags)
+            if (key != "project" && !allowed.contains(key)) throw Usage("Unexpected --" + key + " for " + arg(0));
+    }
+    double number(const std::string& flag, double lo, double hi) const {
+        const auto text = get(flag);
+        char* rest = nullptr;
+        const double n = std::strtod(text.c_str(), &rest);
+        if (text.empty() || *rest || !std::isfinite(n) || n < lo || n > hi)
+            throw Usage("Invalid --" + flag + " value " + text);
+        return n;
+    }
+};
+
+json read(const fs::path& file) {
+    std::string text;
+    if (!vke::readFile(file, text)) throw std::runtime_error("Cannot read " + file.string());
+    try { return json::parse(text); }
+    catch (const json::exception& e) { throw std::runtime_error(file.string() + " " + e.what()); }
+}
+
+json docs(std::string topic) {
+    std::map<std::string, std::string> topics;
+    for (const auto file : {"Topics.md", "Gameplay.md"}) {
+        std::string contents;
+        if (!vke::readFile(fs::path(VKE_DOCS_DIR) / file, contents)) continue;
+        std::istringstream input(contents);
+        std::string key;
+        for (std::string line; std::getline(input, line);) {
+            if (line.starts_with("## ")) {
+                key = line.substr(3);
+                std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return std::tolower(c); });
+            } else if (!key.empty()) topics[key] += line + "\n";
+        }
+    }
+    if (topic.empty()) {
+        json list = json::array();
+        for (auto& [name, _] : topics) list.push_back(name);
+        return {{"topics", list}};
+    }
+    std::transform(topic.begin(), topic.end(), topic.begin(), [](unsigned char c) { return std::tolower(c); });
+    if (!topics.contains(topic)) throw Usage("Unknown topic " + topic + ". Run vke docs");
+    return {{"topic", topic}, {"text", topics.at(topic)}};
+}
+
+json projectTest(const fs::path& root, double timeout) {
+    return test(root, "", json::object(), timeout);
+}
+
+json run(const Options& op, const fs::path& dir) {
+    const auto command = op.arg(0), sub = op.arg(1);
+    const auto root = fs::absolute(dir / op.get("project", ".")).lexically_normal();
+    const auto seconds = op.flags.contains("timeout") ? op.number("timeout", .05, 3600) : 15.;
+    if (command.empty() || command == "help" || command == "-h" || op.flags.contains("help")) return {{"text", usage}};
+    if (command == "docs") { op.require(1, 2); return docs(sub); }
+    if (command == "new") {
+        op.require(2, 2, {"template", "name"});
+        auto path = fs::absolute(dir / sub).lexically_normal();
+        if (path.filename().empty()) path = path.parent_path();
+        const auto selected = op.get("template", "pickup");
+        bool valid = false;
+        json templates = json::array();
+        for (const auto& t : Project::listTemplates(VKE_EDITOR_TEMPLATE_DIR)) {
+            templates.push_back(t.dir.filename().string());
+            if (t.dir.filename() == selected) valid = true;
+        }
+        if (!valid) return {{"ok", false}, {"exit", 2}, {"error", "Unknown template " + selected}, {"templates", templates}};
+        std::string error;
+        if (!Project::scaffold(path, op.get("name", path.filename().string()), fs::path(VKE_EDITOR_TEMPLATE_DIR) / selected, error))
+            throw std::runtime_error(error);
+        return {{"project", path.string()}, {"template", selected}};
+    }
+    const bool project = fs::is_regular_file(root / "project.json");
+    if (command == "schema") {
+        op.require(1, 2, {"timeout"});
+        const auto& components = vke::componentSchema();
+        if (components.contains(sub)) return {{"name", sub}, {"schema", components.at(sub)}};
+        auto scripts = json::object();
+        if (project) {
+            auto result = build(root, false, seconds);
+            if (!result.at("ok")) return result;
+            scripts = result.at("scripts");
+        }
+        if (sub.empty()) return {{"components", components}, {"scripts", scripts}};
+        if (scripts.contains(sub)) return {{"name", sub}, {"schema", scripts.at(sub)}};
+        throw Usage("Unknown component or script " + sub);
+    }
+    const std::set<std::string> operations{"check","build","test","play","shot","status","lock","unlock",
+                                           "note","art","scene","task","package"};
+    if (!operations.contains(command)) throw Usage("Unknown command " + command + ". Run vke --help");
+    if (!project) throw std::runtime_error("Cannot find project.json in " + root.string() + ". Use --project DIR");
+    if (command == "check" || command == "build") {
+        op.require(1, 1, {"timeout"});
+        auto result = build(root, command == "check", seconds, true);
+        result.erase("scripts");
+        return result;
+    }
+    if (command == "task") {
+        if (sub == "begin") { op.require(3, 3, {"copy"}); return vke::tasks::begin(root, op.arg(2), op.flags.contains("copy")); }
+        if (sub == "list") { op.require(2, 2); return vke::tasks::list(root); }
+        if (sub == "undo") { op.require(2, 3); return vke::tasks::undo(root, op.arg(2)); }
+        if (sub != "end") throw Usage("Choose task begin, end, list or undo");
+        op.require(2, 2, {"timeout"});
+        return vke::tasks::end(root, [&](const auto& copy) { return projectTest(copy, seconds); });
+    }
+    if (command == "status") { op.require(1, 1); return vke::tasks::status(root); }
+    if (command == "art") {
+        op.require(2, 2, {"timeout"});
+        if (sub != "check") throw Usage("Use vke art check");
+        return vke::runGame(root, {{"mode","art"}}, seconds);
+    }
+    if (command == "package") {
+        op.require(1, 2, {"out"});
+        const auto result = packageProject(root, op.flags.contains("out") ? dir / op.get("out") :
+                                          sub.empty() ? root / "build" : dir / sub);
+        return {{"ok", result.ok}, {"folder", result.folder.string()}, {"archive", result.archive.string()},
+                {"messages", result.messages}, {"compiler", result.compilerOutput}};
+    }
+    if (command == "scene" || command == "note" || command == "lock" || command == "unlock") {
+        auto scene = op.get("scene");
+        if (scene.empty()) scene = read(root / "project.json").value("mainScene", "scenes/main.scene");
+        if (command == "scene") {
+            if (sub == "list") { op.require(2, 2, {"scene"}); return vke::sceneQuery(root, scene); }
+            if (sub == "get") {
+                op.require(2, SIZE_MAX, {"scene","entity"});
+                json selectors = json::array();
+                for (size_t i = 2; i < op.positional.size(); ++i) selectors.push_back(op.arg(i));
+                if (op.flags.contains("entity")) selectors.push_back(op.get("entity"));
+                return vke::sceneQuery(root, scene, selectors);
+            }
+            if (sub != "edit") throw Usage("Choose scene list, get or edit");
+            op.require(2, 3, {"scene", "file", "timeout"});
+            if (op.flags.contains("file") == !op.arg(2).empty()) throw Usage("Supply an edit array or --file edits.json");
+            auto edits = op.flags.contains("file") ? read(dir / op.get("file")) : json::parse(op.arg(2));
+            if (edits.is_object()) edits = json::array({edits});
+            auto b = build(root, false, seconds);
+            if (!b.at("ok")) return b;
+            return vke::sceneEdit(root, scene, edits, b.at("scripts"), vke::tasks::locks(root, scene));
+        }
+        if (command == "note" && sub == "remove") {
+            op.require(3, 3);
+            return vke::tasks::removeNote(root, op.arg(2));
+        }
+        op.require(2, 2, command == "note" ? std::set<std::string>{"scene","entity","position"} :
+                                            std::set<std::string>{"scene"});
+        auto id = command == "note" ? op.get("entity") : sub;
+        if (!id.empty()) {
+            auto selection = vke::sceneQuery(root, scene, json::array({id})).at("entities");
+            if (selection.size() != 1) throw Usage("Expected exactly one entity");
+            id = selection.at(0).at("id");
+        }
+        if (command == "note")
+            return vke::tasks::note(root, scene, id, sub, op.flags.contains("position") ? json::parse(op.get("position")) : json(nullptr));
+        return vke::tasks::setLock(root, scene, id, command == "lock");
+    }
+    json options{{"mode", command}, {"debug", op.flags.contains("debug")}};
+    if (op.flags.contains("seed")) options["seed"] = uint32_t(op.number("seed", 0, UINT32_MAX));
+    if (command == "test") {
+        op.require(1, 2, {"timeout","seed","debug","delay","loss"});
+        if (op.flags.contains("delay")) options["delay"] = op.number("delay", 0, 10000);
+        if (op.flags.contains("loss")) options["loss"] = op.number("loss", 0, 100);
+        return test(root, sub, options, seconds);
+    }
+    op.require(1, 1, {"input","scene","entity","debug","seed","timeout","duration","at","out","view","width","height"});
+    if (op.flags.contains("input")) {
+        auto timeline = read(dir / op.get("input"));
+        if (timeline.is_array()) options["events"] = timeline;
+        else if (timeline.is_object()) {
+            for (auto& [key, value] : timeline.items()) {
+                if (key != "events" && key != "duration" && key != "scene" && key != "seed")
+                    throw Usage("Unknown input timeline field " + key);
+                if (key != "seed" || !op.flags.contains("seed")) options[key] = value;
+            }
+        } else throw Usage("Expected a JSON timeline or array of events");
+    }
+    for (const auto& key : {"entity", "scene", "view"})
+        if (op.flags.contains(key)) options[key] = op.get(key);
+    for (const auto& key : {"width", "height"})
+        if (op.flags.contains(key)) options[key] = int(op.number(key, 64, 4096));
+    for (const auto& key : {"duration", "at"})
+        if (op.flags.contains(key)) options["duration"] = op.number(key, 0, 3600);
+    if (op.flags.contains("out")) {
+        if (command == "play") throw Usage("Use a shot event or vke shot --out FILE.png");
+        options["out"] = fs::absolute(dir / op.get("out")).string();
+    }
+    if (command == "play" && !options.contains("duration") && !options.contains("events")) options["duration"] = 1.;
+    auto compiled = build(root, false, seconds);
+    if (!compiled.at("ok")) return compiled;
+    if (compiled.contains("library")) options["library"] = compiled.at("library");
+    auto result = vke::runGame(root, options, seconds);
+    for (const auto& d : compiled["diagnostics"]) result["diagnostics"].push_back(d);
+    return result;
+}
+} // namespace
+
+json invoke(const std::vector<std::string>& args, fs::path directory) try {
+    auto result = run(Options(args), directory);
+    if (!result.contains("ok")) result["ok"] = true;
+    if (!result.contains("exit")) result["exit"] = result.at("ok").get<bool>() ? 0 : 1;
+    return result;
+} catch (const Usage& e) {
+    return {{"ok", false}, {"exit", 2}, {"error", e.what()}};
+} catch (const std::exception& e) {
+    return {{"ok", false}, {"exit", 1}, {"error", e.what()}};
+}
+
+std::string plain(const json& result) {
+    std::ostringstream text;
+    if (result.contains("text")) return result.at("text");
+    if (result.contains("error")) text << result.at("error").get<std::string>() << "\n";
+    if (result.contains("message")) text << result.at("message").get<std::string>() << "\n";
+    if (result.contains("diagnostics")) for (const auto& d : result.at("diagnostics")) {
+        text << d.value("severity", "error") << " " << d.value("file", "");
+        if (d.contains("line")) text << ":" << d.at("line");
+        if (d.contains("entity") && d["entity"].is_object()) text << " " << d["entity"].value("name", "");
+        text << " " << d.value("path", "") << " " << d.value("message", "") << " " << d.value("suggestion", "") << "\n";
+    }
+    if (result.contains("tests")) for (const auto& test : result.at("tests"))
+        text << (test.at("ok") ? "PASS " : "FAIL ") << test.at("name").get<std::string>()
+             << " " << test.value("time", 0.) << "s " << test.value("error", "") << "\n";
+    if (result.contains("pictures")) for (const auto& pic : result.at("pictures"))
+        if (pic.contains("file")) text << pic.at("file").get<std::string>() << "\n";
+    if (result.contains("ticks"))
+        text << result.at("ticks") << " ticks, " << result.at("entities").size() << " entities, "
+             << result.at("events").size() << " events, " << result.at("warnings").size() << " warnings\n";
+    if (result.contains("warnings")) for (const auto& w : result.at("warnings")) text << w.get<std::string>() << "\n";
+    if (!text.str().empty()) return text.str();
+    if (result.contains("diagnostics") && !result.contains("entities") && !result.contains("pictures"))
+        return result.at("ok") ? "OK" : "Failed";
+    return result.dump(2);
+}
+} // namespace tools

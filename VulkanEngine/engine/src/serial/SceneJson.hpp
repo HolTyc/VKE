@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <string>
 #include <unordered_map>
@@ -32,6 +33,7 @@ uint64_t memberId(uint64_t instance, uint64_t source);
 
 // Rewrites "id", "parent" and every {"entity": id} reference listed in `map`.
 using IdMap = std::unordered_map<uint64_t, uint64_t>;
+IdMap instanceIds(const json& entities, uint64_t root, uint64_t instance);
 void remapIds(json& value, const IdMap& map);
 // Visits every {"entity": id} reference; `visit` may change the id.
 void forEachReference(json& value, const std::function<void(uint64_t&)>& visit);
@@ -44,5 +46,9 @@ void patchEntity(json& entity, const json& patch);
 // Calls visit for each asset path a scene or prefab document refers to and
 // stores the returned value. Handles the "model:" prefix of mesh sources.
 void forEachAssetPath(json& root, const std::function<std::string(const std::string&)>& visit);
+
+// Reject traversal and symlinks to files outside the project on editor and
+// command writes, including prefab destinations.
+bool insideProject(const std::filesystem::path& project, const std::filesystem::path& relative);
 
 } // namespace vke::scenejson

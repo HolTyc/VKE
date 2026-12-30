@@ -22,6 +22,7 @@ class Scene;
 class Renderer3D;
 struct PrefabSource;
 struct ScriptSlot;
+struct SceneAssetHooks;
 
 // One difference between a prefab instance and its file.
 struct PrefabOverride {
@@ -33,7 +34,7 @@ struct PrefabOverride {
 
 class SceneSerializer {
 public:
-    SceneSerializer(Scene& scene, Renderer3D& renderer) : scene_(scene), renderer_(&renderer) {}
+    SceneSerializer(Scene& scene, Renderer3D& renderer);
     // Reads and writes scenes without loading any asset, for tools and tests.
     // Prefab paths are relative to `root`.
     SceneSerializer(Scene& scene, std::filesystem::path root)
@@ -90,11 +91,11 @@ private:
     std::filesystem::path resolve(const std::string& path) const;
     std::filesystem::path destination(const std::string& path) const;
     std::shared_ptr<const PrefabSource> loadPrefab(const std::string& path, std::string& error);
-    std::string write(const std::vector<const Entity*>& entities) const;
+    std::string write(const std::vector<const Entity*>& entities, bool whole = false) const;
     std::vector<Entity*> build(const std::string& json, Scene& scene);
-    void loadAssets(Entity& entity);
 
     Scene& scene_;
+    const SceneAssetHooks* assets_ = nullptr;
     Renderer3D* renderer_ = nullptr;
     std::filesystem::path root_;
     std::vector<std::string> warnings_;

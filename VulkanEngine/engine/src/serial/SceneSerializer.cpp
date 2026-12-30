@@ -2,11 +2,13 @@
 
 #include "SceneJson.hpp"
 #include "vke/File.hpp"
-#include "vke/Renderer3D.hpp"
+#include "SceneAssets.hpp"
+#include "SchemaData.hpp"
+#include "vke/Schema.hpp"
 #include "vke/Scene.hpp"
 #include "vke/Script.hpp"
 
-#include <charconv>
+#include <algorithm>
 #include <unordered_set>
 
 namespace vke {
@@ -22,294 +24,20 @@ struct PrefabSource {
 
 namespace {
 
-// Write the shortest decimal that reads back as the same float: 0.1 instead
-// of 0.10000000149011612. Hand-written and saved values then compare equal.
-json num(float value) {
-    char text[32];
-    const auto end = std::to_chars(text, text + sizeof(text), value).ptr;
-    double shortest = value;
-    std::from_chars(text, end, shortest);
-    return shortest;
-}
-
-template <int N>
-json toJson(const glm::vec<N, float>& v) {
-    json out = json::array();
-    for (int i = 0; i < N; ++i) out.push_back(num(v[i]));
-    return out;
-}
-
-// Readers fall back to a default instead of throwing on odd values.
-void read(const json& j, const char* key, float& out) {
-    if (auto it = j.find(key); it != j.end() && it->is_number()) out = it->get<float>();
-}
-void read(const json& j, const char* key, int& out) {
-    if (auto it = j.find(key); it != j.end() && it->is_number()) out = it->get<int>();
-}
-void read(const json& j, const char* key, bool& out) {
-    if (auto it = j.find(key); it != j.end() && it->is_boolean()) out = it->get<bool>();
-}
 void read(const json& j, const char* key, std::string& out) {
     if (auto it = j.find(key); it != j.end() && it->is_string()) out = it->get<std::string>();
 }
-template <int N>
-void read(const json& j, const char* key, glm::vec<N, float>& out) {
-    auto it = j.find(key);
-    if (it == j.end() || !it->is_array() || it->size() < N) return;
-    for (int i = 0; i < N; ++i)
-        if (!(*it)[i].is_number()) return;
-    for (int i = 0; i < N; ++i) out[i] = (*it)[i].get<float>();
-}
 
-constexpr const char* lightTypes[] = {"directional", "point", "spot"};
-constexpr const char* colliderShapes[] = {"box", "sphere"};
-constexpr const char* visibilities[] = {"everywhere", "mainView", "portalViews"};
-
-template <typename E, size_t N>
-void readEnum(const json& j, const char* key, const char* const (&names)[N], E& out) {
-    std::string name;
-    read(j, key, name);
-    for (size_t i = 0; i < N; ++i)
-        if (name == names[i]) out = static_cast<E>(i);
-}
-
-json toJson(const Material& m) {
-    json out = {{"albedo", toJson(m.albedo)},
-                {"shininess", num(m.shininess)},
-                {"specular", num(m.specular)},
-                {"shader", m.shader}};
-    if (!m.texturePath.empty()) out["texture"] = m.texturePath;
-    if (m.uvScale != 1.0f) out["uvScale"] = num(m.uvScale);
-    return out;
-}
-
-void read(const json& j, Material& m) {
-    if (!j.is_object()) return;
-    read(j, "albedo", m.albedo);
-    read(j, "shininess", m.shininess);
-    read(j, "specular", m.specular);
-    read(j, "shader", m.shader);
-    read(j, "texture", m.texturePath);
-    read(j, "uvScale", m.uvScale);
-}
-
-json propToJson(const PropValue& v) {
-    return std::visit(
-        [](const auto& value) -> json {
-            using T = std::decay_t<decltype(value)>;
-            if constexpr (std::is_same_v<T, glm::vec3>) return toJson<3>(value);
-            else if constexpr (std::is_same_v<T, float>) return num(value);
-            else if constexpr (std::is_same_v<T, EntityRef>) return {{"entity", idText(value.uuid)}};
-            else return value;
-        },
-        v);
-}
-
-// JSON carries no PropType, so decode by JSON type; ScriptHost::applyProps
-// later drops values whose type no longer matches the script member.
-PropValue propFromJson(const json& j) {
-    if (j.is_boolean()) return j.get<bool>();
-    if (j.is_number_integer()) return j.get<int>();
-    if (j.is_number()) return j.get<float>();
-    if (j.is_object()) return EntityRef(idFrom(j.value("entity", json())));
-    if (j.is_string()) return j.get<std::string>();
-    glm::vec3 v{0.0f};
-    read(json::object({{"v", j}}), "v", v);
-    return v;
-}
-
-json toJson(const Entity& e, bool is2D) {
-    json out;
-    out["id"] = idText(e.uuid());
-    if (e.parent()) out["parent"] = idText(e.parent()->uuid());
-    out["name"] = e.name;
-
-    const Transform& t = e.transform();
-    out["transform"] = {{"position", toJson(t.position)},
-                        {"rotation", toJson(t.rotation)},
-                        {"scale", toJson(t.scale)}};
-
-    if (const auto* cam = e.get<CameraComponent>()) {
-        out["camera"] = {{"fov", num(cam->fov)},
-                         {"near", num(cam->nearClip)},
-                         {"far", num(cam->farClip)},
-                         {"primary", cam->primary}};
-        if (is2D) out["camera"]["orthoSize"] = num(cam->orthoSize);
-    }
-    if (const auto* sprite = e.get<SpriteComponent>())
-        out["sprite"] = {{"color", toJson(sprite->color)},
-                         {"layer", sprite->layer},
-                         {"texture", sprite->texturePath}};
-    if (const auto* light = e.get<LightComponent>())
-        out["light"] = {{"type", lightTypes[static_cast<int>(light->type)]},
-                        {"color", toJson(light->color)},
-                        {"intensity", num(light->intensity)},
-                        {"range", num(light->range)},
-                        {"innerAngle", num(light->innerAngle)},
-                        {"outerAngle", num(light->outerAngle)}};
-    if (const auto* mr = e.get<MeshRendererComponent>())
-        out["meshRenderer"] = {{"mesh", mr->mesh ? mr->mesh->source : mr->meshSource},
-                               {"material", toJson(mr->material)}};
-    if (const auto* mr = e.get<MeshRendererComponent>(); mr && mr->visibility != Visibility::Everywhere)
-        out["meshRenderer"]["visibility"] = visibilities[static_cast<int>(mr->visibility)];
-    if (const auto* p = e.get<PortalComponent>())
-        out["portal"] = {{"target", {{"entity", idText(p->target)}}},
-                         {"size", toJson(p->size)},
-                         {"color", toJson(p->color)},
-                         {"open", num(p->open)}};
-    if (const auto* smr = e.get<SkinnedMeshRendererComponent>()) {
-        // Clips are stored by name: their order changes when a model is re-exported.
-        std::string clip = smr->clipName;
-        if (smr->model) {
-            const auto& clips = smr->model->clips();
-            clip = smr->clip >= 0 && smr->clip < static_cast<int>(clips.size()) ? clips[smr->clip].name : "";
-        }
-        out["skinnedMesh"] = {{"model", smr->modelPath},   {"clip", clip},
-                              {"speed", num(smr->speed)},  {"loop", smr->loop},
-                              {"playing", smr->playing},   {"material", toJson(smr->material)}};
-    }
-    if (const auto* c = e.get<ColliderComponent>())
-        out["collider"] = {{"shape", colliderShapes[static_cast<int>(c->shape)]},
-                           {"size", toJson(c->size)},
-                           {"radius", num(c->radius)},
-                           {"offset", toJson(c->offset)},
-                           {"trigger", c->trigger},
-                           {"friction", num(c->friction)},
-                           {"bounciness", num(c->bounciness)}};
-    if (const auto* b = e.get<RigidBodyComponent>())
-        out["rigidBody"] = {{"velocity", toJson(b->velocity)},
-                            {"mass", num(b->mass)},
-                            {"gravityScale", num(b->gravityScale)},
-                            {"damping", num(b->damping)},
-                            {"kinematic", b->kinematic}};
-    if (const auto* b = e.get<RigidBodyComponent>(); b && b->keepUpright) out["rigidBody"]["keepUpright"] = true;
-    if (const auto* a = e.get<AudioSourceComponent>())
-        out["audio"] = {{"clip", a->clip},
-                        {"volume", num(a->volume)},
-                        {"pitch", num(a->pitch)},
-                        {"range", num(a->range)},
-                        {"loop", a->loop},
-                        {"playOnStart", a->playOnStart},
-                        {"spatial", a->spatial}};
-    if (const auto* sc = e.get<ScriptComponent>(); sc && !sc->slots.empty()) {
-        json& scripts = out["scripts"] = json::array();
-        for (const auto& slot : sc->slots) {
-            json props = json::object();
-            for (const auto& [name, value] : slot.props) props[name] = propToJson(value);
-            scripts.push_back({{"type", slot.type}, {"props", std::move(props)}});
-        }
-    }
-    return out;
-}
-
-void read(const json& j, Entity& e) {
-    auto component = [&](const char* key, auto&& fill) {
-        if (auto it = j.find(key); it != j.end() && it->is_object()) fill(*it);
-    };
-    component("transform", [&](const json& c) {
-        Transform& t = e.transform();
-        read(c, "position", t.position);
-        read(c, "rotation", t.rotation);
-        read(c, "scale", t.scale);
-    });
-    component("camera", [&](const json& c) {
-        auto& cam = e.add<CameraComponent>();
-        read(c, "fov", cam.fov);
-        read(c, "near", cam.nearClip);
-        read(c, "far", cam.farClip);
-        read(c, "primary", cam.primary);
-        read(c, "orthoSize", cam.orthoSize);
-    });
-    component("sprite", [&](const json& c) {
-        auto& sprite = e.add<SpriteComponent>();
-        read(c, "color", sprite.color);
-        read(c, "layer", sprite.layer);
-        read(c, "texture", sprite.texturePath);
-    });
-    component("light", [&](const json& c) {
-        auto& light = e.add<LightComponent>();
-        readEnum(c, "type", lightTypes, light.type);
-        read(c, "color", light.color);
-        read(c, "intensity", light.intensity);
-        read(c, "range", light.range);
-        read(c, "innerAngle", light.innerAngle);
-        read(c, "outerAngle", light.outerAngle);
-    });
-    component("meshRenderer", [&](const json& c) {
-        auto& mr = e.add<MeshRendererComponent>();
-        read(c, "mesh", mr.meshSource);
-        read(c.value("material", json::object()), mr.material);
-        readEnum(c, "visibility", visibilities, mr.visibility);
-    });
-    component("portal", [&](const json& c) {
-        auto& portal = e.add<PortalComponent>();
-        if (auto it = c.find("target"); it != c.end() && it->is_object()) portal.target = idFrom(it->value("entity", json()));
-        read(c, "size", portal.size);
-        read(c, "color", portal.color);
-        read(c, "open", portal.open);
-    });
-    component("skinnedMesh", [&](const json& c) {
-        auto& smr = e.add<SkinnedMeshRendererComponent>();
-        smr.material.shader = "skinned";
-        read(c, "model", smr.modelPath);
-        read(c, "clip", smr.clipName);
-        read(c, "speed", smr.speed);
-        read(c, "loop", smr.loop);
-        read(c, "playing", smr.playing);
-        read(c.value("material", json::object()), smr.material);
-    });
-    component("collider", [&](const json& c) {
-        auto& collider = e.add<ColliderComponent>();
-        readEnum(c, "shape", colliderShapes, collider.shape);
-        read(c, "size", collider.size);
-        read(c, "radius", collider.radius);
-        read(c, "offset", collider.offset);
-        read(c, "trigger", collider.trigger);
-        read(c, "friction", collider.friction);
-        read(c, "bounciness", collider.bounciness);
-    });
-    component("rigidBody", [&](const json& c) {
-        auto& body = e.add<RigidBodyComponent>();
-        read(c, "velocity", body.velocity);
-        read(c, "mass", body.mass);
-        read(c, "gravityScale", body.gravityScale);
-        read(c, "damping", body.damping);
-        read(c, "kinematic", body.kinematic);
-        read(c, "keepUpright", body.keepUpright);
-    });
-    component("audio", [&](const json& c) {
-        auto& source = e.add<AudioSourceComponent>();
-        read(c, "clip", source.clip);
-        read(c, "volume", source.volume);
-        read(c, "pitch", source.pitch);
-        read(c, "range", source.range);
-        read(c, "loop", source.loop);
-        read(c, "playOnStart", source.playOnStart);
-        read(c, "spatial", source.spatial);
-    });
-    if (auto it = j.find("scripts"); it != j.end() && it->is_array() && !it->empty()) {
-        auto& sc = e.add<ScriptComponent>();
-        for (const json& js : *it) {
-            if (!js.is_object()) continue;
-            ScriptSlot slot;
-            read(js, "type", slot.type);
-            if (auto props = js.find("props"); props != js.end() && props->is_object())
-                for (const auto& [name, value] : props->items())
-                    slot.props.emplace_back(name, propFromJson(value));
-            sc.slots.push_back(std::move(slot));
-        }
-    }
+json toJson(const Entity& e, const SceneAssetHooks* assets) {
+    json data = entityData(e);
+    if (assets) assets->capture(e, data);
+    return data;
 }
 
 // Prefab entity ids -> uuids inside one instance. The root keeps the uuid the
 // scene gave it, so references to the instance do not depend on the file.
 IdMap memberIds(const PrefabSource& base, uint64_t instance) {
-    IdMap ids;
-    for (const json& e : base.entities) {
-        const uint64_t source = idFrom(e["id"]);
-        ids[source] = source == base.root ? instance : memberId(instance, source);
-    }
-    return ids;
+    return instanceIds(base.entities, base.root, instance);
 }
 
 using Members = std::unordered_map<uint64_t, const Entity*>; // by source id
@@ -322,9 +50,11 @@ Members membersOf(const std::vector<const Entity*>& entities, uint64_t instance)
     return members;
 }
 
-json instanceJson(const Entity& root, const Members& members, bool is2D) {
+json instanceJson(const Entity& root, const Members& members, const SceneAssetHooks* assets) {
     const PrefabLink& link = *root.get<PrefabLink>();
-    json out = {{"id", idText(root.uuid())}, {"prefab", link.path}};
+    json out = instanceExtras(root);
+    out["id"] = idText(root.uuid());
+    out["prefab"] = link.path;
     if (root.parent()) out["parent"] = idText(root.parent()->uuid());
 
     json base = link.base->entities, patches = json::object(), removed = json::array();
@@ -334,7 +64,7 @@ json instanceJson(const Entity& root, const Members& members, bool is2D) {
         const auto it = members.find(idFrom(source));
         if (it == members.end())
             removed.push_back(source);
-        else if (json patch = diffEntity(base[i], toJson(*it->second, is2D)); !patch.empty())
+        else if (json patch = diffEntity(base[i], toJson(*it->second, assets)); !patch.empty())
             patches[source.get<std::string>()] = std::move(patch);
     }
     if (!patches.empty()) out["overrides"] = std::move(patches);
@@ -376,17 +106,17 @@ int dropOutsideReferences(json& entities) {
 // --------------------------------------------------------------------- write
 
 std::filesystem::path SceneSerializer::resolve(const std::string& path) const {
-    if (renderer_) return renderer_->resolvePath(path);
+    if (assets_) return assets_->resolve(*renderer_, path);
     return root_ / path;
 }
 
 // New files go into the project. resolve() would fall back to the engine's own
 // assets for a file that does not exist yet.
 std::filesystem::path SceneSerializer::destination(const std::string& path) const {
-    return (renderer_ ? std::filesystem::path(renderer_->assetRoot()) : root_) / path;
+    return root_ / path;
 }
 
-std::string SceneSerializer::write(const std::vector<const Entity*>& entities) const {
+std::string SceneSerializer::write(const std::vector<const Entity*>& entities, bool whole) const {
     json out = json::array();
     std::unordered_map<uint64_t, Members> instances;
     for (const Entity* e : entities)
@@ -407,20 +137,24 @@ std::string SceneSerializer::write(const std::vector<const Entity*>& entities) c
             const Members& members = instances[link->instance];
             // Without its root a member is written as an ordinary entity.
             if (const auto root = members.find(link->base->root); root != members.end()) {
-                if (root->second == e) out.push_back(instanceJson(*e, members, scene_.is2D));
+                if (root->second == e) out.push_back(instanceJson(*e, members, assets_));
                 continue;
             }
         }
-        out.push_back(toJson(*e, scene_.is2D));
+        out.push_back(toJson(*e, assets_));
     }
-    return json{{"version", kVersion}, {"entities", std::move(out)}}.dump(2);
+    json document = whole && !scene_.serializedExtras_.empty()
+                        ? json::parse(scene_.serializedExtras_) : json::object();
+    document["version"] = kVersion;
+    document["entities"] = std::move(out);
+    return formatScene(document);
 }
 
 std::string SceneSerializer::serialize() const {
     std::vector<const Entity*> entities;
     for (const auto& e : scene_.entities())
         if (e->id() != skipEntity) entities.push_back(e.get());
-    return write(entities);
+    return write(entities, true);
 }
 
 bool SceneSerializer::saveToFile(const std::filesystem::path& path, std::string& error) const {
@@ -463,7 +197,7 @@ std::shared_ptr<const PrefabSource> SceneSerializer::loadPrefab(const std::strin
     for (const auto& e : scene.entities()) {
         if (auto* sc = e->get<ScriptComponent>(); sc && completeScript)
             for (auto& slot : sc->slots) completeScript(slot);
-        source->entities.push_back(toJson(*e, scene.is2D));
+        source->entities.push_back(toJson(*e, nullptr));
         if (e->parent()) continue;
         source->root = e->uuid();
         ++roots;
@@ -488,7 +222,7 @@ std::vector<Entity*> SceneSerializer::build(const std::string& text, Scene& scen
         read(e, "name", name);
         const uint64_t id = idFrom(e.value("id", json()));
         Entity& entity = scene.createEntity(name, id);
-        read(e, entity);
+        readEntity(e, entity);
         byId.try_emplace(id, &entity);
         pending.push_back({&entity, idFrom(e.value("parent", json()))});
         return entity;
@@ -543,7 +277,9 @@ std::vector<Entity*> SceneSerializer::build(const std::string& text, Scene& scen
                 member.erase("parent");
                 if (e.contains("parent")) member["parent"] = e["parent"];
             }
-            auto& link = create(member).add<PrefabLink>();
+            Entity& added = create(member);
+            if (source == base->root) readInstanceExtras(e, added);
+            auto& link = added.add<PrefabLink>();
             link.path = path;
             link.instance = instance;
             link.source = source;
@@ -560,41 +296,9 @@ std::vector<Entity*> SceneSerializer::build(const std::string& text, Scene& scen
         if (!parent || !scene.setParent(*entity, parent, false))
             warnings_.push_back(entity->name + " had an invalid parent and is now at the top level");
     }
-    for (Entity* e : created) loadAssets(*e);
+    if (assets_)
+        for (Entity* e : created) assets_->load(*renderer_, *e, warnings_);
     return created;
-}
-
-void SceneSerializer::loadAssets(Entity& e) {
-    if (!renderer_) return;
-    auto attempt = [&](const std::string& path, auto&& load) {
-        if (path.empty()) return;
-        try {
-            load();
-        } catch (const std::exception&) {
-            // Keep the path, so the Inspector can show it and saving retains it.
-            warnings_.push_back("Missing asset: " + path + " (used by " + e.name + ")");
-        }
-    };
-    auto material = [&](Material& m) {
-        attempt(m.texturePath, [&] { m.texture = renderer_->loadTexture(m.texturePath); });
-    };
-    if (auto* sprite = e.get<SpriteComponent>())
-        attempt(sprite->texturePath, [&] { sprite->texture = renderer_->loadTexture(sprite->texturePath); });
-    if (auto* mr = e.get<MeshRendererComponent>()) {
-        attempt(mr->meshSource, [&] { mr->mesh = renderer_->loadMesh(mr->meshSource); });
-        material(mr->material);
-    }
-    if (auto* smr = e.get<SkinnedMeshRendererComponent>()) {
-        attempt(smr->modelPath, [&] {
-            smr->model = renderer_->loadSkinnedModel(smr->modelPath);
-            smr->clip = smr->model->clipIndex(smr->clipName);
-        });
-        material(smr->material);
-    }
-    if (auto* source = e.get<AudioSourceComponent>())
-        attempt(source->clip, [&] {
-            if (!std::filesystem::exists(renderer_->resolvePath(source->clip))) throw std::runtime_error("missing");
-        });
 }
 
 bool SceneSerializer::deserialize(const std::string& text, std::string& error) {
@@ -609,12 +313,16 @@ bool SceneSerializer::deserialize(const std::string& text, std::string& error) {
 
     Scene next = scene_.successor();
     try {
+        fieldWarnings(root, warnings_);
         build(root.dump(), next);
+        root.erase("entities");
+        root.erase("version");
+        if (!root.empty()) next.serializedExtras_ = root.dump();
     } catch (const std::exception& ex) {
         error = ex.what();
         return false;
     }
-    if (renderer_) renderer_->waitIdle(); // in-flight frames may still reference scene meshes
+    if (assets_) assets_->waitIdle(*renderer_); // in-flight frames may still reference scene meshes
     scene_ = std::move(next);
     return true;
 }
@@ -697,13 +405,11 @@ std::string SceneSerializer::createPrefab(const Entity& root, const std::string&
     withDescendants(root, set);
 
     json entities = json::array();
-    IdMap ids;
     for (const Entity* e : inSceneOrder(scene_, set)) {
-        entities.push_back(toJson(*e, scene_.is2D));
-        ids[e->uuid()] = e == &root ? e->uuid() : memberId(root.uuid(), e->uuid());
+        entities.push_back(toJson(*e, assets_));
         if (e != &root) continue;
         entities.back().erase("parent");
-        entities.back()["transform"]["position"] = toJson(glm::vec3{0.0f});
+        entities.back()["transform"]["position"] = json::array({0.0, 0.0, 0.0});
     }
     warnings_.clear();
     if (const int dropped = dropOutsideReferences(entities))
@@ -720,18 +426,18 @@ std::string SceneSerializer::createPrefab(const Entity& root, const std::string&
         if (id == root.uuid()) {
             json instance = {{"id", e["id"]}, {"prefab", prefabPath}};
             instance["overrides"][idText(id)]["transform"]["position"] =
-                toJson(root.transform().position);
+                entityData(root)["transform"]["position"];
             if (root.parent()) instance["parent"] = idText(root.parent()->uuid());
             kept.push_back(std::move(instance));
         } else if (!replaced.contains(id))
             kept.push_back(std::move(e));
     }
     scene["entities"] = std::move(kept);
-    remapIds(scene, ids);
+    remapIds(scene, instanceIds(entities, root.uuid(), root.uuid()));
 
     const json file = {{"version", kVersion}, {"entities", std::move(entities)}};
-    if (!writeFileAtomic(destination(prefabPath), file.dump(2), error)) return {};
-    return scene.dump(2);
+    if (!writeFileAtomic(destination(prefabPath), formatScene(file), error)) return {};
+    return formatScene(scene);
 }
 
 std::vector<PrefabOverride> SceneSerializer::overrides(const Entity& instance) const {
@@ -742,7 +448,7 @@ std::vector<PrefabOverride> SceneSerializer::overrides(const Entity& instance) c
     withDescendants(instance, set);
     const Members members = membersOf(inSceneOrder(scene_, set), link->instance);
     if (!members.contains(link->base->root)) return out;
-    const json data = instanceJson(instance, members, scene_.is2D);
+    const json data = instanceJson(instance, members, assets_);
 
     std::unordered_map<std::string, std::string> names;
     std::unordered_map<std::string, const json*> base;
@@ -787,7 +493,7 @@ std::string SceneSerializer::revert(const Entity& instance, const PrefabOverride
             if (patch.contains(at)) patch[at.parent_pointer()].erase(at.back());
         }
     }
-    return scene.dump(2);
+    return formatScene(scene);
 }
 
 bool SceneSerializer::apply(const Entity& instance, std::string& error) {
@@ -807,7 +513,7 @@ bool SceneSerializer::apply(const Entity& instance, std::string& error) {
         const uint64_t source = idFrom(before["id"]);
         const auto it = members.find(source);
         if (it == members.end()) continue;
-        json e = toJson(*it->second, scene_.is2D);
+        json e = toJson(*it->second, assets_);
         if (source == link->base->root) {
             e.erase("parent");
             for (const char* key : {"position", "rotation"})
@@ -821,7 +527,7 @@ bool SceneSerializer::apply(const Entity& instance, std::string& error) {
         warnings_.push_back(link->path + ": left out " + std::to_string(dropped) +
                             " reference(s) to entities outside the prefab");
     return writeFileAtomic(destination(link->path),
-                           json{{"version", kVersion}, {"entities", std::move(entities)}}.dump(2), error);
+                           formatScene({{"version", kVersion}, {"entities", std::move(entities)}}), error);
 }
 
 void SceneSerializer::unpack(const Entity& instance) {

@@ -10,6 +10,8 @@
 #include "Physics.hpp"
 #include "Portal.hpp"
 #include "Scene.hpp"
+#include "Session.hpp"
+#include "Trace.hpp"
 
 #include <glm/glm.hpp>
 
@@ -30,7 +32,7 @@ class Network;
 
 // Bumped whenever Script / ScriptRegistry layout changes; the editor refuses
 // to load a scripts.so built against a different ABI.
-inline constexpr uint32_t VKE_SCRIPT_ABI = 4;
+inline constexpr uint32_t VKE_SCRIPT_ABI = 5;
 
 // Base class for game scripts. Subclass it, override the lifecycle hooks and
 // expose inspector-editable members with VKE_SCRIPT / VKE_PROPERTY:
@@ -89,6 +91,9 @@ public:
     RigidBodyComponent* body() const;
     // Adds an instance of a prefab. Null if the file cannot be read.
     Entity* spawn(const std::string& prefab, const glm::vec3& position) const;
+    // Queue a scene change after the update. A missing file leaves this scene intact.
+    bool loadScene(const std::string& path) const;
+    Session& session() const; // typed values carried into the next level
     // Shows text for one frame. `at` goes from 0,0 (top left) to 1,1.
     void drawText(const std::string& text, glm::vec2 at, float size = 24,
                   const glm::vec4& color = glm::vec4(1)) const;
@@ -120,6 +125,7 @@ struct PropDesc {
     const char* name;
     PropType    type;
     size_t      offset; // byte offset of the member inside the script object
+    bool sync = false;
 };
 
 struct ScriptClassDesc {
@@ -128,6 +134,8 @@ struct ScriptClassDesc {
     void (*destroy)(Script*);
     const PropDesc* props;
     size_t propCount;
+    const char* file;
+    int line;
 };
 
 struct ScriptRegistry {
@@ -160,7 +168,10 @@ struct ScriptSlot {
     bool started = false;
 
     void destroyInstance() {
-        if (instance && started) instance->onDestroy();
+        if (instance && started) {
+            detail::ScriptCall call(type.c_str(), "onDestroy", &instance->entity());
+            instance->onDestroy();
+        }
         instance.reset();
         started = false;
     }
@@ -211,6 +222,11 @@ template <class C> constexpr PropType propTypeOf(EntityRef C::*)   { return Prop
     ::vke::PropDesc{#member, ::vke::detail::propTypeOf(&Self_::member),          \
                     offsetof(Self_, member)}
 
+// The owner sends this property to peers alongside transforms.
+#define VKE_SYNC(member)                                                         \
+    ::vke::PropDesc{#member, ::vke::detail::propTypeOf(&Self_::member),          \
+                    offsetof(Self_, member), true}
+
 // Registers the script class with the engine. Place it last in the class body;
 // list properties with VKE_PROPERTY (or none).
 #define VKE_SCRIPT(CLASS, ...)                                                   \
@@ -222,7 +238,7 @@ public:                                                                         
             #CLASS,                                                              \
             []() -> ::vke::Script* { return new CLASS(); },                      \
             [](::vke::Script* s) { delete static_cast<CLASS*>(s); },             \
-            props_.data(), props_.size()};                                       \
+            props_.data(), props_.size(), __FILE__, __LINE__};                                       \
         return &desc_;                                                           \
     }                                                                            \
     inline static ::vke::detail::AutoRegister vkeReg_{CLASS::vkeDesc_()};

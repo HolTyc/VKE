@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Input.hpp"
+
 namespace vke {
 
 class Application;
@@ -24,9 +26,12 @@ public:
 
 private:
     void dispatchContacts();
+    void switchScene();
+    void pollButtons();
 
     Application& app_;
     ScriptHost& scripts_;
+    Input uiInput_;
     float remaining_ = 0;
     int steps_ = 0;
 };

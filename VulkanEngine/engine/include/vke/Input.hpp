@@ -23,6 +23,10 @@ public:
     static std::vector<InputAction> defaults();
     static const std::vector<std::string>& bindings();
 
+    static std::string bindingName(int code, bool mouse = false);
+    // Evaluate the current bindings without a device or a window.
+    void sample(const std::function<float(const std::string&)>& binding);
+
     void setActions(std::vector<InputAction> actions);
     const std::vector<InputAction>& actions() const { return actions_; }
 

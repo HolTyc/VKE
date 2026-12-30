@@ -65,7 +65,8 @@ void SpriteBatch::DrawQuad(glm::vec2 position, glm::vec2 size, float rotationRad
     DrawQuad(model, color, texture);
 }
 
-void SpriteBatch::DrawQuad(const glm::mat4& model, const glm::vec4& color, VkDescriptorSet texture) {
+void SpriteBatch::DrawQuad(const glm::mat4& model, const glm::vec4& color, VkDescriptorSet texture,
+                           const glm::vec4& uv) {
     if (!m_Cmd) return;
     if (m_Stats.QuadCount >= MaxQuads) {
         if (!m_WarnedFull)
@@ -80,12 +81,12 @@ void SpriteBatch::DrawQuad(const glm::mat4& model, const glm::vec4& color, VkDes
     }
 
     static constexpr glm::vec2 kCorners[4] = { {-.5f,-.5f}, {.5f,-.5f}, {.5f,.5f}, {-.5f,.5f} };
-    static constexpr glm::vec2 kUVs[4]     = { {0,1},  {1,1},  {1,0}, {0,0} };
+    const glm::vec2 uvs[4] = { {uv.x,uv.w}, {uv.z,uv.w}, {uv.z,uv.y}, {uv.x,uv.y} };
     const glm::vec2 x(model[0]), y(model[1]), origin(model[3]);
     QuadVertex* v = m_Mapped + (size_t)m_Stats.QuadCount * 4;
     for (int i = 0; i < 4; i++) {
         v[i].Position = origin + x * kCorners[i].x + y * kCorners[i].y;
-        v[i].UV = kUVs[i];
+        v[i].UV = uvs[i];
         v[i].Color = color;
     }
     m_Stats.QuadCount++;

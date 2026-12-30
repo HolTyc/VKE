@@ -1,10 +1,13 @@
 #include "vke/Application.hpp"
+#include "vke/GameUI.hpp"
+#include "vke/Trace.hpp"
 
 #include <imgui.h>
 
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <filesystem>
 
 namespace vke {
 
@@ -22,6 +25,25 @@ Application::Application(const AppConfig& config) : config_(config) {
 
 Application::~Application() {
     if (renderer_) renderer_->waitIdle();
+}
+
+bool Application::loadScene(const std::string& path) {
+    namespace fs = std::filesystem;
+    const fs::path file = fs::path(path).lexically_normal();
+    const auto& root = renderer_->assetRoot();
+    std::error_code ec;
+    const auto relative = fs::relative(fs::path(root) / file, root, ec);
+    if (root.empty() || !file.is_relative() || file.extension() != ".scene" || ec || relative.empty() ||
+        *relative.begin() == ".." || !fs::is_regular_file(fs::path(root) / file, ec)) {
+        warn("Cannot load " + path + ". Use a .scene file relative to the project.");
+        return false;
+    }
+    if (!pendingScene_.empty() && pendingScene_ != file) {
+        warn("Cannot load " + path + " while " + pendingScene_ + " is queued.");
+        return false;
+    }
+    pendingScene_ = file.generic_string();
+    return true;
 }
 
 void Application::setRenderMode(RenderMode mode) {
@@ -46,12 +68,12 @@ void Application::finish() {
     renderer_->waitIdle();
 }
 
-bool Application::step(float dt) {
+bool Application::step(float dt, bool render) {
     if (!running_ || window_->shouldClose()) return false;
     // Continuous: classic game loop. OnDemand: block until input/window
     // events arrive (CAD-style apps burn zero CPU/GPU while idle).
     if (config_.mode == RenderMode::OnDemand && dt <= 0)
-        Window::waitEvents();
+        Window::waitEvents(idlePollSeconds());
     else
         Window::pollEvents();
 
@@ -77,11 +99,22 @@ bool Application::step(float dt) {
     bool editorActive = config_.editor && editorVisible_;
     if (editor_ && editorActive) editor_->processInput(*this, dt);
 
+    if (render) drawFrame();
+    return true;
+}
+
+void Application::drawFrame() {
+    const bool editorActive = config_.editor && editorVisible_;
     if (VkCommandBuffer cmd = renderer_->beginFrame()) {
         if (editor_) {
             editor_->beginFrame();
             if (editorActive) editor_->buildUI(*this);
             onGui();
+            const auto view = renderer_->sceneViewport();
+            const auto ratio = ImGui::GetIO().DisplayFramebufferScale;
+            if (ratio.x > 0 && ratio.y > 0)
+                drawGameUI(*scene_, {view.offset.x / ratio.x, view.offset.y / ratio.y},
+                           {view.extent.width / ratio.x, view.extent.height / ratio.y});
             drawTexts();
         }
         renderer_->renderScene(*scene_);
@@ -92,7 +125,6 @@ bool Application::step(float dt) {
         if (editor_) editor_->render(cmd);
         renderer_->endFrame();
     }
-    return true;
 }
 
 void Application::advanceAnimations(float dt) {

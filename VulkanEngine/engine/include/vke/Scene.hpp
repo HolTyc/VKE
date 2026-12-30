@@ -90,6 +90,9 @@ public:
     static uint64_t newUuid();
 
 private:
+    friend class SceneSerializer;
+    std::string serializedExtras_; // unrecognized top-level scene fields
+
     struct IterationGuard {
         explicit IterationGuard(Scene& s) : scene(s) { ++scene.iterating_; }
         ~IterationGuard() {

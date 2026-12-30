@@ -458,6 +458,199 @@ void assets2D(const fs::path& dir) {
     editor.shot("assets-2d");
 }
 
+// ---- agent activity and live project changes ---------------------------------
+void activity(const fs::path& dir) {
+    namespace tasks = vke::tasks;
+    using nlohmann::json;
+    const auto root = EditorDriver::project(dir, "activity", "basic2d");
+    const auto file = root / "scenes/main.scene";
+    std::string message;
+    auto read = [&](const fs::path& path) {
+        std::string text;
+        if (!vke::readFile(path, text)) throw std::runtime_error("Cannot read " + path.string());
+        return json::parse(text);
+    };
+    auto write = [&](const json& scene) {
+        check(vke::writeFileAtomic(file, scene.dump(), message), "Write an external edit");
+    };
+    auto find = [](json& scene, const std::string& name) -> json& {
+        for (auto& e : scene.at("entities")) if (e.value("name", "") == name) return e;
+        throw std::runtime_error("Missing scene entity " + name);
+    };
+    EditorDriver editor(root);
+    editor.save(); // migrate the template and freeze its entity ids
+    editor.click(editor.row("Player"));
+    auto disk = read(file);
+    const auto id = find(disk, "Player")["id"];
+    const auto platform = editor.entity("Platform").uuid();
+    check(tasks::status(root)["selection"][0]["id"] == id, "Selection is visible to an agent");
+    editor.entity("Player").transform().position.x = 2;
+    editor.commit();
+    editor.frames(2);
+    check(tasks::status(root)["unsaved"].get<bool>(), "The editor reports unsaved work");
+    check(tasks::begin(root, "Change spinner")["ok"].get<bool>(), "Start external task");
+    find(disk, "Spinner")["sprite"]["layer"] = 18;
+    write(disk);
+    check(tasks::end(root)["ok"].get<bool>(), "Close external task");
+    editor.save(); // no time for a polling interval
+    disk = read(file);
+    check(find(disk, "Player")["transform"]["position"][0] == 2 &&
+          find(disk, "Spinner")["sprite"]["layer"] == 18 && !editor.dirty(),
+          "Ctrl+S reads a concurrent edit and preserves both changes");
+    check(editor.scene().findByUuid(platform) && editor.selection().active() == editor.entity("Player").id(),
+          "Live reload keeps entity identity and selection");
+
+    // Local undo must leave the external change in place too.
+    editor.undo();
+    check(near(editor.entity("Player").transform().position.x, -1.6f) &&
+          editor.entity("Spinner").get<vke::SpriteComponent>()->layer == 18, "Rebase local undo");
+    editor.redo();
+    check(!editor.dirty(), "Return to the saved version after a rebase");
+    editor.entity("Player").transform().position.y = 1;
+    editor.commit();
+    find(disk, "Player")["transform"]["position"][0] = 3;
+    write(disk);
+    editor.frames(36);
+    check(editor.dirty() && near(editor.entity("Player").transform().position, {3, 1, 0}),
+          "Idle watcher combines different axes");
+    find(disk, "Player")["transform"]["position"][1] = -2;
+    write(disk);
+    editor.frames(36);
+    const auto status = tasks::status(root);
+    check(status["conflicts"].size() == 1 && status["conflicts"][0]["id"] == id &&
+          near(editor.entity("Player").transform().position.y, 1), "Keep personal edits on conflict");
+    editor.save();
+    check(read(file) == disk, "Saving waits for conflict review");
+    editor.shot("activity-conflict");
+    editor.click(editor.panel("##dock", 160, 64)); // Keep my edits
+    check(tasks::status(root)["conflicts"].empty(), "Resolve a conflict from the Activity panel");
+    editor.save();
+    disk = read(file);
+    check(find(disk, "Player")["transform"]["position"][1] == 1, "Save the chosen value");
+
+    editor.lockSelection(true);
+    check(tasks::locks(root, "scenes/main.scene") == json::array({id}), "Set a lock in the editor");
+    find(disk, "Player")["sprite"]["layer"] = 47;
+    write(disk);
+    editor.frames(32);
+    check(editor.entity("Player").get<vke::SpriteComponent>()->layer != 47 &&
+          tasks::status(root)["conflicts"].size() == 1, "Flag a locked edit even on a clean scene");
+    editor.click(editor.panel("##dock", 160, 64));
+    editor.lockSelection(false);
+    editor.save();
+    check(tasks::note(root, "scenes/main.scene", id, "Make this one bigger")["ok"].get<bool>(),
+          "Pin a note to an entity");
+    editor.frames(32);
+    editor.showActivity(true);
+    editor.shot("activity-notes");
+    editor.showActivity();
+    editor.shot("activity-history");
+
+    // A partial external save must never be treated as an empty replacement.
+    disk = read(file);
+    check(vke::writeFileAtomic(file, "{", message), "Simulate an interrupted edit");
+    editor.save();
+    std::string bytes;
+    check(vke::readFile(file, bytes) && bytes == "{" && editor.scene().findByUuid(platform),
+          "An invalid scene cannot be overwritten by a stale one");
+    write(disk);
+    editor.pollFiles();
+    editor.play();
+    check(editor.playing() && tasks::status(root)["playing"].get<bool>(), "Play is reported");
+    find(disk, "Platform")["sprite"]["layer"] = 83;
+    write(disk);
+    editor.frames(36);
+    check(editor.entity("Platform").get<vke::SpriteComponent>()->layer != 83, "Delay scene changes during Play");
+    editor.stop();
+    check(editor.entity("Platform").get<vke::SpriteComponent>()->layer == 83 && !editor.dirty(),
+          "Apply the waiting scene at Stop");
+    editor.showActivity(false);
+    auto settings = read(root / "project.json");
+    settings["gravity"] = {0, -34, 0};
+    check(vke::writeFileAtomic(root / "project.json", settings.dump(), message), "Change project settings");
+    editor.frames(34);
+    check(near(editor.settings().gravity.y, -34), "Reload project settings");
+
+    // A child worker tries every script, including unattached classes.
+    const auto bad = root / "scripts/Fault.cpp";
+    check(vke::writeFileAtomic(bad, R"(
+#include <vke/Script.hpp>
+#include <cstdlib>
+class Fault : public vke::Script {
+public:
+    Fault() { std::abort(); }
+    VKE_SCRIPT(Fault)
+};
+)", message), "Write a script with a failing constructor");
+    editor.key(ImGuiKey_R, ImGuiMod_Ctrl);
+    editor.build();
+    check(editor.scripts().loaded() && !editor.scripts().findClass("Fault") &&
+          editor.console().find("Fault.constructor") != std::string::npos,
+          "The editor rejects a crashing library and keeps the previous one");
+    fs::remove(bad);
+    editor.key(ImGuiKey_R, ImGuiMod_Ctrl);
+    editor.build();
+    editor.selection().set(editor.entity("Player").id());
+    editor.selection().add(editor.entity("Spinner").id());
+    editor.frames(3);
+    editor.shot("multi-inspector");
+}
+
+void liveAssets(const fs::path& dir) {
+    using nlohmann::json;
+    const auto project = EditorDriver::project(dir, "live-assets", "basic3d");
+    std::string error;
+    auto obj = [&](int width) {
+        check(vke::writeFileAtomic(project / "assets/live.obj",
+                                  "v 0 0 0\nv " + std::to_string(width) +
+                                      " 0 0\nv 0 1 0\nf 1 2 3\n", error), "Change a model on disk");
+    };
+    obj(2);
+    writeImage(project / "assets/live.tga", 32);
+    EditorDriver editor(project);
+    editor.addAsset("assets/live.obj");
+    auto mesh = [&] { return editor.entity("live").get<vke::MeshRendererComponent>(); };
+    mesh()->material.texturePath = "assets/live.tga";
+    mesh()->material.texture = editor->renderer().loadTexture("assets/live.tga");
+    editor.commit();
+    editor.save();
+    check(near(mesh()->mesh->boundsMax().x, 2) && mesh()->material.texture->width() == 32, "Initial assets");
+    editor.entity("live").transform().position.y = 7;
+    editor.commit();
+    obj(5);
+    writeImage(project / "assets/live.tga", 64);
+    editor.frames(36);
+    check(near(mesh()->mesh->boundsMax().x, 5) && mesh()->material.texture->width() == 64,
+          "Live model and image replacement");
+    check(editor.dirty() && near(editor.entity("live").transform().position.y, 7), "Asset reload keeps local edits");
+    editor.createPrefab();
+    const auto prefab = project / "prefabs/live.prefab";
+    std::string bytes;
+    check(vke::readFile(prefab, bytes), "Read the generated prefab");
+    auto document = json::parse(bytes);
+    document["entities"][0]["meshRenderer"]["material"]["uvScale"] = 9;
+    check(vke::writeFileAtomic(prefab, document.dump(), error), "Update the prefab on disk");
+    editor.frames(36);
+    check(near(mesh()->material.uvScale, 9), "Open instances pick up external prefab edits");
+
+    const auto source = fs::path(VKE_EDITOR_TEMPLATE_DIR).parent_path().parent_path() / "assets/shaders";
+    fs::create_directories(project / "shaders");
+    for (const char* name : {"basic.vert", "basic.frag"}) fs::copy_file(source / name, project / "shaders" / name);
+    check(vke::readFile(project / "project.json", bytes), "Read shader settings");
+    auto settings = json::parse(bytes);
+    settings["shaders"] = json::array({{{"name", "live"}, {"vert", "shaders/basic.vert"}, {"frag", "shaders/basic.frag"}}});
+    check(vke::writeFileAtomic(project / "project.json", settings.dump(), error), "Add a project shader");
+    editor.frames(36);
+    auto names = editor->renderer().shaderNames();
+    check(std::find(names.begin(), names.end(), "live") != names.end() &&
+          fs::exists(project / "shaders/basic.frag.spv"), "The live project compiles GLSL");
+    check(vke::writeFileAtomic(project / "shaders/basic.frag", "#error broken\n", error), "Introduce a shader error");
+    editor.frames(36);
+    names = editor->renderer().shaderNames();
+    check(std::find(names.begin(), names.end(), "live") != names.end() &&
+          editor.console().find("Shader compilation failed") != std::string::npos, "Keep the last working shader");
+}
+
 // ---- milestone 4: gameplay -----------------------------------------------------------
 struct Run {
     int coins = 0;      // still there at the end
@@ -962,7 +1155,7 @@ int main(int argc, char** argv) {
                                  {"assets", assets}, {"assets", assets2D},
                                  {"gameplay", gameplay}, {"gameplay", scripting},
                                  {"scripts", scripts}, {"package", package},
-                                 {"portals", portals}})
+                                 {"activity", activity}, {"activity", liveAssets}, {"portals", portals}})
             if (suite == "all" || suite == name) run(dir);
     } catch (const std::exception& ex) {
         std::cerr << "FAILED: " << ex.what() << '\n';

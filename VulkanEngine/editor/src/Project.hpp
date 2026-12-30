@@ -64,3 +64,7 @@ struct Project {
     static bool scaffold(const std::filesystem::path& dir, const std::string& name,
                          const std::filesystem::path& templateDir, std::string& error);
 };
+
+// Compile project GLSL to adjacent .spv files. A failed build never replaces
+// a working shader. Paths in project.json may use either extension.
+bool buildShaders(const std::filesystem::path& projectRoot, std::string& log);

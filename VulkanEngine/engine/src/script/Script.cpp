@@ -2,8 +2,7 @@
 
 #include "vke/Application.hpp"
 #include "vke/SceneSerializer.hpp"
-
-#include <cstdio>
+#include "vke/Trace.hpp"
 
 namespace vke {
 
@@ -37,19 +36,24 @@ Entity* Script::spawn(const std::string& prefab, const glm::vec3& position) cons
     SceneSerializer io(*scene_, app_->renderer());
     Entity* e = scene_->find(io.instantiate(prefab, error));
     if (e) e->transform().position = position;
-    else std::fprintf(stderr, "[vke] Cannot spawn %s: %s\n", prefab.c_str(), error.c_str());
+    else warn("Cannot spawn " + prefab + ": " + error);
     return e;
 }
+
+bool Script::loadScene(const std::string& path) const { return app_->loadScene(path); }
+Session& Script::session() const { return app_->session(); }
 
 void Script::drawText(const std::string& text, glm::vec2 at, float size, const glm::vec4& color) const {
     app_->drawText(text, at, size, color);
 }
 
 bool Script::keyDown(int key) const {
+    if (input().source) return input().source(Input::bindingName(key)) >= .5f;
     return app_->window().keyDown(key);
 }
 
 bool Script::mouseButtonDown(int button) const {
+    if (input().source) return input().source(Input::bindingName(button, true)) >= .5f;
     return app_->window().mouseButtonDown(button);
 }
 

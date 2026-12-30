@@ -1,6 +1,7 @@
 #include "EditorApp.hpp"
 #include "EditorStyle.hpp"
 
+#include <vke/File.hpp>
 #include <imgui_stdlib.h>
 
 #include <algorithm>
@@ -54,6 +55,12 @@ void bindingField(const char* id, std::string& text) {
 void EditorApp::drawProjectSettings() {
     if (openSettings_) {
         openSettings_ = false;
+        watchProject(0, true);
+        settingsDisk_.clear();
+        if (!vke::readFile(project_.dir / "project.json", settingsDisk_)) {
+            error("Cannot read project.json");
+            return;
+        }
         inputRows_.clear();
         for (const auto& action : project_.input)
             inputRows_.push_back({action.name, join(action.positive), join(action.negative)});
@@ -110,6 +117,7 @@ void EditorApp::drawProjectSettings() {
 
     std::string problem;
     if (glm::any(glm::lessThan(gameSize_, glm::ivec2(160)))) problem = "The game window is too small";
+    if (glm::any(glm::greaterThan(gameSize_, glm::ivec2(16384)))) problem = "The game window is too large";
     for (size_t i = 0; i < inputRows_.size(); ++i) {
         const auto& row = inputRows_[i];
         if (row.name.empty()) problem = "Every action needs a name";
@@ -120,15 +128,21 @@ void EditorApp::drawProjectSettings() {
     }
     ImGui::BeginDisabled(!problem.empty());
     if (ui::button(ui::Icon::Save, "Save", false, true, 112, 32)) {
-        project_.input.clear();
-        for (const auto& row : inputRows_) project_.input.push_back({row.name, split(row.positive), split(row.negative)});
-        project_.gravity = gravity_;
-        project_.width = gameSize_.x;
-        project_.height = gameSize_.y;
-        project_.fullscreen = gameFullscreen_;
-        std::string message;
-        if (project_.saveSettings(message)) log("Saved project settings");
-        else error("Save failed: " + message);
+        Project updated = project_;
+        updated.input.clear();
+        for (const auto& row : inputRows_) updated.input.push_back({row.name, split(row.positive), split(row.negative)});
+        updated.gravity = gravity_;
+        updated.width = gameSize_.x;
+        updated.height = gameSize_.y;
+        updated.fullscreen = gameFullscreen_;
+        std::string message, current;
+        if (!vke::readFile(project_.dir / "project.json", current) || current != settingsDisk_)
+            error("Project settings changed on disk. Reopen Project settings to review them.");
+        else if (updated.saveSettings(message)) {
+            project_ = std::move(updated);
+            acknowledgeFiles({"project.json"});
+            log("Saved project settings");
+        } else error("Save failed: " + message);
         ImGui::CloseCurrentPopup();
     }
     ImGui::EndDisabled();

@@ -66,6 +66,7 @@ public:
     VkCommandBuffer beginFrame();
     // Optional subregion in framebuffer pixels. Resets on each beginFrame.
     void setSceneViewport(VkRect2D rect);
+    VkRect2D sceneViewport() const { return sceneRect_; }
     void renderScene(Scene& scene);
     void endFrame();
     void waitIdle() const;
@@ -96,12 +97,18 @@ public:
     // Loads an albedo texture (png/jpg/... via stb_image; sRGB + mips) for
     // Material::texture. Path rules as loadModel; cached by path.
     std::shared_ptr<Texture> loadTexture(const std::string& texturePath);
+    // ImGui uses the original color bytes instead of linear sRGB samples.
+    std::shared_ptr<Texture> loadUITexture(const std::string& texturePath);
 
     // Extra root for relative asset paths (a project directory). When set,
     // relative paths are tried against it first, then fall back to the
     // build-time asset dir. Empty string disables it.
     void setAssetRoot(const std::string& dir) { assetRoot_ = dir; }
     const std::string& assetRoot() const { return assetRoot_; }
+    // Drop the cache entries for changed project files. Existing scenes keep
+    // their resources alive until the replacement scene is ready.
+    void invalidateAssets(const std::vector<std::string>& paths = {});
+    void removeShader(const std::string& name);
     // Where a relative asset path leads: the asset root if the file exists
     // there, else the engine's own assets.
     std::string resolvePath(const std::string& path) const;
@@ -171,6 +178,7 @@ private:
     std::vector<SeenPortal> drawPortalViews(Scene& scene, const DrawList& list, const View& view, int depth);
     void drawPortals(VkCommandBuffer cmd, const std::vector<SeenPortal>& portals);
     void renderSprites(Scene& scene, Entity* camera);
+    std::shared_ptr<Texture> cachedTexture(const std::string& path, bool srgb);
     void createDescriptorResources();
     void recreateSwapchain();
     void recordScreenshotCopy(VkCommandBuffer cmd);

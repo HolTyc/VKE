@@ -27,6 +27,7 @@ public:
     // sources. Spatial ones are heard from the primary camera.
     void update(Scene& scene);
     void stopAll(Scene& scene);
+    void invalidateAssets(Scene& scene); // drop decoded files when reloading an editor project
     void setPaused(bool paused); // sounds continue where they were
 
     // Mixes the next stretch of sound without a device and returns its loudest

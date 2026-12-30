@@ -2,6 +2,7 @@
 
 #include "vke/Portal.hpp"
 #include "vke/Scene.hpp"
+#include "vke/Tilemap.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -190,6 +191,25 @@ Shape shapeOf(const Entity& e, const ColliderComponent& c, bool flat) {
     return s;
 }
 
+template <class Visit>
+void forEachShape(Scene& scene, Visit visit) {
+    scene.forEach<ColliderComponent>([&](Entity& entity, ColliderComponent& c) {
+        visit(entity, c, shapeOf(entity, c, scene.is2D));
+    });
+    if (!scene.is2D) return;
+    scene.forEach<TilemapComponent>([&](Entity& entity, TilemapComponent& map) {
+        forEachTileRun(map, [&](const Tile& tile, glm::vec2 center, glm::vec2 size) {
+            if (!tile.solid) return;
+            ColliderComponent box;
+            box.offset = {center, 0};
+            box.size = {size, 1};
+            // Items retain the material while solving, not the temporary box.
+            static const ColliderComponent material;
+            visit(entity, material, shapeOf(entity, box, true));
+        });
+    });
+}
+
 bool close(const glm::vec3& a, const glm::vec3& b) {
     return glm::length(a - b) <= 1e-4f * (1 + glm::length(b));
 }
@@ -206,17 +226,16 @@ RayHit Physics::raycast(Scene& scene, const glm::vec3& origin, const glm::vec3& 
                         const Entity* ignore) {
     RayHit best;
     best.distance = distance;
+    if (direction == glm::vec3(0)) return best;
     const glm::vec3 d = glm::normalize(direction);
-    for (const auto& e : scene.entities()) {
-        const auto* collider = e->get<ColliderComponent>();
-        if (!collider || collider->trigger || (ignore && (e.get() == ignore || e->isDescendantOf(*ignore)))) continue;
-        const Shape s = shapeOf(*e, *collider, scene.is2D);
+    forEachShape(scene, [&](Entity& entity, const ColliderComponent& collider, const Shape& s) {
+        if (collider.trigger || (ignore && (&entity == ignore || entity.isDescendantOf(*ignore)))) return;
         const glm::vec3 from = origin - s.center;
         float enter = -infinite, leave = infinite;
         glm::vec3 normal{0};
         if (s.sphere) {
             const float b = glm::dot(from, d), c = glm::dot(from, from) - s.radius * s.radius, root = b * b - c;
-            if (root < 0) continue;
+            if (root < 0) return;
             enter = -b - std::sqrt(root);
             normal = (from + d * enter) / std::max(s.radius, 1e-6f);
         } else {
@@ -231,12 +250,12 @@ RayHit Physics::raycast(Scene& scene, const glm::vec3& origin, const glm::vec3& 
                 if (near > enter) enter = near, normal = s.axes[i] * side;
                 leave = std::min(leave, (-side * s.half[i] - at) / speed);
             }
-            if (enter > leave) continue;
+            if (enter > leave) return;
         }
         // From inside, the shape is not in the way.
-        if (enter < 0 || enter >= best.distance) continue;
-        best = {e.get(), origin + d * enter, normal, enter};
-    }
+        if (enter < 0 || enter >= best.distance) return;
+        best = {&entity, origin + d * enter, normal, enter};
+    });
     return best;
 }
 
@@ -282,8 +301,8 @@ void Physics::step(Scene& scene, float dt) {
         bodyOf[&e] = static_cast<int>(bodies.size());
         bodies.push_back({&e, &c, e.worldPosition(), velocity, c.kinematic ? 0 : 1 / std::max(c.mass, .001f), acceleration});
     });
-    scene.forEach<ColliderComponent>([&](Entity& e, ColliderComponent& c) {
-        Item item{&e, &c, -1, shapeOf(e, c, flat), {}, {}};
+    forEachShape(scene, [&](Entity& e, const ColliderComponent& c, const Shape& shape) {
+        Item item{&e, &c, -1, shape, {}, {}};
         // A collider moves with the nearest body above it.
         for (const Entity* above = &e; above && item.body < 0; above = above->parent())
             if (auto it = bodyOf.find(above); it != bodyOf.end()) item.body = it->second;

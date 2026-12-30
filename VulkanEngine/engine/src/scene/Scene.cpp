@@ -1,7 +1,7 @@
 #include "vke/Scene.hpp"
 
 #include <cmath>
-#include <random>
+#include "vke/Trace.hpp"
 
 namespace vke {
 
@@ -107,21 +107,13 @@ Entity* EntityRef::get(Scene& scene) const {
 
 // --------------------------------------------------------------------- scene
 
-uint64_t Scene::newUuid() {
-    static std::mt19937_64 generator = [] {
-        std::random_device device;
-        std::seed_seq seed{device(), device(), device(), device()};
-        return std::mt19937_64(seed);
-    }();
-    uint64_t id = 0;
-    while (!id) id = generator();
-    return id;
-}
+uint64_t Scene::newUuid() { return detail::nextUuid(); }
 
 Scene& Scene::operator=(Scene&& other) noexcept {
     if (this == &other) return *this;
     clear();
     entities_ = std::move(other.entities_);
+    serializedExtras_ = std::move(other.serializedExtras_);
     other.entities_.clear();
     is2D = other.is2D;
     // Never reuse an id that code watching the old scene may still hold.
@@ -132,10 +124,12 @@ Scene& Scene::operator=(Scene&& other) noexcept {
 Entity& Scene::createEntity(const std::string& name, uint64_t uuid) {
     while (!uuid || findByUuid(uuid)) uuid = newUuid();
     entities_.push_back(std::make_unique<Entity>(nextId_++, name, uuid));
+    trace("spawn", {}, entities_.back().get());
     return *entities_.back();
 }
 
 void Scene::markDestroyed(Entity& entity) {
+    trace("destroy", {}, &entity);
     entity.destroyed_ = true;
     for (Entity* child : entity.children_) markDestroyed(*child);
 }
@@ -166,6 +160,7 @@ void Scene::flushDestroyed() {
 }
 
 void Scene::clear() {
+    serializedExtras_.clear();
     for (auto& e : entities_) e->destroyed_ = true;
     if (iterating_) { // called from inside forEach: finish the loop first
         pendingDestroy_ = true;

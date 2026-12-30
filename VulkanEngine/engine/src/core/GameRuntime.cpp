@@ -1,23 +1,97 @@
 #include "vke/GameRuntime.hpp"
 
 #include "vke/Application.hpp"
+#include "vke/GameUI.hpp"
+#include "vke/SceneSerializer.hpp"
 #include "vke/ScriptHost.hpp"
+#include "vke/Trace.hpp"
+
+#include <imgui.h>
 
 #include <algorithm>
+#include <cmath>
+#include <utility>
 
 namespace vke {
+namespace {
+
+void emit(Scene& scene, float dt) {
+    scene.forEach<ParticleEmitterComponent>([&](Entity& entity, ParticleEmitterComponent& effect) {
+        for (auto& p : effect.particles) {
+            p.age += dt;
+            p.position += p.velocity * dt + effect.gravity * (.5f * dt * dt);
+            p.velocity += effect.gravity * dt;
+        }
+        std::erase_if(effect.particles, [&](const auto& p) { return p.age >= effect.lifetime; });
+        if (!effect.emitting || effect.lifetime <= 0 || effect.rate <= 0) return;
+        // A per-emitter limit also bounds work if a script sets a very high rate.
+        constexpr int capacity = 4096;
+        effect.remainder += std::min(float(capacity), dt * effect.rate);
+        const int requested = int(effect.remainder);
+        effect.remainder -= requested;
+        const int count = std::min(requested, capacity - int(effect.particles.size()));
+        for (int i = 0; i < count; ++i) {
+            const auto scatter = [&] { return (random() * 2 - 1) * effect.spread; };
+            const glm::vec3 spread{scatter(), scatter(), scene.is2D ? 0.f : scatter()};
+            effect.particles.push_back({entity.worldPosition(), effect.velocity + spread, 0});
+        }
+    });
+}
+
+void followTargets(Scene& scene, float dt) {
+    scene.forEach<CameraFollowComponent>([&](Entity& e, CameraFollowComponent& follow) {
+        auto* target = scene.findByUuid(follow.target);
+        if (!target || target == &e) return;
+        const float k = follow.speed <= 0 ? 1.f : -std::expm1(-dt * follow.speed);
+        auto position = glm::mix(e.worldPosition(), target->worldPosition() + follow.offset, k);
+        for (int i = 0; i < 2; ++i)
+            if (follow.min[i] <= follow.max[i]) position[i] = std::clamp(position[i], follow.min[i], follow.max[i]);
+        if (scene.is2D) position.z = e.worldPosition().z;
+        e.setWorldPosition(position);
+    });
+}
+
+} // namespace
 
 void GameRuntime::start() {
     remaining_ = 0;
     steps_ = 0;
     app_.physics().reset();
     app_.input().reset();
+    app_.session().clear();
+    app_.pendingScene_.clear();
+    uiInput_.setActions({{"next", {"Tab", "Down", "Right", "PadDown", "PadRight", "LeftStickDown", "LeftStickRight"}, {}},
+                         {"previous", {"Up", "Left", "PadUp", "PadLeft", "LeftStickUp", "LeftStickLeft"}, {}},
+                         {"accept", {"Enter", "Space", "PadA"}, {}},
+                         {"click", {"MouseLeft"}, {}}});
     scripts_.start(app_.scene());
+}
+
+void GameRuntime::pollButtons() {
+    auto& input = app_.input();
+    if (input.source) uiInput_.sample(input.source);
+    else uiInput_.poll(app_.window());
+    UIInput buttons;
+    buttons.next = uiInput_.pressed("next") || input.pressed("ui_next");
+    buttons.previous = uiInput_.pressed("previous") || input.pressed("ui_previous");
+    buttons.accept = uiInput_.pressed("accept") || input.pressed("ui_accept");
+    if (!app_.window().cursorCaptured() && (!ImGui::GetCurrentContext() || !ImGui::GetIO().WantCaptureMouse)) {
+        double x, y;
+        app_.window().cursorPos(x, y);
+        buttons.cursor = {float(x), float(y)};
+        buttons.click = uiInput_.pressed("click");
+    }
+    const auto size = app_.window().windowExtent();
+    updateButtons(app_.scene(), {float(size.width), float(size.height)}, buttons);
 }
 
 void GameRuntime::update(float dt) {
     Scene& scene = app_.scene();
     Physics& physics = app_.physics();
+    pollButtons();
+    scene.forEach<SpriteAnimationComponent>([dt](Entity&, SpriteAnimationComponent& animation) {
+        animation.advance(dt);
+    });
     remaining_ += dt;
     physics.prepare(scene);
     // The tolerance keeps 60 Hz displays at exactly one step per frame.
@@ -28,16 +102,45 @@ void GameRuntime::update(float dt) {
         scripts_.fixedUpdate(scene, fixedStep);
         physics.step(scene, fixedStep);
         dispatchContacts();
+        emit(scene, fixedStep);
         app_.input().endFixed();
     }
     physics.interpolate(scene, std::min(remaining_ / fixedStep, 1.f));
     scripts_.update(scene, dt);
+    followTargets(scene, dt);
+    if (!app_.pendingScene_.empty()) switchScene();
     app_.audio().update(scene);
+}
+
+void GameRuntime::switchScene() {
+    // Nothing from the old scene is torn down until the new one is valid.
+    // Every script hook has returned, including collision callbacks.
+    const auto file = std::exchange(app_.pendingScene_, {});
+    Scene next = app_.scene().successor();
+    SceneSerializer io(next, app_.renderer());
+    std::string error;
+    if (!io.loadFromFile(std::filesystem::path(app_.renderer().assetRoot()) / file, error)) {
+        warn("Cannot load " + file + ": " + error);
+        return;
+    }
+    for (const auto& warning : io.warnings()) warn(warning);
+    app_.audio().stopAll(app_.scene());
+    app_.scene() = std::move(next);
+    app_.pendingScene_.clear(); // ignore requests from the old scene's onDestroy
+    app_.texts_.clear();
+    app_.window().setCursorCaptured(false);
+    app_.physics().reset();
+    app_.input().reset();
+    scripts_.instantiate(app_.scene());
+    trace("scene", file);
+    scripts_.start(app_.scene());
 }
 
 void GameRuntime::stop() {
     app_.audio().stopAll(app_.scene());
     app_.physics().reset();
+    app_.pendingScene_.clear();
+    app_.session().clear();
 }
 
 void GameRuntime::dispatchContacts() {
@@ -45,12 +148,19 @@ void GameRuntime::dispatchContacts() {
     Scene& scene = app_.scene();
     for (const PortalEvent& event : app_.physics().portalEvents()) {
         Entity *self = scene.findByUuid(event.body), *entry = scene.findByUuid(event.entry), *exit = scene.findByUuid(event.exit);
-        if (self && entry && exit) scripts_.teleported(*self, *entry, *exit);
+        if (self && entry && exit) {
+            trace("teleport", exit->name, self, entry);
+            scripts_.teleported(*self, *entry, *exit);
+        }
     }
     for (const ContactEvent& event : app_.physics().events()) {
         for (const bool swapped : {false, true}) {
             Entity* self = scene.findByUuid(swapped ? event.b : event.a);
             Entity* other = scene.findByUuid(swapped ? event.a : event.b);
+            if (!swapped && self && other) {
+                constexpr const char* types[]{"collision-enter", "collision-exit", "trigger-enter", "trigger-exit"};
+                trace("contact", types[static_cast<int>(event.type)], self, other);
+            }
             if (self && other) scripts_.contact(*self, *other, event.type, swapped ? -event.normal : event.normal, event.speed);
         }
     }

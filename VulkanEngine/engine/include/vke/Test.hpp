@@ -1,0 +1,89 @@
+#pragma once
+
+// Project tests are a separate native library. They drive an actual game
+// worker and are never compiled into a shipped game.
+#include "Script.hpp"
+
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace vke {
+namespace detail {
+struct TestDriver {
+    virtual ~TestDriver() = default;
+    virtual void load(const std::string&) = 0;
+    virtual void set(const std::string&, float, bool pulse) = 0;
+    virtual void run(float seconds) = 0;
+    virtual void shot(const std::string&) = 0;
+    virtual float time() const = 0;
+    virtual int player() const = 0;
+    virtual Application& app() = 0;
+    virtual Scene& scene() = 0;
+    virtual Input& input() = 0;
+    virtual void disconnect(bool announce) = 0;
+};
+struct TestDesc {
+    const char* name;
+    int players;
+    void (*invoke)(TestDriver&);
+    const char* file;
+    int line;
+};
+__attribute__((visibility("hidden"))) inline std::vector<TestDesc>& localTests() {
+    static std::vector<TestDesc> tests;
+    return tests;
+}
+struct RegisterTest {
+    explicit RegisterTest(TestDesc desc) { localTests().push_back(desc); }
+};
+} // namespace detail
+
+class Test {
+public:
+    explicit Test(detail::TestDriver& driver) : driver_(driver) {}
+    void load(const std::string& path = {}) { driver_.load(path); }
+    void hold(const std::string& action, float value = 1) { driver_.set(action, value, false); }
+    void press(const std::string& action) { driver_.set(action, 1, true); }
+    void release(const std::string& action) { driver_.set(action, 0, false); }
+    void run(float seconds) { driver_.run(seconds); }
+    void shot(const std::string& name) { driver_.shot(name); }
+    void expect(bool ok, const std::string& reason) {
+        if (!ok) throw std::runtime_error(reason);
+    }
+    Entity& entity(const std::string& name) {
+        if (auto* e = scene().findByName(name)) return *e;
+        throw std::runtime_error("Missing entity " + name);
+    }
+    Scene& scene() { return driver_.scene(); }
+    Application& app() { return driver_.app(); }
+    Input& input() { return driver_.input(); }
+    int player() const { return driver_.player(); } // zero-based
+    float time() const { return driver_.time(); }
+    void disconnect(bool announce = true) { driver_.disconnect(announce); }
+private:
+    detail::TestDriver& driver_;
+};
+} // namespace vke
+
+#define VKE_TEST(NAME, ...)                                                          \
+    namespace {                                                                      \
+    struct VkeTest_##NAME : ::vke::Test {                                             \
+        using ::vke::Test::Test;                                                     \
+        void body();                                                                 \
+    };                                                                               \
+    const ::vke::detail::RegisterTest register_##NAME({                               \
+        #NAME, [] { int players = 1; __VA_ARGS__; return players; }(),                \
+        [](::vke::detail::TestDriver& driver) { VkeTest_##NAME(driver).body(); },     \
+        __FILE__, __LINE__});                                                        \
+    }                                                                                \
+    void VkeTest_##NAME::body()
+
+#ifdef VKE_TEST_BUILD
+extern "C" __attribute__((weak, visibility("default"))) const vke::detail::TestDesc*
+vkeGetTests(size_t* count) {
+    auto& tests = vke::detail::localTests();
+    *count = tests.size();
+    return tests.data();
+}
+#endif

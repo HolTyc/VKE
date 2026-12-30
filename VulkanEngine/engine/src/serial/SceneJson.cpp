@@ -1,6 +1,10 @@
 #include "SceneJson.hpp"
+#include "vke/Schema.hpp"
 
+#include <algorithm>
 #include <charconv>
+#include <string_view>
+#include <unordered_set>
 
 namespace vke::scenejson {
 
@@ -22,7 +26,8 @@ uint64_t hash(const std::string& text) {
 bool sameSlots(const json& a, const json& b) {
     if (!a.is_array() || !b.is_array() || a.size() != b.size()) return false;
     for (size_t i = 0; i < a.size(); ++i)
-        if (a[i].value("type", "") != b[i].value("type", "")) return false;
+        if (!a[i].is_object() || !b[i].is_object() ||
+            a[i].value("type", json()) != b[i].value("type", json())) return false;
     return true;
 }
 
@@ -75,22 +80,29 @@ bool migrate(json& root, std::string& error) {
         return false;
     }
     const json version = root.value("version", json(1));
-    if (!version.is_number_integer() || version.get<int>() < 1) {
+    if (!version.is_number_integer() || version < 1) {
         error = "invalid version";
         return false;
     }
-    if (version.get<int>() > kVersion) {
-        error = "it was saved by a newer VKE (format " + std::to_string(version.get<int>()) + ")";
+    if (version > kVersion) {
+        error = "it was saved by a newer VKE (format " + version.dump() + ")";
         return false;
     }
+    std::unordered_set<uint64_t> used;
+    for (const json& e : root["entities"])
+        if (e.is_object() && e.contains("id")) used.insert(idFrom(e["id"]));
     size_t index = 0;
     for (json& e : root["entities"]) {
         if (!e.is_object()) {
             error = "entity " + std::to_string(index) + " is not an object";
             return false;
         }
-        if (!idFrom(e.value("id", json())))
-            e["id"] = idText(mix(hash(e.value("name", "")), index + 1));
+        if (!idFrom(e.value("id", json()))) {
+            const auto name = e.value("name", json());
+            uint64_t id = mix(hash(name.is_string() ? name.get<std::string>() : ""), index + 1);
+            while (!used.insert(id).second) id = mix(id, index + 1);
+            e["id"] = idText(id);
+        }
         ++index;
     }
     root["version"] = kVersion;
@@ -99,6 +111,39 @@ bool migrate(json& root, std::string& error) {
 
 uint64_t memberId(uint64_t instance, uint64_t source) {
     return mix(instance, source);
+}
+
+IdMap instanceIds(const json& entities, uint64_t root, uint64_t instance) {
+    // Older files use mix(instance, source) for external references. That
+    // mapping can collide for adjacent ids. Keep every unambiguous id, and
+    // choose a stable replacement for collisions rather than a random uuid.
+    std::vector<uint64_t> members;
+    for (const json& e : entities)
+        if (uint64_t id = idFrom(e["id"]); id != root) members.push_back(id);
+    std::sort(members.begin(), members.end());
+    IdMap ids{{root, instance}};
+    std::unordered_set<uint64_t> used{instance};
+    for (uint64_t source : members) {
+        uint64_t id = memberId(instance, source);
+        while (!used.insert(id).second) id = mix(id, source);
+        ids[source] = id;
+    }
+    return ids;
+}
+
+bool insideProject(const std::filesystem::path& project, const std::filesystem::path& relative) {
+    namespace fs = std::filesystem;
+    if (relative.empty() || relative.is_absolute() ||
+        relative.native().find('\0') != std::string::npos) return false;
+    for (const auto& part : relative)
+        if (part == "..") return false;
+    std::error_code ec;
+    const auto root = fs::weakly_canonical(project.empty() ? fs::current_path(ec) : project, ec);
+    if (ec) return false;
+    const auto target = fs::weakly_canonical(root / relative, ec);
+    if (ec) return false;
+    const auto path = target.lexically_relative(root);
+    return !path.empty() && path != "." && *path.begin() != "..";
 }
 
 void forEachReference(json& value, const std::function<void(uint64_t&)>& visit) {
@@ -154,7 +199,8 @@ void patchEntity(json& entity, const json& patch) {
         for (const auto& [index, slot] : rest["scripts"].items()) {
             size_t i = 0;
             const auto [end, ec] = std::from_chars(index.data(), index.data() + index.size(), i);
-            if (ec == std::errc{} && slots.is_array() && i < slots.size()) merge(slots[i], slot);
+            if (ec == std::errc{} && end == index.data() + index.size() && slots.is_array() &&
+                i < slots.size() && slots[i].is_object() && slot.is_object()) merge(slots[i], slot);
         }
         rest.erase("scripts");
     }
@@ -172,8 +218,8 @@ void forEachAssetPath(json& root, const std::function<std::string(const std::str
     };
     auto components = [&](json& e) {
         path(e, "prefab");
-        for (const char* key : {"sprite", "audio"})
-            if (e.contains(key)) path(e[key], key[0] == 's' ? "texture" : "clip");
+        for (const char* key : {"sprite", "ui", "audio"})
+            if (e.contains(key)) path(e[key], key[0] == 'a' ? "clip" : "texture");
         for (const char* key : {"meshRenderer", "skinnedMesh"}) {
             if (!e.contains(key) || !e[key].is_object()) continue;
             path(e[key], key[0] == 'm' ? "mesh" : "model");
@@ -191,3 +237,72 @@ void forEachAssetPath(json& root, const std::function<std::string(const std::str
 }
 
 } // namespace vke::scenejson
+
+namespace vke {
+namespace {
+using nlohmann::json;
+
+void appendValue(std::string& out, const json& j, size_t depth) {
+    if (!j.is_structured() || j.empty()) {
+        out += j.dump();
+        return;
+    }
+    if (j.is_array() && j.size() <= 16 &&
+        std::all_of(j.begin(), j.end(), [](const json& v) { return !v.is_structured(); })) {
+        std::string line = "[";
+        for (const json& v : j) {
+            if (line.size() > 1) line += ", ";
+            line += v.dump();
+        }
+        if (line.size() <= 96) {
+            out += line;
+            out += ']';
+            return;
+        }
+    }
+
+    // Keep the most useful keys at the start. nlohmann::json orders the
+    // remaining keys lexically, even for newly introduced components.
+    constexpr std::string_view first[] = {
+        "version", "entities", "id", "name", "parent", "prefab", "transform",
+        "position", "rotation", "scale", "type", "props"
+    };
+    bool comma = false;
+    auto newline = [&] {
+        if (comma) out += ',';
+        comma = true;
+        out += '\n';
+        out.append((depth + 1) * 2, ' ');
+    };
+    if (j.is_object()) {
+        out += '{';
+        auto item = [&](std::string_view key, const json& value) {
+            newline();
+            out += json(key).dump();
+            out += ": ";
+            appendValue(out, value, depth + 1);
+        };
+        for (const auto key : first)
+            if (auto it = j.find(key); it != j.end()) item(key, *it);
+        for (const auto& [key, value] : j.items())
+            if (std::find(std::begin(first), std::end(first), key) == std::end(first)) item(key, value);
+    } else {
+        out += '[';
+        for (const json& value : j) {
+            newline();
+            appendValue(out, value, depth + 1);
+        }
+    }
+    out += '\n';
+    out.append(depth * 2, ' ');
+    out += j.is_object() ? '}' : ']';
+}
+} // namespace
+
+std::string formatScene(const json& document) {
+    std::string out;
+    appendValue(out, document, 0);
+    return out;
+}
+
+} // namespace vke

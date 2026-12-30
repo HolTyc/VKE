@@ -1,4 +1,4 @@
-#include "vke/Core.hpp"
+#include "vke/Paths.hpp"
 
 // A library of its own, so that an executable can define buildPaths() itself.
 // The player does: games must not contain the folders of whoever built them.

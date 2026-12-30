@@ -31,7 +31,7 @@ public:
     VkExtent2D windowExtent() const;
 
     static void pollEvents();
-    static void waitEvents();
+    static void waitEvents(double timeout = 0);
 
     // Wakes up a blocked waitEvents() — used to force a redraw in event-driven mode.
     void requestRedraw();

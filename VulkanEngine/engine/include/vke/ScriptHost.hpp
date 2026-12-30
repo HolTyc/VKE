@@ -41,7 +41,7 @@ public:
     // Compiles scripts/**.cpp of a project into one library, rebuilding only
     // what changed. Leaves the old library in place when it fails. `release`
     // is for packaged games: no debug information.
-    static Build build(const std::filesystem::path& project, const std::filesystem::path& library, bool release);
+    static Build build(const std::filesystem::path& project, const std::filesystem::path& library, bool release, bool tests = false);
     // The same on this thread, for .vke/scripts.so.
     bool compile(std::string& log);
 
@@ -108,9 +108,9 @@ private:
     static void close(Library& library);
 
     Application* app_;
+    Scene* scene_ = nullptr;
     std::filesystem::path projectDir_;
     Library library_;
-    int generation_ = 0;
     std::future<Build> build_;
     bool buildAgain_ = false;
 };

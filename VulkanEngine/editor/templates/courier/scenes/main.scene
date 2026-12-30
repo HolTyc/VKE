@@ -1,0 +1,125 @@
+{
+  "version": 2,
+  "entities": [
+    {"id": "000000000000d001", "name": "Camera",
+      "camera": {"orthoSize": 5}
+    },
+    {"id": "000000000000d002", "name": "Twilight",
+      "transform": {"position": [0, 0, 0], "scale": [32, 10, 1]},
+      "sprite": {"texture": "assets/sky.png", "layer": -20},
+      "parent": "000000000000d001"
+    },
+    {"id": "000000000000d003", "name": "High cloud",
+      "transform": {"position": [5.2, 2.4, 0], "scale": [3.8, 1.425, 1]},
+      "sprite": {"texture": "assets/cloud.png", "layer": -18},
+      "parent": "000000000000d001"
+    },
+    {"id": "000000000000d004", "name": "Low cloud",
+      "transform": {"position": [-6, 1.1, 0], "scale": [3, 1.125, 1]},
+      "sprite": {"texture": "assets/cloud.png", "layer": -18},
+      "parent": "000000000000d001"
+    },
+    {"id": "000000000000d005", "name": "Clock tower",
+      "transform": {"position": [-7.2, -1.65, 0], "scale": [3.34, 7.24, 1]},
+      "sprite": {"texture": "assets/tower.png", "layer": -11}
+    },
+    {"id": "000000000000d006", "name": "Roof tiles",
+      "transform": {"position": [-19.5, -1.5, 0], "scale": [1, 1, 1]},
+      "tilemap": {
+        "layer": -2,
+        "rows": [
+          "........................................",
+          "########################################",
+          "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+          "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+          "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+        ],
+        "legend": {
+          "#": {"color": [0.2863, 0.2118, 0.4353, 1], "solid": true},
+          "v": {"color": [0.1412, 0.1176, 0.2863, 1], "solid": true}
+        }
+      }
+    },
+    {"id": "000000000000d007", "name": "Copper edge",
+      "transform": {"position": [0.0, -2.055, 0], "scale": [40, 0.11, 1]},
+      "sprite": {"color": [1.0, 0.7059, 0.3176, 1], "layer": -1}
+    },
+    {"id": "000000000000d008", "name": "Fascia",
+      "transform": {"position": [0.0, -2.19, 0], "scale": [40, 0.16, 1]},
+      "sprite": {"color": [0.6431, 0.2392, 0.2784, 1], "layer": -1}
+    },
+    {"id": "000000000000d009", "name": "City lights",
+      "transform": {"position": [-19.875, -3.15, 0], "scale": [0.25, 0.25, 1]},
+      "tilemap": {
+        "layer": 0,
+        "rows": [
+          "................................................................................................................................................................",
+          ".vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo..vv.",
+          ".vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo..vv.",
+          ".vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo..vv.",
+          "................................................................................................................................................................",
+          ".oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv.",
+          ".oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv.",
+          ".oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv.",
+          "................................................................................................................................................................",
+          ".oo..vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo..vv..xx..vv..vv..oo..vv..vv..oo..vv..xx..oo."
+        ],
+        "legend": {
+          "x": {"color": [0.9686, 0.5765, 0.4902, 1]},
+          "o": {"color": [0.3765, 0.2627, 0.4902, 1]},
+          "v": {"color": [0.2157, 0.1882, 0.3882, 1]}
+        }
+      }
+    },
+    {"id": "000000000000d00a", "name": "Festoon",
+      "transform": {"position": [5.85, -0.8, 0], "scale": [8, 2.4, 1]},
+      "sprite": {"texture": "assets/pennants.png", "layer": -5}
+    },
+    {"id": "000000000000d00b", "name": "Flowerpot",
+      "transform": {"position": [-6.7, -1.48, 0], "scale": [1.2, 1.08, 1]},
+      "sprite": {"texture": "assets/plant.png", "layer": 1}
+    },
+    {"id": "000000000000d00c", "name": "Flowerpot",
+      "transform": {"position": [7.8, -1.52, 0], "scale": [1.1, 0.99, 1]},
+      "sprite": {"texture": "assets/plant.png", "layer": 1}
+    },
+    {"id": "000000000000d00d", "name": "Mailbox",
+      "transform": {"position": [6.4, -0.78, 0], "scale": [1.94, 2.5, 1]},
+      "sprite": {"texture": "assets/post.png", "layer": 2}
+    },
+    {"id": "000000000000d00e", "name": "Courier",
+      "transform": {"position": [3.9, -0.6, 0], "scale": [3.8, 3.8, 1]},
+      "sprite": {"texture": "assets/courier.png", "layer": 4},
+      "animation": {"columns": 8, "rows": 1, "clip": "idle", "clips": {"idle": {"first": 0, "count": 2, "fps": 1.5, "loop": true}, "run": {"first": 2, "count": 4, "fps": 11, "loop": true}, "rise": {"first": 6, "count": 1, "fps": 1, "loop": false}, "fall": {"first": 7, "count": 1, "fps": 1, "loop": false}}}
+    },
+    {"id": "000000000000d00f", "name": "Fireflies",
+      "transform": {"position": [6.35, 0.2, 0], "scale": [1, 1, 1]},
+      "particles": {"rate": 15, "lifetime": 1.25, "velocity": [0, 1.25, 0], "gravity": [0, 0.2, 0], "color": [1.0, 0.8392, 0.4157, 1], "spread": 0.65, "size": 0.065, "layer": 5}
+    },
+    {"id": "000000000000d010", "name": "Insignia",
+      "ui": {"kind": "image", "anchor": [0.5, 0.5], "offset": [-210, -233], "size": [87, 68], "texture": "assets/parcel.png"}
+    },
+    {"id": "000000000000d011", "name": "Title shadow",
+      "ui": {"kind": "text", "anchor": [0.5, 0.5], "offset": [-207, -149], "size": [590, 96], "text": "NIGHT POST", "fontSize": 79, "color": [0.1412, 0.1176, 0.2863, 1]}
+    },
+    {"id": "000000000000d012", "name": "Title",
+      "ui": {"kind": "text", "anchor": [0.5, 0.5], "offset": [-210, -154], "size": [590, 96], "text": "NIGHT POST", "fontSize": 79, "color": [1.0, 0.9529, 0.851, 1]}
+    },
+    {"id": "000000000000d013", "name": "Summary",
+      "ui": {"kind": "text", "anchor": [0.5, 0.5], "offset": [-210, -87], "size": [540, 36], "text": "Three deliveries before dawn", "fontSize": 28, "color": [1.0, 0.9529, 0.851, 1]}
+    },
+    {"id": "000000000000d014", "name": "Start",
+      "ui": {"kind": "button", "anchor": [0.5, 0.5], "offset": [-210, 5], "size": [320, 64], "text": "Start delivery", "fontSize": 29, "color": [0.1412, 0.1176, 0.2863, 1], "background": [1.0, 0.8392, 0.4157, 1]},
+      "scripts": [{"type": "Dispatch", "props": {"results": false}}]
+    },
+    {"id": "000000000000d015", "name": "Controls",
+      "ui": {"kind": "text", "anchor": [0.5, 0.5], "offset": [-210, 62], "size": [440, 34], "text": "Enter, A on your pad, or click", "fontSize": 21, "color": [1.0, 0.9529, 0.851, 1]}
+    },
+    {"id": "000000000000d016", "name": "Hint",
+      "ui": {"kind": "text", "anchor": [0.5, 0.93], "offset": [0, 0], "size": [1100, 56], "text": "Move with A and D or arrows        Jump with Space or A        Retry with R or Y", "fontSize": 22, "color": [1.0, 0.9529, 0.851, 1]}
+    },
+    {"id": "000000000000d017", "name": "Hint strip",
+      "ui": {"kind": "image", "anchor": [0.5, 0.93], "offset": [0, 0], "size": [895, 56], "color": [0.1412, 0.1176, 0.2863, 1], "order": -1}
+    }
+  ]
+}

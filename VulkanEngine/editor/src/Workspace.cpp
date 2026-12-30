@@ -2,10 +2,12 @@
 #include "EditorStyle.hpp"
 
 #include <imgui_stdlib.h>
+#include <vke/Schema.hpp>
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <map>
 #include <tuple>
 #include <utility>
 
@@ -75,6 +77,55 @@ bool vectorRow(const char* name, glm::vec3& vec, int count, float speed, bool sc
     }
     ImGui::PopID();
     return changed;
+}
+
+// Several entities can share a script class but have different scripts in
+// front of it. Match repeated slots by class and occurrence, never by index.
+using SlotKey = std::pair<std::string, int>;
+using SlotProps = std::map<SlotKey, std::vector<std::pair<std::string, PropValue>>>;
+SlotProps snapshotScripts(Entity& entity, ScriptHost& scripts) {
+    SlotProps values;
+    std::map<std::string, int> count;
+    if (auto* sc = entity.get<ScriptComponent>())
+        for (auto& slot : sc->slots) {
+            scripts.captureProps(slot);
+            values[{slot.type, count[slot.type]++}] = slot.props;
+        }
+    return values;
+}
+
+void copyScriptEdits(Entity& dest, ScriptHost& scripts, const SlotProps& before, const SlotProps& after) {
+    auto* sc = dest.get<ScriptComponent>();
+    if (sc) {
+        std::map<std::string, int> count;
+        std::erase_if(sc->slots, [&](auto& slot) {
+            const SlotKey key{slot.type, count[slot.type]++};
+            if (!before.contains(key)) return false;
+            if (!after.contains(key)) return true;
+            if (before.at(key) == after.at(key)) return false;
+            scripts.captureProps(slot);
+            for (const auto& pair : after.at(key)) {
+                const auto& original = before.at(key);
+                if (std::find(original.begin(), original.end(), pair) != original.end()) continue;
+                auto it = std::find_if(slot.props.begin(), slot.props.end(), [&](const auto& member) {
+                    return member.first == pair.first;
+                });
+                if (it != slot.props.end()) *it = pair;
+                else slot.props.push_back(pair);
+            }
+            scripts.applyProps(slot);
+            return false;
+        });
+    }
+    for (const auto& [key, values] : after) {
+        if (before.contains(key)) continue;
+        if (!sc) sc = &dest.add<ScriptComponent>();
+        auto& slot = sc->slots.emplace_back();
+        slot.type = key.first;
+        slot.props = values;
+        scripts.instantiateSlot(dest, slot);
+    }
+    if (sc && sc->slots.empty()) dest.remove<ScriptComponent>();
 }
 } // namespace
 
@@ -184,21 +235,31 @@ void EditorApp::drawWorkspace() {
     assetFocus_ = false;
     if (bottom) {
         ui::beginPanel("##dock", {0, end - bottom}, {edge, bottom}, {12, 8});
-        if (ui::button(Icon::Folder, "Project", bottom_ == Bottom::Project)) bottom_ = Bottom::Project;
+        const bool narrow = edge < 820;
+        if (ui::button(Icon::Folder, narrow ? "##project" : "Project", bottom_ == Bottom::Project)) bottom_ = Bottom::Project;
+        ui::hint("Project assets");
         ImGui::SameLine();
-        if (ui::button(Icon::Console, "Console", bottom_ == Bottom::Console)) bottom_ = Bottom::Console;
+        if (ui::button(Icon::Console, narrow ? "##console" : "Console", bottom_ == Bottom::Console)) bottom_ = Bottom::Console;
+        ui::hint("Console");
+        ImGui::SameLine();
+        if (ui::button(Icon::Code, narrow ? "##activity" : "Activity", bottom_ == Bottom::Activity)) bottom_ = Bottom::Activity;
+        ui::hint("Agent tasks, notes and locks");
         ImGui::SameLine(edge - 42);
         if (ImGui::Button(" - ", {28, 28})) bottom_ = Bottom::Hidden;
         ui::hint("Hide panel   Ctrl+J");
         if (bottom_ == Bottom::Project) {
-            ImGui::SameLine(230);
+            ImGui::SameLine(narrow ? 146 : 348);
             assets_.draw();
             assetFocus_ = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
         } else if (bottom_ == Bottom::Console)
             drawConsole();
+        else if (bottom_ == Bottom::Activity)
+            drawActivity();
         ImGui::End();
     }
     drawStatus();
+    artReview_.draw(project_.dir, *thumbnails_);
+    if (artReview_.visible() && renderMode() == RenderMode::OnDemand) requestRedraw();
 }
 
 void EditorApp::drawToolbar() {
@@ -246,6 +307,8 @@ void EditorApp::drawToolbar() {
     if (ImGui::BeginMenu("View")) {
         if (ImGui::MenuItem("Project", nullptr, bottom_ == Bottom::Project)) bottom_ = Bottom::Project;
         if (ImGui::MenuItem("Console", nullptr, bottom_ == Bottom::Console)) bottom_ = Bottom::Console;
+        if (ImGui::MenuItem("Activity", nullptr, bottom_ == Bottom::Activity)) bottom_ = Bottom::Activity;
+        if (ImGui::MenuItem("Art review...")) artReview_.open();
         if (ImGui::MenuItem("Bottom panel", "Ctrl+J", bottom_ != Bottom::Hidden))
             bottom_ = bottom_ == Bottom::Hidden ? Bottom::Project : Bottom::Hidden;
         ImGui::MenuItem("Stats", nullptr, &showStats_);
@@ -350,6 +413,13 @@ void EditorApp::drawSelectionMenu() {
     auto* active = scene().find(selection_.active());
     if (ImGui::MenuItem("Frame selection", "F")) frameSelection();
     if (ImGui::MenuItem("Rename", "F2")) rename_ = true;
+    if (ImGui::MenuItem("Pin a note...")) {
+        bottom_ = Bottom::Activity;
+        notesTab_ = focusNote_ = true;
+        pinPosition_ = false;
+    }
+    const bool locked = selectedLocked();
+    if (ImGui::MenuItem(locked ? "Unlock for agents" : "Lock for agents")) setSelectedLocks(!locked);
     if (ImGui::BeginMenu("Create child", active)) {
         drawCreateMenu(selection_.active());
         ImGui::EndMenu();
@@ -506,8 +576,9 @@ void EditorApp::drawInspector() {
     ImGui::SetNextItemWidth(-1);
     editing_ |=
         ImGui::InputTextWithHint("##name", "Entity name", &e->name, ImGuiInputTextFlags_AutoSelectAll);
-    if (selection_.ids().size() > 1)
-        ImGui::TextDisabled("%zu selected. These fields edit this one.", selection_.ids().size());
+    const bool multi = selection_.ids().size() > 1;
+    if (multi) ImGui::TextDisabled("%zu selected. Edit shared fields together.", selection_.ids().size());
+    if (selectedLocked()) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(ui::gold), "Locked for agents");
     ImGui::Spacing();
     if (e->has<PrefabLink>()) {
         drawPrefabFields(*e);
@@ -522,16 +593,40 @@ void EditorApp::drawInspector() {
     if (ImGui::CollapsingHeader("Transform", ImGuiTreeNodeFlags_DefaultOpen)) {
         if (e->parent()) ImGui::TextDisabled("Relative to %s", e->parent()->name.c_str());
         auto& t = e->transform();
+        const auto before = t;
         const bool flat = scene().is2D;
         editing_ |= vectorRow("Position", t.position, flat ? 2 : 3, .05f);
         if (!flat || !e->has<CameraComponent>() || e->has<SpriteComponent>()) {
             editing_ |= vectorRow("Rotation", t.rotation, flat ? 1 : 3, .5f);
             editing_ |= vectorRow("Scale", t.scale, flat ? 2 : 3, .05f, !flat);
         }
+        if (multi && (t.position != before.position || t.rotation != before.rotation || t.scale != before.scale))
+            for (auto id : selection_.ids()) {
+                auto* other = scene().find(id);
+                if (!other || other == e) continue;
+                auto& dest = other->transform();
+                for (int i = 0; i < 3; ++i) {
+                    if (before.position[i] != t.position[i]) dest.position[i] = t.position[i];
+                    if (before.rotation[i] != t.rotation[i]) dest.rotation[i] = t.rotation[i];
+                    if (before.scale[i] != t.scale[i]) dest.scale[i] = t.scale[i];
+                }
+            }
     }
+    const auto oldScripts = multi ? snapshotScripts(*e, scripts_) : SlotProps{};
+    const auto fields = multi ? inspectEntity(*e) : nlohmann::json{};
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {6, 6});
-    editing_ |= editorGui()->drawComponentFields(*this, *e, 90);
+    const bool changed = editorGui()->drawComponentFields(*this, *e, 90);
+    editing_ |= changed;
     ImGui::PopStyleVar();
+    if (multi && changed) {
+        const auto newScripts = snapshotScripts(*e, scripts_);
+        for (auto id : selection_.ids()) {
+            auto* other = scene().find(id);
+            if (!other || other == e) continue;
+            copyInspectorFields(*e, fields, *other);
+            if (oldScripts != newScripts) copyScriptEdits(*other, scripts_, oldScripts, newScripts);
+        }
+    }
     ImGui::PopID();
     ImGui::EndChild();
 }
@@ -629,6 +724,7 @@ void EditorApp::drawPrefabFields(Entity& e) {
             std::string message;
             auto io = serializer();
             if (io.apply(*root, message)) {
+                acknowledgeFiles({link.path});
                 for (const auto& text : io.warnings()) log(text);
                 log("Updated " + link.path);
                 refreshPrefabs();

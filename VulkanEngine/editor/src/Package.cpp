@@ -2,7 +2,7 @@
 #include "Project.hpp"
 
 #include <vke/Assets.hpp>
-#include <vke/Core.hpp>
+#include <vke/Paths.hpp>
 #include <vke/File.hpp>
 #include <vke/ScriptHost.hpp>
 
@@ -48,6 +48,7 @@ PackageResult packageProject(const fs::path& project, const fs::path& destinatio
         Project settings;
         std::string error;
         if (!Project::load(project, settings, error)) return fail(error);
+        if (!buildShaders(project, result.compilerOutput)) return fail("Project shaders do not compile");
         std::string name;
         for (char c : settings.name) name += c == '/' || c == '\0' ? '-' : c;
         if (name.empty() || name.front() == '.') name = "Game";
@@ -61,8 +62,9 @@ PackageResult packageProject(const fs::path& project, const fs::path& destinatio
             return fail(result.folder.string() + " exists and is not a packaged game");
 
         fs::create_directories(destination);
-        const Scratch scratch{destination / (".packaging-" + name)};
-        fs::remove_all(scratch.dir);
+        std::string pattern = (destination / ".packaging-XXXXXX").string();
+        if (!::mkdtemp(pattern.data())) return fail("Cannot create package staging directory");
+        const Scratch scratch{pattern};
         const fs::path out = scratch.dir / name, game = out / "game";
         fs::create_directories(game);
 
@@ -78,9 +80,12 @@ PackageResult packageProject(const fs::path& project, const fs::path& destinatio
             if (it->is_directory()) {
                 // Skip .vke and .git, sources, and packages made earlier.
                 if (rel.filename().string().starts_with('.') || rel == "scripts" ||
+                    rel == "tests" || rel == "art" || rel == "build" ||
                     fs::weakly_canonical(it->path()) == output)
                     it.disable_recursion_pending();
             } else if (it->is_regular_file() && !rel.filename().string().starts_with('.') &&
+                       rel.extension() != ".md" && rel.extension() != ".vert" && rel.extension() != ".frag" &&
+                       rel.extension() != ".glsl" && rel != "scripts.so" && rel != "template.json" &&
                        vke::assetKind(rel) != vke::AssetKind::Script)
                 place(it->path(), game / rel);
         }
@@ -91,7 +96,9 @@ PackageResult packageProject(const fs::path& project, const fs::path& destinatio
         place(engine / "editor/Roboto-Medium.ttf", out / "assets/fonts/Roboto-Medium.ttf");
         // Scenes may use files that come with the engine.
         std::set<std::string> missing;
-        for (const auto& used : vke::missingAssets(project, [&](const std::string& path) { return fs::exists(project / path); })) {
+        for (const auto& used : vke::missingAssets(project, [&](const std::string& path) {
+            return fs::exists(project / path) || fs::exists(project / (path + ".spv"));
+        })) {
             if (fs::exists(engine / used.path)) place(engine / used.path, out / "assets" / used.path);
             else if (missing.insert(used.path).second)
                 result.messages.push_back("Missing asset: " + used.path + " (used by " + used.file.generic_string() + ")");
@@ -102,8 +109,15 @@ PackageResult packageProject(const fs::path& project, const fs::path& destinatio
             for (const auto& library : fs::directory_iterator(player / "lib"))
                 place(library.path(), out / "lib" / library.path().filename());
 
-        fs::remove_all(result.folder);
-        fs::rename(out, result.folder);
+        // Preserve the last complete game if publication fails.
+        const bool replace = fs::exists(result.folder);
+        if (replace) fs::rename(result.folder, scratch.dir / ".previous");
+        try {
+            fs::rename(out, result.folder);
+        } catch (...) {
+            if (replace) fs::rename(scratch.dir / ".previous", result.folder);
+            throw;
+        }
         result.archive = destination / (name + "-linux.tar.gz");
         const std::string command = "tar -C " + shellQuoted(destination) + " -czf " + shellQuoted(result.archive) + " " + shellQuoted("./" + name) + " 2>&1";
         if (std::system(command.c_str()) != 0) {

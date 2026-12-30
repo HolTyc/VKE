@@ -2,6 +2,7 @@
 
 #include "PortalViews.hpp"
 #include "vke/Portal.hpp"
+#include "vke/Tilemap.hpp"
 
 #include "vke/Window.hpp"
 #include "SpriteBatch.h"
@@ -186,14 +187,15 @@ void Renderer3D::createDescriptorResources() {
     const VkDescriptorPoolSize poolSizes[3] = {
         {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, MAX_FRAMES_IN_FLIGHT},
         {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, MAX_FRAMES_IN_FLIGHT},
-        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kMaxTextures + 1}, // +1: white
+        // A live reload may temporarily own two complete sets of textures.
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * kMaxTextures + 1}, // +1: white
     };
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT; // see Texture
     poolInfo.poolSizeCount = 3;
     poolInfo.pPoolSizes = poolSizes;
-    poolInfo.maxSets = 2 * MAX_FRAMES_IN_FLIGHT + kMaxTextures + 1;
+    poolInfo.maxSets = 2 * MAX_FRAMES_IN_FLIGHT + 2 * kMaxTextures + 1;
     VK_CHECK(vkCreateDescriptorPool(ctx_->device, &poolInfo, nullptr, &descriptorPool_));
 
     std::vector<VkDescriptorSetLayout> layouts(MAX_FRAMES_IN_FLIGHT, globalSetLayout_);
@@ -291,7 +293,7 @@ void Renderer3D::renderSprites(Scene& scene, Entity* camera) {
     if (!spriteBatch_) {
         spritePipeline_ = std::make_unique<SpritePipeline>(
             ctx_->device, textureSetLayout_, assetPath("shaders/sprite.vert.spv"),
-            assetPath("shaders/sprite.frag.spv"), swapchain_->renderPass());
+            assetPath("shaders/sprite_srgb.frag.spv"), swapchain_->renderPass());
         spriteBatch_ = std::make_unique<SpriteBatch>(ctx_->device, MAX_FRAMES_IN_FLIGHT,
             [this](auto size, auto usage, auto flags, auto& buffer, auto& memory) {
                 ctx_->createBuffer(size, usage, flags, buffer, memory);
@@ -307,20 +309,55 @@ void Renderer3D::renderSprites(Scene& scene, Entity* camera) {
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, spritePipeline_->GetHandle());
     spriteBatch_->Begin(cmd, frameIndex_, spritePipeline_->GetLayout(), view, sceneAspect_);
 
-    // Preserve insertion order within each layer, including transparent sprites.
-    struct Draw { const Entity* entity; const SpriteComponent* sprite; };
+    // Keep insertion order within each layer, including transparent sprites.
+    // Cull before batching, so a long scrolling map never uses up the visible
+    // sprite budget with offscreen cells.
+    struct Draw {
+        int layer;
+        glm::mat4 model;
+        glm::vec4 color, uv;
+        VkDescriptorSet texture;
+    };
     std::vector<Draw> draws;
     draws.reserve(scene.entities().size());
-    scene.forEach<SpriteComponent>([&](Entity& entity, SpriteComponent& sprite) {
-        draws.push_back({&entity, &sprite});
-    });
-    std::stable_sort(draws.begin(), draws.end(), [](const Draw& a, const Draw& b) {
-        return a.sprite->layer < b.sprite->layer;
-    });
-    for (auto [entity, sprite] : draws) {
-        auto& texture = sprite->texture ? sprite->texture : whiteTexture_;
-        spriteBatch_->DrawQuad(entity->worldMatrix(true), sprite->color, texture->descriptorSet());
+    const glm::vec2 halfView = view.OrthoSize * glm::vec2(sceneAspect_, 1.f);
+    auto add = [&](int layer, const glm::mat4& model, glm::vec4 color, const Texture& texture,
+                   glm::vec4 uv = {0, 0, 1, 1}) {
+        // Keep one over the limit to let SpriteBatch issue its usual warning.
+        if (draws.size() > SpriteBatch::MaxQuads) return;
+        const auto half = (glm::abs(glm::vec2(model[0])) + glm::abs(glm::vec2(model[1]))) * .5f;
+        const auto distance = glm::abs(glm::vec2(model[3]) - view.Position);
+        if (glm::any(glm::greaterThan(distance, halfView + half))) return;
+        draws.push_back({layer, model, color, uv, texture.descriptorSet()});
+    };
+    for (const auto& entity : scene.entities()) {
+        if (auto* map = entity->get<TilemapComponent>()) {
+            const auto pose = entity->worldMatrix(true);
+            forEachTileRun(*map, [&](const Tile& tile, glm::vec2 center, glm::vec2 size) {
+                const auto model = glm::scale(glm::translate(pose, glm::vec3(center, 0)), glm::vec3(size, 1));
+                add(map->layer, model, tile.color, *whiteTexture_);
+            });
+        }
+        if (auto* sprite = entity->get<SpriteComponent>()) {
+            const auto& texture = sprite->texture ? sprite->texture : whiteTexture_;
+            const auto* animation = entity->get<SpriteAnimationComponent>();
+            const auto uv = animation ? animation->uv(texture->width(), texture->height()) : glm::vec4(0, 0, 1, 1);
+            add(sprite->layer, entity->worldMatrix(true), sprite->color, *texture, uv);
+        }
+        if (auto* effect = entity->get<ParticleEmitterComponent>()) {
+            for (const auto& p : effect->particles) {
+                const auto model = glm::scale(glm::translate(glm::mat4{1}, p.position), glm::vec3(effect->size));
+                auto color = effect->color;
+                color.a *= 1.f - std::clamp(p.age / std::max(.001f, effect->lifetime), 0.f, 1.f);
+                add(effect->layer, model, color, *whiteTexture_);
+            }
+        }
     }
+    std::stable_sort(draws.begin(), draws.end(), [](const Draw& a, const Draw& b) {
+        return a.layer < b.layer;
+    });
+    for (const Draw& draw : draws)
+        spriteBatch_->DrawQuad(draw.model, draw.color, draw.texture, draw.uv);
     spriteBatch_->End();
 }
 
@@ -765,6 +802,34 @@ void Renderer3D::recreateSwapchain() {
 
 // ----------------------------------------------------------------- resources
 
+void Renderer3D::invalidateAssets(const std::vector<std::string>& paths) {
+    waitIdle();
+    if (paths.empty()) {
+        models_.clear();
+        skinnedModels_.clear();
+        textures_.clear();
+        return;
+    }
+    for (const auto& relative : paths) {
+        // An asset that was just deleted no longer has the same resolvePath.
+        const auto absolute = (std::filesystem::path(assetRoot_) / relative).lexically_normal().string();
+        auto stale = [&](const auto& pair) {
+            std::string_view key = pair.first;
+            if (key.starts_with("ui:")) key.remove_prefix(3);
+            return key == absolute || std::filesystem::path(key).lexically_normal() == absolute;
+        };
+        std::erase_if(models_, stale);
+        std::erase_if(skinnedModels_, stale);
+        std::erase_if(textures_, stale);
+    }
+}
+
+void Renderer3D::removeShader(const std::string& name) {
+    if (name == "basic" || name == "tiled") return;
+    waitIdle();
+    pipelines_.erase(name);
+}
+
 std::shared_ptr<Mesh> Renderer3D::primitive(Primitive p) {
     auto it = primitives_.find(static_cast<int>(p));
     if (it != primitives_.end()) return it->second;
@@ -820,8 +885,17 @@ void Renderer3D::registerSkinnedShader(const std::string& name,
 }
 
 std::shared_ptr<Texture> Renderer3D::loadTexture(const std::string& texturePath) {
+    return cachedTexture(texturePath, true);
+}
+
+std::shared_ptr<Texture> Renderer3D::loadUITexture(const std::string& texturePath) {
+    return cachedTexture(texturePath, false);
+}
+
+std::shared_ptr<Texture> Renderer3D::cachedTexture(const std::string& texturePath, bool srgb) {
     const std::string resolved = resolvePath(texturePath);
-    if (auto it = textures_.find(resolved); it != textures_.end()) return it->second;
+    const auto key = srgb ? resolved : "ui:" + resolved;
+    if (auto it = textures_.find(key); it != textures_.end()) return it->second;
     if (textures_.size() >= kMaxTextures) {
         // Make room by dropping textures nothing uses any more.
         waitIdle();
@@ -831,8 +905,8 @@ std::shared_ptr<Texture> Renderer3D::loadTexture(const std::string& texturePath)
         throw std::runtime_error("Texture budget exhausted (" +
                                  std::to_string(kMaxTextures) + ")");
     auto tex = std::make_shared<Texture>(*ctx_, descriptorPool_, textureSetLayout_,
-                                         resolved);
-    textures_[resolved] = tex;
+                                         resolved, srgb);
+    textures_[key] = tex;
     return tex;
 }
 

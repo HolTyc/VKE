@@ -1,0 +1,156 @@
+{
+  "version": 2,
+  "entities": [
+    {"id": "000000000000a201", "name": "Camera",
+      "transform": {"position": [7, 0, 0], "scale": [1, 1, 1]},
+      "camera": {"orthoSize": 5},
+      "follow": {"target": {"entity": "000000000000a202"}, "offset": [2, 0, 0], "min": [7, 0], "max": [20, 0], "speed": 10}
+    },
+    {"id": "000000000000a202",
+      "prefab": "prefabs/Courier.prefab",
+      "overrides": {"000000000000c001": {"scripts": {"0": {"props": {"route": 2}}}}}
+    },
+    {"id": "000000000000a203", "name": "Twilight",
+      "transform": {"position": [0, 0, 0], "scale": [32, 10, 1]},
+      "sprite": {"texture": "assets/sky.png", "layer": -20},
+      "parent": "000000000000a201"
+    },
+    {"id": "000000000000a204", "name": "High cloud",
+      "transform": {"position": [5.2, 2.4, 0], "scale": [3.8, 1.425, 1]},
+      "sprite": {"texture": "assets/cloud.png", "layer": -18},
+      "parent": "000000000000a201"
+    },
+    {"id": "000000000000a205", "name": "Low cloud",
+      "transform": {"position": [-6, 1.1, 0], "scale": [3, 1.125, 1]},
+      "sprite": {"texture": "assets/cloud.png", "layer": -18},
+      "parent": "000000000000a201"
+    },
+    {"id": "000000000000a206", "name": "Clock tower",
+      "transform": {"position": [12, -1.85, 0], "scale": [3.34, 7.24, 1]},
+      "sprite": {"texture": "assets/tower.png", "layer": -11}
+    },
+    {"id": "000000000000a207", "name": "Flags",
+      "transform": {"position": [3, -1.1, 0], "scale": [6, 1.8, 1]},
+      "sprite": {"texture": "assets/pennants.png", "layer": -5}
+    },
+    {"id": "000000000000a208", "name": "Roof tiles",
+      "transform": {"position": [0.5, -1.5, 0], "scale": [1, 1, 1]},
+      "tilemap": {
+        "layer": -2,
+        "rows": [
+          ".........#######...........",
+          "#######..vvvvvvv...########",
+          "vvvvvvv..vvvvvvv...vvvvvvvv",
+          "vvvvvvv..vvvvvvv...vvvvvvvv",
+          "vvvvvvv..vvvvvvv...vvvvvvvv"
+        ],
+        "legend": {
+          "#": {"color": [0.2863, 0.2118, 0.4353, 1], "solid": true},
+          "v": {"color": [0.1412, 0.1176, 0.2863, 1], "solid": true}
+        }
+      }
+    },
+    {"id": "000000000000a209", "name": "Copper edge",
+      "transform": {"position": [3.5, -2.055, 0], "scale": [7, 0.11, 1]},
+      "sprite": {"color": [1.0, 0.7059, 0.3176, 1], "layer": -1}
+    },
+    {"id": "000000000000a20a", "name": "Fascia",
+      "transform": {"position": [3.5, -2.19, 0], "scale": [7, 0.16, 1]},
+      "sprite": {"color": [0.6431, 0.2392, 0.2784, 1], "layer": -1}
+    },
+    {"id": "000000000000a20b", "name": "Copper edge",
+      "transform": {"position": [12.5, -1.055, 0], "scale": [7, 0.11, 1]},
+      "sprite": {"color": [1.0, 0.7059, 0.3176, 1], "layer": -1}
+    },
+    {"id": "000000000000a20c", "name": "Fascia",
+      "transform": {"position": [12.5, -1.19, 0], "scale": [7, 0.16, 1]},
+      "sprite": {"color": [0.6431, 0.2392, 0.2784, 1], "layer": -1}
+    },
+    {"id": "000000000000a20d", "name": "Copper edge",
+      "transform": {"position": [23.0, -2.055, 0], "scale": [8, 0.11, 1]},
+      "sprite": {"color": [1.0, 0.7059, 0.3176, 1], "layer": -1}
+    },
+    {"id": "000000000000a20e", "name": "Fascia",
+      "transform": {"position": [23.0, -2.19, 0], "scale": [8, 0.16, 1]},
+      "sprite": {"color": [0.6431, 0.2392, 0.2784, 1], "layer": -1}
+    },
+    {"id": "000000000000a20f", "name": "City lights",
+      "transform": {"position": [0.125, -3.15, 0], "scale": [0.25, 0.25, 1]},
+      "tilemap": {
+        "layer": 0,
+        "rows": [
+          "............................................................................................................",
+          ".vv..vv..oo..vv..xx..oo..vv..........vv..oo..vv..vv..oo..vv..xx..............vv..vv..oo..vv..vv..oo..vv..xx.",
+          ".vv..vv..oo..vv..xx..oo..vv..........vv..oo..vv..vv..oo..vv..xx..............vv..vv..oo..vv..vv..oo..vv..xx.",
+          ".vv..vv..oo..vv..xx..oo..vv..........vv..oo..vv..vv..oo..vv..xx..............vv..vv..oo..vv..vv..oo..vv..xx.",
+          "............................................................................................................",
+          ".oo..vv..xx..vv..vv..oo..vv..........vv..xx..oo..vv..xx..vv..vv..............oo..vv..xx..oo..vv..xx..vv..vv.",
+          ".oo..vv..xx..vv..vv..oo..vv..........vv..xx..oo..vv..xx..vv..vv..............oo..vv..xx..oo..vv..xx..vv..vv.",
+          ".oo..vv..xx..vv..vv..oo..vv..........vv..xx..oo..vv..xx..vv..vv..............oo..vv..xx..oo..vv..xx..vv..vv.",
+          "............................................................................................................",
+          ".oo..vv..vv..oo..vv..xx..oo..........vv..vv..oo..vv..vv..oo..vv..............xx..vv..vv..oo..vv..vv..oo..vv."
+        ],
+        "legend": {
+          "x": {"color": [0.9686, 0.5765, 0.4902, 1]},
+          "o": {"color": [0.3765, 0.2627, 0.4902, 1]},
+          "v": {"color": [0.2157, 0.1882, 0.3882, 1]}
+        }
+      }
+    },
+    {"id": "000000000000a210", "name": "Flowerpot",
+      "transform": {"position": [0.55, -1.58, 0], "scale": [0.95, 0.85, 1]},
+      "sprite": {"texture": "assets/plant.png", "layer": -4}
+    },
+    {"id": "000000000000a211", "name": "Jump sign",
+      "transform": {"position": [5.4, -1.44, 0], "scale": [0.95, 1.16, 1]},
+      "sprite": {"texture": "assets/sign.png", "layer": 0}
+    },
+    {"id": "000000000000a212", "name": "Flowerpot",
+      "transform": {"position": [9.55, -0.58, 0], "scale": [0.95, 0.85, 1]},
+      "sprite": {"texture": "assets/plant.png", "layer": -4}
+    },
+    {"id": "000000000000a213", "name": "Jump sign",
+      "transform": {"position": [14.4, -0.44, 0], "scale": [0.95, 1.16, 1]},
+      "sprite": {"texture": "assets/sign.png", "layer": 0}
+    },
+    {"id": "000000000000a214", "name": "Flowerpot",
+      "transform": {"position": [19.55, -1.58, 0], "scale": [0.95, 0.85, 1]},
+      "sprite": {"texture": "assets/plant.png", "layer": -4}
+    },
+    {"id": "000000000000a215", "name": "Postbox",
+      "transform": {"position": [25.6, -1.08, 0], "scale": [1.5, 1.92, 1]},
+      "sprite": {"texture": "assets/post.png", "layer": 2},
+      "collider": {"size": [0.64, 0.95, 1], "trigger": true}
+    },
+    {"id": "000000000000a216", "name": "Fireflies",
+      "transform": {"position": [25.6, -0.35, 0], "scale": [1, 1, 1]},
+      "particles": {"rate": 15, "lifetime": 1.25, "velocity": [0, 1.25, 0], "gravity": [0, 0.2, 0], "color": [1.0, 0.8392, 0.4157, 1], "spread": 0.65, "size": 0.065, "layer": 5}
+    },
+    {"id": "000000000000a217", "name": "Stamp",
+      "transform": {"position": [17.5, 1.6, 0], "scale": [0.69, 0.69, 1]},
+      "sprite": {"texture": "assets/stamp.png", "layer": 2},
+      "collider": {"shape": "sphere", "radius": 0.51, "trigger": true}
+    },
+    {"id": "000000000000a218", "name": "Status panel",
+      "ui": {"kind": "image", "anchor": [0, 0], "offset": [24, 24], "size": [314, 73], "color": [0.1412, 0.1176, 0.2863, 1]}
+    },
+    {"id": "000000000000a219", "name": "Bag",
+      "ui": {"kind": "image", "anchor": [0, 0], "offset": [39, 34], "size": [60, 47], "texture": "assets/parcel.png"}
+    },
+    {"id": "000000000000a21a", "name": "Route",
+      "ui": {"kind": "text", "anchor": [0, 0], "offset": [102, 34], "size": [220, 31], "text": "02    BELL TERRACE", "fontSize": 22, "color": [1.0, 0.9529, 0.851, 1]}
+    },
+    {"id": "000000000000a21b", "name": "Journey",
+      "ui": {"kind": "bar", "anchor": [0, 0], "offset": [122, 72], "size": [177, 6], "value": 0, "color": [0.3451, 0.8431, 0.6784, 1], "background": [0.2863, 0.2118, 0.4353, 1]}
+    },
+    {"id": "000000000000a21c", "name": "Stamp panel",
+      "ui": {"kind": "image", "anchor": [1, 0], "offset": [-24, 24], "size": [156, 73], "color": [0.1412, 0.1176, 0.2863, 1]}
+    },
+    {"id": "000000000000a21d", "name": "Stamp icon",
+      "ui": {"kind": "image", "anchor": [1, 0], "offset": [-117, 36], "size": [49, 49], "texture": "assets/stamp.png"}
+    },
+    {"id": "000000000000a21e", "name": "Count",
+      "ui": {"kind": "text", "anchor": [1, 0], "offset": [-43, 39], "size": [70, 42], "text": "0 / 3", "fontSize": 29, "color": [1.0, 0.9529, 0.851, 1]}
+    }
+  ]
+}

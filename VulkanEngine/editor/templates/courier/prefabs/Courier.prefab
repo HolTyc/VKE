@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "entities": [
+    {"id": "000000000000c001", "name": "Courier",
+      "transform": {"position": [1.3, -1.47, 0], "scale": [1.36, 1.36, 1]},
+      "sprite": {"texture": "assets/courier.png", "layer": 4},
+      "animation": {"columns": 8, "rows": 1, "clip": "idle", "clips": {"idle": {"first": 0, "count": 2, "fps": 1.5, "loop": true}, "run": {"first": 2, "count": 4, "fps": 11, "loop": true}, "rise": {"first": 6, "count": 1, "fps": 1, "loop": false}, "fall": {"first": 7, "count": 1, "fps": 1, "loop": false}}},
+      "rigidBody": {},
+      "collider": {"size": [0.48, 0.72, 1], "offset": [0, -0.015, 0], "friction": 0},
+      "scripts": [{"type": "Courier", "props": {"route": 1, "speed": 5.0, "jump": 9.5}}]
+    }
+  ]
+}

@@ -1,24 +1,11 @@
 #include "vke/Input.hpp"
-
-#include "vke/Window.hpp"
-
+#include "InputBindings.hpp"
+#define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
-
 #include <algorithm>
 #include <cmath>
 
 namespace vke {
-
-namespace {
-
-constexpr float deadZone = .2f, heldAbove = .5f;
-
-struct Binding {
-    enum class Device { Key, Mouse, PadButton, PadAxis } device;
-    int code;
-    float sign = 1;
-};
-
 const std::vector<std::pair<std::string, Binding>>& table() {
     using D = Binding::Device;
     static const auto all = [] {
@@ -64,27 +51,6 @@ const std::vector<std::pair<std::string, Binding>>& table() {
     return all;
 }
 
-float read(const Window& window, const GLFWgamepadstate* pad, const std::string& name) {
-    static const std::unordered_map<std::string, Binding> bindings(table().begin(), table().end());
-    const auto it = bindings.find(name);
-    if (it == bindings.end()) return 0;
-    const Binding& b = it->second;
-    switch (b.device) {
-        case Binding::Device::Key: return window.keyDown(b.code) ? 1.f : 0.f;
-        case Binding::Device::Mouse: return window.mouseButtonDown(b.code) ? 1.f : 0.f;
-        case Binding::Device::PadButton: return pad && pad->buttons[b.code] ? 1.f : 0.f;
-        case Binding::Device::PadAxis: {
-            if (!pad) return 0;
-            float value = pad->axes[b.code] * b.sign;
-            if (b.code >= GLFW_GAMEPAD_AXIS_LEFT_TRIGGER) value = (value + 1) / 2;
-            return std::clamp((value - deadZone) / (1 - deadZone), 0.f, 1.f);
-        }
-    }
-    return 0;
-}
-
-} // namespace
-
 std::vector<InputAction> Input::defaults() {
     return {{"move_x", {"D", "Right", "PadRight", "LeftStickRight"}, {"A", "Left", "PadLeft", "LeftStickLeft"}},
             {"move_y", {"W", "Up", "PadUp", "LeftStickUp"}, {"S", "Down", "PadDown", "LeftStickDown"}},
@@ -123,15 +89,19 @@ bool Input::released(const std::string& action) const {
     return fixed_ ? state(action).fixedReleased : state(action).released;
 }
 
-void Input::poll(const Window& window) {
-    GLFWgamepadstate pad;
-    bool found = false;
-    for (int id = GLFW_JOYSTICK_1; !source && !found && id <= GLFW_JOYSTICK_LAST; ++id)
-        found = glfwJoystickIsGamepad(id) && glfwGetGamepadState(id, &pad);
+std::string Input::bindingName(int code, bool mouse) {
+    for (const auto& [name, binding] : table())
+        if (binding.code == code && binding.device == (mouse ? Binding::Device::Mouse : Binding::Device::Key))
+            return name;
+    return {};
+}
+
+void Input::sample(const std::function<float(const std::string&)>& binding) {
+    constexpr float heldAbove = .5f;
     auto strongest = [&](const std::vector<std::string>& names) {
         float value = 0;
         for (const auto& name : names)
-            value = std::max(value, source ? source(name) : read(window, found ? &pad : nullptr, name));
+            value = std::max(value, binding(name));
         return value;
     };
     for (const InputAction& action : actions_) {

@@ -17,7 +17,7 @@ class Texture {
 public:
     // Loads any stb_image-supported file (png/jpg/...). Throws on failure.
     Texture(VulkanContext& ctx, VkDescriptorPool pool, VkDescriptorSetLayout layout,
-            const std::string& path);
+            const std::string& path, bool srgb = true);
     // Builds from raw RGBA8 pixels (e.g. the default white). srgb = false
     // samples the bytes unconverted, which is what Dear ImGui expects.
     Texture(VulkanContext& ctx, VkDescriptorPool pool, VkDescriptorSetLayout layout,

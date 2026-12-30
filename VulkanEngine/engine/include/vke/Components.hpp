@@ -3,8 +3,11 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace vke {
 
@@ -77,6 +80,85 @@ struct SpriteComponent : Component {
     int layer = 0;
     std::shared_ptr<Texture> texture;
     std::string texturePath; // retain the project-relative path even if the image is missing
+};
+
+// A rectangular sprite sheet. Frame zero is at the top left. Clips share the
+// texture on the entity's SpriteComponent. Time belongs to playback, not files.
+struct SpriteClip {
+    int first = 0, count = 1;
+    float fps = 8;
+    bool loop = true;
+};
+
+struct SpriteAnimationComponent : Component {
+    int columns = 1, rows = 1;
+    std::map<std::string, SpriteClip> clips;
+    std::string clip;
+    bool playing = true;
+    float time = 0;
+
+    bool play(const std::string& name, bool restart = false);
+    int frame() const;
+    void advance(float dt);
+    // UVs of the top-left and bottom-right texel centers of this frame.
+    glm::vec4 uv(uint32_t textureWidth, uint32_t textureHeight) const;
+};
+
+// Coordinates in the UI start at the top left of the game viewport. At an
+// anchor of (1,0) the widget's top right corner follows the view's top right.
+struct UIComponent : Component {
+    std::string kind = "text"; // text, image, button or bar
+    std::string text, texturePath;
+    std::shared_ptr<Texture> texture;
+    glm::vec2 anchor{.5f}, offset{0}, size{200, 48};
+    glm::vec4 color{1}, background{.12f, .18f, .26f, 1};
+    float fontSize = 24, value = 1; // value fills a bar from 0 to 1
+    int order = 0; // drawing and focus order, lowest first
+    bool visible = true, enabled = true;
+
+    // Runtime only. clicked is true for one update, from mouse, key or pad.
+    bool clicked = false, focused = false, hovered = false;
+    glm::vec2 topLeft(glm::vec2 viewport) const {
+        return (viewport - size) * anchor + offset;
+    }
+};
+
+struct Tile {
+    glm::vec4 color{1};
+    bool solid = false;
+};
+
+// The origin is the center of the top left tile. Columns grow to the right,
+// rows down. The renderer and physics use these same local coordinates.
+struct TilemapComponent : Component {
+    float tileSize = 1;
+    int layer = -1;
+    std::vector<std::string> rows;
+    std::map<std::string, Tile> legend;
+
+    const Tile* tile(char symbol) const {
+        auto it = legend.find(std::string(1, symbol));
+        return it == legend.end() ? nullptr : &it->second;
+    }
+};
+
+struct CameraFollowComponent : Component {
+    uint64_t target = 0;
+    glm::vec3 offset{0};
+    glm::vec2 min{-100000}, max{100000}; // world limits for the camera's center
+    float speed = 8; // exponential response in 1/s, zero snaps to target
+};
+
+struct ParticleEmitterComponent : Component {
+    float rate = 10, lifetime = 1, size = .1f, spread = 1;
+    glm::vec3 velocity{0, 1, 0}, gravity{0, -1, 0};
+    glm::vec4 color{1};
+    int layer = 1;
+    bool emitting = true;
+
+    struct Particle { glm::vec3 position, velocity; float age; };
+    std::vector<Particle> particles;
+    float remainder = 0;
 };
 
 struct LightComponent : Component {

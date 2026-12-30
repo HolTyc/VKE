@@ -1,7 +1,11 @@
 #include "vke/ScriptHost.hpp"
 
-#include "vke/Application.hpp"
-#include "vke/Core.hpp"
+#include "vke/Paths.hpp"
+#include "vke/GameProcess.hpp"
+#include <nlohmann/json.hpp>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
 #include "vke/File.hpp"
 
 #include <dlfcn.h>
@@ -39,10 +43,10 @@ std::string includeFlags() {
 bool isSource(const fs::path& p) { return p.extension() == ".cpp"; }
 bool isHeader(const fs::path& p) { return p.extension() == ".hpp" || p.extension() == ".h" || p.extension() == ".inl"; }
 
-std::vector<fs::path> scriptFiles(const fs::path& project, bool headers) {
+std::vector<fs::path> scriptFiles(const fs::path& project, bool headers, bool tests = false) {
     std::vector<fs::path> files;
     std::error_code ec;
-    for (fs::recursive_directory_iterator it(project / "scripts", ec), end; !ec && it != end; it.increment(ec))
+    for (fs::recursive_directory_iterator it(project / (tests ? "tests" : "scripts"), ec), end; !ec && it != end; it.increment(ec))
         if (it->is_regular_file(ec) && (isSource(it->path()) || (headers && isHeader(it->path()))))
             files.push_back(it->path());
     std::sort(files.begin(), files.end());
@@ -105,22 +109,35 @@ void ScriptHost::setProjectDir(const fs::path& dir) {
     projectDir_ = dir;
 }
 
-ScriptHost::Build ScriptHost::build(const fs::path& project, const fs::path& library, bool release) {
+ScriptHost::Build ScriptHost::build(const fs::path& project, const fs::path& library, bool release, bool tests) {
     const auto begin = std::chrono::steady_clock::now();
     Build result;
-    const auto sources = scriptFiles(project, false);
+    const auto directory = project / (tests ? "tests" : "scripts");
+    const auto sources = scriptFiles(project, false, tests);
     if (sources.empty()) {
         result.empty = true;
-        result.log = "no .cpp files in " + (project / "scripts").string();
+        result.log = "no .cpp files in " + directory.string();
         return result;
     }
-    const std::string flags = "-std=c++20 -fPIC -O2" + std::string(release ? "" : " -g") + includeFlags() +
-                              " -DGLM_FORCE_RADIANS -DGLM_FORCE_DEPTH_ZERO_TO_ONE -DVKE_SCRIPT_BUILD"
+    const std::string flags = "-std=c++20 -fPIC" + std::string(release ? " -O2" : " -Og -g -fno-omit-frame-pointer") + includeFlags() +
+                              " -DGLM_FORCE_RADIANS -DGLM_FORCE_DEPTH_ZERO_TO_ONE" +
+                              (tests ? " -DVKE_TEST_BUILD" : " -DVKE_SCRIPT_BUILD") +
                               // Otherwise two versions of the library share their
                               // classes, and the old one can never be closed.
                               " -fno-gnu-unique -Wall -Wno-invalid-offsetof -fdiagnostics-color=never";
-    const fs::path objects = project / ".vke" / (release ? "obj-release" : "obj");
+    const fs::path objects = project / ".vke" / (tests ? "obj-tests" : release ? "obj-release" : "obj");
     std::error_code ec;
+    fs::create_directories(objects.parent_path(), ec);
+    // CLI, editor, MCP and playtests may request the same incremental build.
+    // Lock the cache outside it so resetting compiler flags never drops the lock.
+    struct Lock {
+        int fd;
+        ~Lock() { if (fd >= 0) ::close(fd); }
+    } lock{::open((objects.string() + ".lock").c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0600)};
+    if (lock.fd < 0 || ::flock(lock.fd, LOCK_EX) != 0) {
+        result.log = "Cannot lock script build cache at " + objects.string();
+        return result;
+    }
     fs::create_directories(objects, ec);
     std::string oldFlags, error;
     if (!readFile(objects / "flags", oldFlags) || oldFlags != flags) {
@@ -137,7 +154,7 @@ ScriptHost::Build ScriptHost::build(const fs::path& project, const fs::path& lib
     std::vector<Unit> units;
     std::string link = "g++ -shared" + std::string(release ? " -s" : "");
     for (const auto& source : sources) {
-        std::string name = source.lexically_relative(project / "scripts").generic_string();
+        std::string name = source.lexically_relative(directory).generic_string();
         for (size_t at; (at = name.find('/')) != std::string::npos;) name.replace(at, 1, "%2F");
         units.push_back({source, objects / (name + ".o"), {}, true});
         link += " " + shellQuoted(units.back().object);
@@ -233,6 +250,7 @@ bool ScriptHost::open(const fs::path& path, Library& out, std::string& log) {
         log = "script ABI mismatch (library " + std::to_string(registry->abi) + ", engine " +
               std::to_string(VKE_SCRIPT_ABI) + "), rebuild against current headers";
     else {
+        detail::registerLibrary(path, reinterpret_cast<const void*>(getRegistry));
         out.handle = handle;
         out.registry = registry;
         return true;
@@ -251,12 +269,24 @@ void ScriptHost::close(Library& library) {
 bool ScriptHost::openCopy(Library& out, std::string& log) {
     // dlopen caches by path, so every version needs a file of its own.
     const fs::path source = projectDir_ / ".vke" / "scripts.so";
-    const fs::path copy = projectDir_ / ".vke" / ("scripts.gen" + std::to_string(generation_++) + ".so");
+    static std::atomic_uint generation = 0;
+    const fs::path copy = projectDir_ / ".vke" / ("scripts.gen" + std::to_string(getpid()) +
+                                                   "." + std::to_string(generation++) + ".so");
     std::error_code ec;
     fs::copy_file(source, copy, fs::copy_options::overwrite_existing, ec);
     if (ec) {
         log = "cannot copy " + source.string() + ": " + ec.message();
         return false;
+    }
+    if (app_) {
+        // Test the exact generation we're about to load, before closing a
+        // working generation. No project code has run in this process yet.
+        auto result = runGame(projectDir_, {{"mode", "probe"}, {"library", fs::absolute(copy).string()}}, 8);
+        if (!result.value("ok", false)) {
+            log = result.value("error", "Script trial failed");
+            fs::remove(copy, ec);
+            return false;
+        }
     }
     if (!open(copy, out, log)) {
         fs::remove(copy, ec);
@@ -311,6 +341,7 @@ bool ScriptHost::reload(Scene& scene, std::string& log) {
 }
 
 void ScriptHost::instantiate(Scene& scene) {
+    scene_ = &scene;
     scene.forEach<ScriptComponent>([this, &scene](Entity& e, ScriptComponent& sc) {
         for (auto& slot : sc.slots)
             if (!slot.instance) instantiateSlot(e, slot);
@@ -321,14 +352,16 @@ void ScriptHost::instantiateSlot(Entity& entity, ScriptSlot& slot) {
     const ScriptClassDesc* desc = findClass(slot.type);
     if (!desc) return; // missing class: slot keeps its data, Inspector shows it
 
+    detail::ScriptCall call(desc->name, "constructor", &entity, desc->file, desc->line);
     Script* raw = desc->create();
     slot.instance = std::unique_ptr<Script, ScriptDeleter>(raw, ScriptDeleter{desc->destroy});
-    slot.instance->_bind(app_, &app_->scene(), &entity);
+    slot.instance->_bind(app_, scene_, &entity);
     slot.started = false;
     applyProps(slot);
 }
 
 void ScriptHost::start(Scene& scene) {
+    scene_ = &scene;
     scene.forEach<ScriptComponent>([this](Entity& e, ScriptComponent& sc) {
         for (size_t i = 0; i < sc.slots.size(); ++i) ready(e, sc.slots[i]);
     });
@@ -338,6 +371,7 @@ bool ScriptHost::ready(Entity& entity, ScriptSlot& slot) {
     if (!slot.instance) instantiateSlot(entity, slot);
     if (slot.instance && !slot.started) {
         slot.started = true;
+        detail::ScriptCall call(slot.type.c_str(), "onStart", &entity);
         slot.instance->onStart();
     }
     return slot.instance != nullptr;
@@ -346,29 +380,38 @@ bool ScriptHost::ready(Entity& entity, ScriptSlot& slot) {
 void ScriptHost::fixedUpdate(Scene& scene, float dt) {
     scene.forEach<ScriptComponent>([this, dt](Entity& e, ScriptComponent& sc) {
         for (size_t i = 0; i < sc.slots.size(); ++i)
-            if (ready(e, sc.slots[i])) sc.slots[i].instance->onFixedUpdate(dt);
+            if (ready(e, sc.slots[i])) {
+                detail::ScriptCall call(sc.slots[i].type.c_str(), "onFixedUpdate", &e);
+                sc.slots[i].instance->onFixedUpdate(dt);
+            }
     });
 }
 
 void ScriptHost::update(Scene& scene, float dt) {
     scene.forEach<ScriptComponent>([this, dt](Entity& e, ScriptComponent& sc) {
         for (size_t i = 0; i < sc.slots.size(); ++i)
-            if (ready(e, sc.slots[i])) sc.slots[i].instance->onUpdate(dt);
+            if (ready(e, sc.slots[i])) {
+                detail::ScriptCall call(sc.slots[i].type.c_str(), "onUpdate", &e);
+                sc.slots[i].instance->onUpdate(dt);
+            }
     });
 }
 
 void ScriptHost::teleported(Entity& self, Entity& entry, Entity& exit) {
     const uint64_t id = self.uuid();
     for (size_t i = 0;; ++i) { // a script may destroy its entity
-        Entity* e = app_->scene().findByUuid(id);
+        Entity* e = scene_->findByUuid(id);
         auto* sc = e ? e->get<ScriptComponent>() : nullptr;
         if (!sc || i >= sc->slots.size()) return;
-        if (ready(*e, sc->slots[i])) sc->slots[i].instance->onTeleport(entry, exit);
+        if (ready(*e, sc->slots[i])) {
+            detail::ScriptCall call(sc->slots[i].type.c_str(), "onTeleport", e);
+            sc->slots[i].instance->onTeleport(entry, exit);
+        }
     }
 }
 
 void ScriptHost::contact(Entity& self, Entity& other, ContactEvent::Type type, const glm::vec3& normal, float speed) {
-    Scene& scene = app_->scene();
+    Scene& scene = *scene_;
     std::vector<uint64_t> receivers{self.uuid()};
     for (const Entity* e = &self; e; e = e->parent())
         if (e->has<RigidBodyComponent>()) {
@@ -385,11 +428,15 @@ void ScriptHost::contact(Entity& self, Entity& other, ContactEvent::Type type, c
             if (!partner || !sc || i >= sc->slots.size()) break;
             if (!ready(*e, sc->slots[i])) continue;
             Script& script = *sc->slots[i].instance;
+            auto invoke = [&](const char* name, auto callback) {
+                detail::ScriptCall call(sc->slots[i].type.c_str(), name, e);
+                callback();
+            };
             switch (type) {
-                case ContactEvent::Type::CollisionEnter: script.onCollisionEnter({*partner, normal, speed}); break;
-                case ContactEvent::Type::CollisionExit: script.onCollisionExit(*partner); break;
-                case ContactEvent::Type::TriggerEnter: script.onTriggerEnter(*partner); break;
-                case ContactEvent::Type::TriggerExit: script.onTriggerExit(*partner); break;
+                case ContactEvent::Type::CollisionEnter: invoke("onCollisionEnter", [&] { script.onCollisionEnter({*partner, normal, speed}); }); break;
+                case ContactEvent::Type::CollisionExit: invoke("onCollisionExit", [&] { script.onCollisionExit(*partner); }); break;
+                case ContactEvent::Type::TriggerEnter: invoke("onTriggerEnter", [&] { script.onTriggerEnter(*partner); }); break;
+                case ContactEvent::Type::TriggerExit: invoke("onTriggerExit", [&] { script.onTriggerExit(*partner); }); break;
             }
         }
     }
@@ -400,7 +447,13 @@ void ScriptHost::captureProps(ScriptSlot& slot) const {
     const ScriptClassDesc* desc = findClass(slot.type);
     if (!desc) return;
 
-    slot.props.clear();
+    // A newer editor or a temporarily missing property may still own values
+    // we cannot edit. Refresh only those defined by the current class.
+    std::erase_if(slot.props, [&](const auto& entry) {
+        for (size_t i = 0; i < desc->propCount; ++i)
+            if (entry.first == desc->props[i].name) return true;
+        return false;
+    });
     const char* base = reinterpret_cast<const char*>(slot.instance.get());
     for (size_t i = 0; i < desc->propCount; ++i) {
         const PropDesc& p = desc->props[i];
@@ -465,6 +518,7 @@ void ScriptHost::completeProps(ScriptSlot& slot) const {
     ScriptSlot probe;
     probe.type = slot.type;
     probe.props = slot.props;
+    detail::ScriptCall call(desc->name, "constructor", nullptr, desc->file, desc->line);
     probe.instance = std::unique_ptr<Script, ScriptDeleter>(desc->create(), ScriptDeleter{desc->destroy});
     applyProps(probe);
     captureProps(probe);

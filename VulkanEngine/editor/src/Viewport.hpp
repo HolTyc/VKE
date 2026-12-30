@@ -37,6 +37,8 @@ public:
     // Where something dropped at a screen position should go: on the surface
     // below it, else on the ground, else in front of the camera.
     glm::vec3 dropPoint(vke::Scene& scene, vke::Entity& camera, glm::vec2 screen) const;
+    // Draws a numbered location marker when its note is visible.
+    void pin(vke::Entity& camera, bool flat, glm::vec3 world, int number) const;
 
 private:
     enum Handle { None = -1, X, Y, Z, Center };

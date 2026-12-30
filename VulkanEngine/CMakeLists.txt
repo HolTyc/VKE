@@ -94,9 +94,27 @@ add_custom_target(vke_shaders ALL DEPENDS ${SPIRV_OUTPUTS})
 # ---------------------------------------------------------------- engine (vke)
 file(GLOB_RECURSE VKE_SOURCES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/engine/src/*.cpp)
 
-# Includes the 2D sprite batch and pipeline in engine/src/render/, which
-# samples/sprite2d also builds from.
-add_library(vke STATIC ${VKE_SOURCES})
+# Shared, windowless project and simulation code. The same object files
+# also go into the full static library for whole-archive script exports.
+file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS
+    ${PROJECT_SOURCE_DIR}/engine/src/serial/*.cpp
+    ${PROJECT_SOURCE_DIR}/engine/src/tools/*.cpp)
+foreach(name IN ITEMS core/Core core/File core/Input core/Trace scene/Scene
+                      scene/Physics scene/Portal script/ScriptHost script/ScriptSchema script/GameProcess
+                      game/SpriteAnimation)
+    list(APPEND CORE_SOURCES ${PROJECT_SOURCE_DIR}/engine/src/${name}.cpp)
+endforeach()
+list(REMOVE_ITEM VKE_SOURCES ${CORE_SOURCES})
+add_library(vke-core-objects OBJECT ${CORE_SOURCES})
+target_include_directories(vke-core-objects PUBLIC ${PROJECT_SOURCE_DIR}/engine/include)
+target_compile_definitions(vke-core-objects PUBLIC GLM_FORCE_RADIANS GLM_FORCE_DEPTH_ZERO_TO_ONE)
+target_link_libraries(vke-core-objects PUBLIC nlohmann_json::nlohmann_json Threads::Threads ${CMAKE_DL_LIBS})
+if(TARGET glm::glm)
+    target_link_libraries(vke-core-objects PUBLIC glm::glm)
+endif()
+add_library(vke-core STATIC)
+target_link_libraries(vke-core PUBLIC vke-core-objects vke-paths)
+add_library(vke STATIC ${VKE_SOURCES} $<TARGET_OBJECTS:vke-core-objects>)
 target_include_directories(vke PUBLIC ${PROJECT_SOURCE_DIR}/engine/include)
 target_include_directories(vke PRIVATE ${cgltf_SOURCE_DIR})
 target_include_directories(vke SYSTEM PRIVATE ${miniaudio_SOURCE_DIR})
@@ -136,7 +154,6 @@ endif()
 list(JOIN VKE_SCRIPT_INC ":" VKE_SCRIPT_INC)
 add_library(vke-paths STATIC ${PROJECT_SOURCE_DIR}/engine/paths/BuildPaths.cpp)
 target_include_directories(vke-paths PRIVATE ${PROJECT_SOURCE_DIR}/engine/include)
-target_link_libraries(vke-paths PRIVATE Vulkan::Vulkan)
 target_compile_definitions(vke-paths PRIVATE
     VKE_ASSET_DIR="${CMAKE_BINARY_DIR}/assets"
     VKE_ENGINE_INCLUDE_DIR="${PROJECT_SOURCE_DIR}/engine/include"
@@ -163,3 +180,6 @@ add_subdirectory(player)
 # vke-rendezvous: PIN introduction server for internet multiplayer (also
 # buildable standalone on a VPS — see tools/rendezvous/main.cpp).
 add_subdirectory(tools/rendezvous)
+if(TARGET vke-editor)
+    add_subdirectory(tools/cli)
+endif()

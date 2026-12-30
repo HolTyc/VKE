@@ -1,0 +1,18 @@
+{
+  "bridge": ["pickup", "2d", "Add a static teal Bridge platform centred at (2,1.8,0) with width 2.5 and height 0.3. Give it a solid box collider. Add one instance of the existing coin prefab above its centre at (2,2.5,0). Preserve the rest of the level."],
+  "lift": ["pickup", "2d", "Change the Lift into a horizontal shuttle travelling 4 units left over 3 seconds, without changing its starting position or script defaults."],
+  "practice": ["pickup", "2d", "Create scenes/practice.scene as a copy of the playable scene with no lift, the three existing platforms and only the two coins left of the origin. Keep the main scene and startup choice unchanged."],
+  "controls": ["pickup", "2d", "Keep current bindings, add J and L to the left/right controls and K to jump. Set the Player's exposed speed to 6 and jump to 10."],
+  "huddle": ["basic2d", "2d", "Make two extra spinning sprites, called Blue and Green, at (-2,2,0) and (2,2,0) with the matching dominant color. Their Spinner speeds must be -90 and 45 degrees per second, respectively. Leave the existing spinner."],
+  "collectible": ["pickup", "2d", "Make every existing and future Coin instance twice as wide and twice as tall, keep its texture and trigger and give it a blue tint. Change only the reusable prefab."],
+  "join": ["multiplayer", "network", "Make a scenes/client.scene client version of the host scene that joins 127.0.0.1:47777, preserving the original host and default startup."],
+  "arena": ["multiplayer", "network", "Set network players' speed to 7, double both horizontal ground dimensions and update both player movement limits to keep the cubes within the larger arena with half a unit of margin. Keep host and client support."],
+  "repair-lift": ["pickup", "repair", "Repair the lift that now falls through the level. It should carry the player vertically three units in 2.5 seconds, then return, retaining its starting location."],
+  "repair-player": ["pickup", "repair", "Fix the build error and the broken Player script attachment. Player should again respond to movement and jumping, with the original properties."],
+  "spot": ["basic3d", "3d", "Add a warm spot light called Key at (0,5,0) pointing straight down, range 12, inner cone 15 degrees, outer cone 25 degrees."],
+  "walls": ["firstperson", "3d", "Add solid box colliders to all four perimeter walls without altering mesh placement."],
+  "marble": ["firstperson", "3d", "Make Sphere a dynamic ball with a sphere collider, mass 2, restitution 0.7. Preserve its model and pose."],
+  "overhead": ["basic3d", "3d", "Add a second, non-primary camera named Overhead at (0,12,0) looking straight down with a 55 degree field of view."],
+  "stairs": ["firstperson", "3d", "Add four 2-unit-wide solid cube steps Step1 through Step4 at x=6 and z=1,2,3,4. Their tops should be at heights 0.2,0.4,0.6,0.8 from the floor."],
+  "barricade": ["basic3d", "3d", "Create prefabs/Barrier.prefab with a static cube mesh and solid box collider, scale (3,1,0.3). Place two instances at (-3,0.5,-4) and (3,0.5,-4)."]
+}

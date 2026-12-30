@@ -28,6 +28,7 @@ public:
     bool canUndo() const { return cursor_ > 0; }
     bool canRedo() const { return cursor_ + 1 < entries_.size(); }
     const Entry& current() const { return entries_[cursor_]; }
+    const std::string& saved() const { return saved_; }
     void select(std::vector<uint64_t> selection) { entries_[cursor_].selection = std::move(selection); }
     void markSaved() {
         saved_ = current().json;
@@ -65,6 +66,22 @@ public:
             bytes_ += entry.json.size();
         }
         saved_ = change(saved_);
+        dirty_ = current().json != saved_;
+    }
+
+    // Rebase each local undo/redo step onto an independently edited file.
+    // The disk can differ from every local entry (e.g. a locked entity).
+    template <typename Rewrite>
+    void rebase(std::string saved, Rewrite&& change) {
+        std::deque<Entry> next = entries_;
+        std::size_t bytes = 0;
+        for (auto& entry : next) {
+            entry.json = change(entry.json);
+            bytes += entry.json.size();
+        }
+        entries_.swap(next);
+        bytes_ = bytes;
+        saved_ = std::move(saved);
         dirty_ = current().json != saved_;
     }
 

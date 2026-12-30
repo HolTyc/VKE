@@ -223,6 +223,21 @@ struct EditorDriver {
     void undo() { key(ImGuiKey_Z, ImGuiMod_Ctrl); }
     void redo() { key(ImGuiKey_Y, ImGuiMod_Ctrl); }
     void save() { key(ImGuiKey_S, ImGuiMod_Ctrl); }
+    void showActivity(bool notes = false) {
+        app->bottom_ = EditorApp::Bottom::Activity;
+        app->notesTab_ = notes;
+        frames(3);
+    }
+    void lockSelection(bool locked) { app->setSelectedLocks(locked); }
+    void pollFiles() { app->watchProject(0, true); frames(2); }
+    const Project& settings() const { return app->project_; }
+    // Widget positions relative to a panel in the active ImGui layout.
+    glm::vec2 panel(const char* name, float x, float y) {
+        for (auto* w : ImGui::GetCurrentContext()->Windows)
+            if (w->Active && std::string(w->Name).find(name) != std::string::npos)
+                return {w->Pos.x + x, w->Pos.y + y};
+        throw std::runtime_error(std::string("No visible panel ") + name);
+    }
 
     // Renders a frame and returns its pixels as RGB rows.
     std::vector<unsigned char> pixels(const std::filesystem::path& scratch) {

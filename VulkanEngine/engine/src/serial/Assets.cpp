@@ -2,6 +2,7 @@
 
 #include "SceneJson.hpp"
 #include "vke/File.hpp"
+#include "vke/Schema.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -102,7 +103,7 @@ std::string renameIn(const std::string& text, const Rename& rename) {
     const json before = root;
     forEachAssetPath(root, rename);
     renameScriptProps(root, rename);
-    return root == before ? text : root.dump(2);
+    return root == before ? text : formatScene(root);
 }
 
 } // namespace

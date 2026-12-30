@@ -62,6 +62,7 @@ void EditorApp::onUpdate(float dt) {
         }
         if (window().keyDown(vke::Key::Escape)) stopPlay();
     } else if (state_ == State::Edit) {
+        watchProject(dt);
         editorGui()->processInput(*this, dt);
         if (recoveryIn_ > 0 && (recoveryIn_ -= dt) <= 0) saveRecovery();
         watchScripts(dt);
@@ -83,6 +84,7 @@ void EditorApp::onGui() {
     if (scripts_.building() || packaging_.valid()) requestRedraw(); // notice the end when idle
     drawProjectDialogs();
     if (pending_ != Action::None && !dirty()) proceed();
+    publishState();
 }
 
 void EditorApp::setPlayPaused(bool paused) {
@@ -124,6 +126,7 @@ void EditorApp::onSceneRendered() {
 }
 
 void EditorApp::request(Action action, fs::path path) {
+    showAfterOpen_ = nullptr;
     pending_ = action;
     pendingPath_ = std::move(path);
     confirm_ = dirty();
@@ -172,7 +175,7 @@ void EditorApp::newProject(const fs::path& dir, const std::string& name, const f
 
 void EditorApp::openProject(const fs::path& dir) {
     Project loaded;
-    std::string message;
+    std::string message, incoming;
     vke::Scene next = scene().successor();
     std::vector<std::string> warnings;
     // Keep the current project intact until the incoming scene can be read.
@@ -180,10 +183,13 @@ void EditorApp::openProject(const fs::path& dir) {
     try {
         if (!Project::load(fs::absolute(dir).lexically_normal(), loaded, message))
             return error("Open project failed: " + message);
+        if (!vke::readFile(loaded.dir / loaded.mainScene, incoming))
+            return error("Cannot open " + loaded.mainScene);
+        renderer().invalidateAssets();
         renderer().setAssetRoot(loaded.dir.string());
         next.is2D = loaded.is2D;
         vke::SceneSerializer reader(next, renderer());
-        if (!reader.loadFromFile(loaded.dir / loaded.mainScene, message)) {
+        if (!reader.deserialize(incoming, message)) {
             renderer().setAssetRoot(oldRoot);
             return error("Scene load failed: " + message);
         }
@@ -194,6 +200,7 @@ void EditorApp::openProject(const fs::path& dir) {
     }
 
     renderer().waitIdle();
+    audio().invalidateAssets(scene());
     scripts_.unload(scene());
     scene() = std::move(next);
     renderer().setPostProcessEnabled(false);
@@ -201,23 +208,16 @@ void EditorApp::openProject(const fs::path& dir) {
     bottom_ = Bottom::Project;
     errorMessage_.clear();
     console_.clear();
-    for (const auto& s : project_.shaders) {
-        if (s.name.empty()) continue;
-        renderer().registerShader(s.name, s.vert, s.frag);
-        log("Registered shader " + s.name);
-    }
-    if (project_.hasPostProcess) {
-        renderer().setPostProcessShader(project_.postVert, project_.postFrag);
-        renderer().setPostProcessEnabled(false);
-        renderer().postProcessStrength = project_.postStrength;
-        renderer().postProcessParams = project_.postParams;
-    }
+    for (const auto& name : registeredShaders_) renderer().removeShader(name);
+    registeredShaders_.clear();
+    loadShaders();
     scripts_.setProjectDir(project_.dir);
     playWhenBuilt_ = buildFailed_ = false;
     reloadScripts();
     currentScene_ = project_.mainScene;
     assets_.open(project_.dir, project_.name, project_.is2D);
     beginEditing();
+    beginActivity(std::move(incoming));
     viewport_.reset(*scene().find(editorCamId_), scene().is2D);
     rememberProject();
     log("Opened project " + project_.name + " (" + project_.dir.string() + ")");
@@ -232,16 +232,19 @@ void EditorApp::openProject(const fs::path& dir) {
 void EditorApp::openScene(const fs::path& relPath) {
     if (state_ != State::Edit) return;
     vke::Scene next = scene().successor();
-    std::string message;
+    std::string message, incoming;
     vke::SceneSerializer reader(next, renderer());
-    if (!reader.loadFromFile(project_.dir / relPath, message)) return error("Scene load failed: " + message);
+    if (!vke::readFile(project_.dir / relPath, incoming)) return error("Cannot open " + relPath.string());
+    if (!reader.deserialize(incoming, message)) return error("Scene load failed: " + message);
     rememberView();
     scene() = std::move(next);
     currentScene_ = relPath;
     beginEditing();
+    beginActivity(std::move(incoming));
     log("Opened " + relPath.generic_string());
     for (const auto& text : reader.warnings()) log(text);
     offerRecovery();
+    if (!showAfterOpen_.empty()) showEntities(std::exchange(showAfterOpen_, nullptr));
 }
 
 void EditorApp::beginEditing() {
@@ -371,7 +374,7 @@ void EditorApp::renameAsset(const fs::path& from, const fs::path& to) {
         return rel.empty() || rel.begin()->string() == ".." ? old : to / rel;
     };
     std::vector<std::string> problems;
-    const auto changed = vke::renameProjectReferences(project_.dir, from, to, problems);
+    auto changed = vke::renameProjectReferences(project_.dir, from, to, problems);
     for (const auto& scene : recovery::scenes(project_.dir)) {
         std::string json, message;
         if (!recovery::read(project_.dir, scene, json)) continue;
@@ -379,6 +382,11 @@ void EditorApp::renameAsset(const fs::path& from, const fs::path& to) {
         else if (path(scene) != scene) recovery::clear(project_.dir, scene);
     }
     currentScene_ = path(currentScene_);
+    disk_ = document(disk_);
+    changed.push_back(from);
+    changed.push_back(to);
+    acknowledgeFiles(changed);
+    changed.resize(changed.size() - 2);
     project_.mainScene = path(project_.mainScene).generic_string();
     clipboard_ = document(clipboard_);
 
@@ -411,10 +419,12 @@ bool EditorApp::replaceScene(const std::string& json, const std::vector<uint64_t
     rememberView();
     viewport_.cancelDrag();
     std::string message;
-    if (!serializer().deserialize(json, message)) {
+    auto io = serializer();
+    if (!io.deserialize(json, message)) {
         error("Cannot load the scene: " + message);
         return false;
     }
+    for (const auto& text : io.warnings()) log(text, Console::Level::Warning);
     createEditorCamera();
     scripts_.instantiate(scene());
     selection_.clear();
@@ -427,6 +437,12 @@ bool EditorApp::replaceScene(const std::string& json, const std::vector<uint64_t
 bool EditorApp::saveScene() {
     if (state_ != State::Edit) return false;
     commitEdit();
+    if (!syncScene()) return false;
+    if (!conflicts_.empty()) {
+        error("Review conflicting edits in Activity before saving.");
+        bottom_ = Bottom::Activity;
+        return false;
+    }
     if (editingPrefab()) {
         int roots = 0;
         for (const auto& e : scene().entities()) roots += !e->parent() && e->id() != editorCamId_;
@@ -435,11 +451,13 @@ bool EditorApp::saveScene() {
             return false;
         }
     }
-    std::string message;
-    if (!serializer().saveToFile(project_.dir / currentScene_, message)) {
-        error("Save failed: " + message);
+    const auto& content = history_.current().json;
+    const auto result = vke::tasks::save(project_.dir, currentScene_, disk_, content);
+    if (!result.value("ok", false)) {
+        error("Save failed: " + result.value("error", ""));
         return false;
     }
+    disk_ = content;
     history_.markSaved();
     saveRecovery();
     errorMessage_.clear();
@@ -530,6 +548,7 @@ void EditorApp::createPrefab() {
     const uint64_t uuid = root->uuid();
     const std::string json = io.createPrefab(*root, file.generic_string(), message);
     if (json.empty()) return error("Create prefab failed: " + message);
+    acknowledgeFiles({file});
     for (const auto& text : io.warnings()) log(text);
     if (!replaceScene(json, {uuid})) return;
     commitEdit();
@@ -563,6 +582,7 @@ void EditorApp::enterPlay() {
     }
     if (buildFailed_) log("Playing with the scripts that compiled last", Console::Level::Warning);
     commitEdit();
+    watchProject(0, true);
     saveRecovery(); // a script may take the editor down with it
     snapshot_ = history_.current().json;
     rememberView();
@@ -593,6 +613,7 @@ void EditorApp::stopPlay() {
     renderer().setPostProcessEnabled(false);
     state_ = State::Edit;
     setRenderMode(editMode_);
+    watchProject(0, true);
 }
 
 // ------------------------------------------------------------------- scripts
@@ -641,6 +662,7 @@ void EditorApp::finishBuild() {
             error("Script load failed: " + message);
         }
     }
+    checkProject();
     if (std::exchange(playWhenBuilt_, false)) enterPlay();
 }
 

@@ -1,6 +1,7 @@
 #include "vke/Audio.hpp"
 
 #include "vke/Scene.hpp"
+#include "vke/Trace.hpp"
 
 // Private to this file: projects may bring their own copy of miniaudio.
 #define MA_API static
@@ -83,9 +84,10 @@ std::shared_ptr<AudioVoice> Audio::start(const std::string& clip, float volume, 
     voice->ready = readable && ma_sound_init_from_file(&owner->engine, file.c_str(), flags, nullptr, nullptr, &voice->sound) ==
                    MA_SUCCESS;
     if (!voice->ready) {
-        std::fprintf(stderr, "[vke] Cannot play '%s'\n", clip.c_str());
+        warn("Cannot play " + clip);
         return voice; // remembered, so a looping source does not retry every frame
     }
+    trace("sound", clip);
     ma_sound_set_volume(&voice->sound, std::max(volume, 0.f));
     ma_sound_set_pitch(&voice->sound, std::max(pitch, .01f));
     ma_sound_set_looping(&voice->sound, loop);
@@ -140,6 +142,13 @@ void Audio::stopAll(Scene& scene) {
         source.voice.reset();
         source.command = AudioSourceComponent::Command::Start;
     });
+}
+
+void Audio::invalidateAssets(Scene& scene) {
+    stopAll(scene);
+    // miniaudio caches decoded data by path in the resource manager owned
+    // by this engine. Recreate it lazily the next time a sound is requested.
+    engine_.reset();
 }
 
 void Audio::setPaused(bool paused) {
