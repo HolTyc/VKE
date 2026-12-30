@@ -82,9 +82,10 @@ public:
     std::vector<PrefabOverride> overrides(const Entity& instance) const;
     // The scene's JSON without this override.
     std::string revert(const Entity& instance, const PrefabOverride& change) const;
-    // Writes the instance's overrides to the prefab file. Deserialize the
-    // scene again to update every instance.
-    bool apply(const Entity& instance, std::string& error);
+    // Writes the instance's overrides, and entities added below it, to the
+    // prefab file. Returns the scene's JSON, which updates every instance when
+    // it is deserialized, or "" on failure.
+    std::string apply(const Entity& instance, std::string& error);
     // Turns the instance into ordinary entities.
     void unpack(const Entity& instance);
 

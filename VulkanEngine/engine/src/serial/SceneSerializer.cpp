@@ -521,15 +521,16 @@ std::string SceneSerializer::revert(const Entity& instance, const PrefabOverride
     return formatScene(scene);
 }
 
-bool SceneSerializer::apply(const Entity& instance, std::string& error) {
+std::string SceneSerializer::apply(const Entity& instance, std::string& error) {
     const auto* link = instance.get<PrefabLink>();
     if (!link || !link->base) {
         error = "the prefab file is missing";
-        return false;
+        return {};
     }
     std::unordered_set<const Entity*> set;
     withDescendants(instance, set);
-    const Members members = membersOf(inSceneOrder(scene_, set), link->instance);
+    const auto family = inSceneOrder(scene_, set);
+    const Members members = membersOf(family, link->instance);
     IdMap toSource;
     for (const auto& [source, member] : memberIds(*link->base, link->instance)) toSource[member] = source;
 
@@ -546,12 +547,30 @@ bool SceneSerializer::apply(const Entity& instance, std::string& error) {
         }
         entities.push_back(std::move(e));
     }
+    auto nested = link->base->nested;
+    std::unordered_set<uint64_t> added;
+    for (const Entity* e : family) {
+        const auto* own = e->get<PrefabLink>();
+        if (own && own->instance == link->instance) continue;
+        entities.push_back(toJson(*e, assets_));
+        added.insert(e->uuid());
+        if (own) nested.emplace(e->uuid(), *own);
+    }
     remapIds(entities, toSource);
     warnings_.clear();
     if (const int dropped = dropOutsideReferences(entities))
         warnings_.push_back(link->path + ": left out " + std::to_string(dropped) +
                             " reference(s) to entities outside the prefab");
-    return writeFileAtomic(destination(link->path), prefabFile(entities, link->base->nested, root_), error);
+    // The added entities now come from the file, under the ids of members.
+    json scene = json::parse(serialize());
+    auto& all = scene["entities"];
+    all.erase(std::remove_if(all.begin(), all.end(), [&](const json& e) { return added.contains(idFrom(e["id"])); }), all.end());
+    IdMap moved;
+    for (const auto& [source, member] : instanceIds(entities, link->base->root, link->instance))
+        if (added.contains(source)) moved[source] = member;
+    remapIds(scene, moved);
+    if (!writeFileAtomic(destination(link->path), prefabFile(entities, nested, root_), error)) return {};
+    return formatScene(scene);
 }
 
 void SceneSerializer::unpack(const Entity& instance) {

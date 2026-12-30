@@ -233,8 +233,7 @@ void prefabs(const fs::path& dir) {
 
     // Apply writes the overrides back and leaves placement alone.
     second->transform().position = {0, 8, 0};
-    check(io.apply(*second, error), "Apply");
-    reload(io.serialize());
+    reload(io.apply(*second, error));
     first = scene.findByName("Enemy");
     second = scene.findByUuid(secondUuid);
     check(first->children().at(0)->get<LightComponent>()->intensity == 9, "Applied to other instances");
@@ -318,11 +317,22 @@ void nestedPrefabs(const fs::path& dir) {
     check(lamp(car(first), 0).intensity == 9 && lamp(car(second), 1).range == 7, "Overrides win on both levels");
 
     // Applying keeps the nesting and reaches the other car.
-    check(io.apply(car(first), error) && readFile(dir / "car.prefab", text) &&
-              text.find("\"lamp.prefab\"") != std::string::npos && text.find("Bulb") == std::string::npos,
+    // So do entities added in the scene, plain ones and instances.
+    Entity& seat = scene.createEntity("Seat");
+    scene.setParent(seat, &car(first), false);
+    pointAt(car(first), seat);
+    scene.setParent(*scene.find(io.instantiate("lamp.prefab", error)), &seat, false);
+    const auto applied = io.apply(car(first), error);
+    check(readFile(dir / "car.prefab", text) && text.find("\"lamp.prefab\"") != std::string::npos &&
+              text.find("Bulb") == std::string::npos && text.find("Seat") != std::string::npos,
           "Apply keeps instances inside the file");
-    check(io.deserialize(io.serialize(), error) && lamp(car(second), 0).intensity == 9 &&
-              lamp(car(second), 1).intensity == 4, "Applied to the other car");
+    reload(applied);
+    check(lamp(car(second), 0).intensity == 9 && lamp(car(second), 1).intensity == 4, "Applied to the other car");
+    for (const uint64_t id : {first, second}) {
+        const auto parts = car(id).children();
+        check(parts.size() == 3 && parts.at(2)->name == "Seat" && parts.at(2)->children().size() == 1 &&
+                  targetOf(car(id)).get(scene) == parts.at(2), "Added entities reach every car once");
+    }
     check(readFile(dir / "lamp.prefab", text) && text.find("9.0") == std::string::npos, "The inner file is untouched");
 
     // Files that contain each other are reported and lose nothing.

@@ -803,6 +803,18 @@ public:
     check(std::get<std::string>(props("Spawned")["log"]) == "SUF", "Spawned prefabs come alive");
     editor.stop();
     check(scene.findByName("Floor") && !scene.findByName("Spawned"), "Stop undoes all of it");
+
+    // Settings outside the scene return as well.
+    auto& renderer = editor->renderer();
+    const auto ambient = renderer.ambientLight;
+    const auto clear = renderer.clearColor;
+    editor.play();
+    renderer.ambientLight = {1, 0, 0};
+    renderer.clearColor = {0, 1, 0, 1};
+    editor->network().onMessage = [](uint8_t, uint8_t, const std::string&) {};
+    editor.stop();
+    check(renderer.ambientLight == ambient && renderer.clearColor == clear && !editor->network().onMessage,
+          "Stop restores light and background, and forgets callbacks of scripts");
 }
 
 // ---- milestone 5: the loop from edit to release ------------------------------------------

@@ -718,21 +718,25 @@ void EditorApp::drawPrefabFields(Entity& e) {
         if (!ImGui::IsAnyItemActive()) capture(); // show live script values
         const auto changes = serializer().overrides(*root);
         const auto count = std::count_if(changes.begin(), changes.end(), [](auto& c) { return !c.placement; });
+        const bool added = std::any_of(scene().entities().begin(), scene().entities().end(), [&](const auto& child) {
+            const auto* own = child->template get<PrefabLink>();
+            return child->isDescendantOf(*root) && (!own || own->instance != link.instance);
+        });
         ImGui::SameLine();
-        ImGui::BeginDisabled(!count);
+        ImGui::BeginDisabled(!count && !added);
         if (ImGui::Button("Apply all")) {
             std::string message;
             auto io = serializer();
-            if (io.apply(*root, message)) {
+            if (const auto json = io.apply(*root, message); !json.empty()) {
                 acknowledgeFiles({link.path});
                 for (const auto& text : io.warnings()) log(text);
                 log("Updated " + link.path);
-                refreshPrefabs();
+                if (replaceScene(json, selectedUuids())) commitEdit();
             } else
                 error("Apply failed: " + message);
         }
         ImGui::EndDisabled();
-        ui::hint("Write these overrides to the prefab file");
+        ui::hint("Write these overrides and added children to the prefab file");
         const std::string label = std::to_string(count) + (count == 1 ? " override" : " overrides") + "###overrides";
         if (count && ImGui::TreeNodeEx(label.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth)) {
             for (size_t i = 0; i < changes.size(); ++i) {
