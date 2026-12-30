@@ -3,6 +3,7 @@
 #include "Audio.hpp"
 #include "EditorGUI.hpp"
 #include "Input.hpp"
+#include "Navigation.hpp"
 #include "Network.hpp"
 #include "Physics.hpp"
 #include "Renderer3D.hpp"
@@ -67,6 +68,7 @@ public:
     Network&    network() { return *network_; }
     Input&      input() { return input_; }     // polled before every onUpdate
     Physics&    physics() { return physics_; } // stepped by GameRuntime
+    Navigation& navigation() { return navigation_; }
     Audio&      audio() { return *audio_; }
     // Shows text for one frame, with `at` from 0,0 (top left) to 1,1. Text
     // grows away from the nearest edge. Needs config.gui or config.editor.
@@ -127,6 +129,7 @@ private:
     std::unique_ptr<Network>    network_;
     Input input_;
     Physics physics_;
+    Navigation navigation_;
     std::vector<Text> texts_;
     bool running_ = false, paused_ = false;
     std::chrono::steady_clock::time_point lastTime_;

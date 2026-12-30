@@ -57,6 +57,7 @@ void GameRuntime::start() {
     remaining_ = 0;
     steps_ = 0;
     app_.physics().reset();
+    app_.navigation().reset();
     app_.input().reset();
     app_.session().clear();
     app_.pendingScene_.clear();
@@ -100,6 +101,7 @@ void GameRuntime::update(float dt) {
         ++steps_;
         app_.input().beginFixed();
         scripts_.fixedUpdate(scene, fixedStep);
+        app_.navigation().update(scene, fixedStep);
         physics.step(scene, fixedStep);
         dispatchContacts();
         emit(scene, fixedStep);
@@ -130,6 +132,7 @@ void GameRuntime::switchScene() {
     app_.texts_.clear();
     app_.window().setCursorCaptured(false);
     app_.physics().reset();
+    app_.navigation().reset();
     app_.input().reset();
     scripts_.instantiate(app_.scene());
     trace("scene", file);
@@ -139,6 +142,7 @@ void GameRuntime::switchScene() {
 void GameRuntime::stop() {
     app_.audio().stopAll(app_.scene());
     app_.physics().reset();
+    app_.navigation().reset();
     app_.pendingScene_.clear();
     app_.session().clear();
 }

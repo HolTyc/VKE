@@ -242,6 +242,11 @@ public:
             if (auto* b = e->get<RigidBodyComponent>()) {
                 item["velocity"] = vector(b->velocity);
                 item["grounded"] = b->grounded;
+                if (auto* ground = scene().findByUuid(b->ground)) item["ground"] = ground->name;
+            }
+            if (auto* agent = e->get<NavAgentComponent>()) {
+                constexpr const char* states[]{"idle", "moving", "arrived", "no path"};
+                item["navigation"] = {{"state", states[int(agent->state)]}, {"problem", agent->problem}};
             }
             if (auto* c = e->get<ScriptComponent>())
                 for (auto& slot : c->slots) {

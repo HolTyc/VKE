@@ -51,6 +51,7 @@ void components(Visit visit) {
     visit.template operator()<ColliderComponent>("collider", "Collider", "Collision or trigger volume.");
     visit.template operator()<RigidBodyComponent>("rigidBody", "Rigid Body", "Moves during fixed physics steps.");
     visit.template operator()<CharacterComponent>("character", "Character", "Lets a rigid body climb steps and slopes and ride platforms.");
+    visit.template operator()<NavAgentComponent>("navAgent", "Nav Agent", "Walks through the level to a target.");
     visit.template operator()<AudioSourceComponent>("audio", "Audio Source", "Plays a sound, optionally in space.");
 }
 
@@ -168,6 +169,13 @@ inline void each(CharacterComponent& c, auto visit) {
     visit(Field{"stepHeight", "Step Height", "Highest step it climbs, up to half its collider's height.",
                 {.unit = "units", .min = 0, .step = .01f}}, c.stepHeight);
     visit(Field{"maxSlope", "Max Slope", "Steepest ground it stands on.", {"degrees", 0, 89, .5f}}, c.maxSlope);
+}
+
+inline void each(NavAgentComponent& c, auto visit) {
+    visit(Field{"target", "Target", "Entity to follow. Scripts can also call go(place)."}, c.target);
+    visit(Field{"speed", "Speed", "Walking speed.", {"units/s", 0}}, c.speed);
+    visit(Field{"turnSpeed", "Turn Speed", "How quickly it faces its way, zero never turns it.", {"degrees/s", 0, unlimited, 5}}, c.turnSpeed);
+    visit(Field{"stopDistance", "Stop Distance", "Distance from the goal at which it has arrived.", {"units", 0}}, c.stopDistance);
 }
 
 inline void each(AudioSourceComponent& c, auto visit) {

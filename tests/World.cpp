@@ -5,6 +5,7 @@
 #include "scene/Shapes.hpp"
 
 #include <vke/File.hpp>
+#include <vke/Navigation.hpp>
 #include <vke/Physics.hpp>
 #include <vke/Portal.hpp>
 #include <vke/Scene.hpp>
@@ -656,6 +657,155 @@ void characters() {
     walkThroughPortals();
     flatCharacters();
 }
+// ----------------------------------------------------------------- navigation
+
+using State = NavAgentComponent::State;
+
+// A wall with a way around it, stairs to a platform, and an island behind a gap.
+void obstacles(World& w) {
+    w.block("Ground", {0, -.5f, 0}, {24, 1, 16});
+    w.block("Wall", {-4, 1.5f, -2}, {.3f, 3, 12});
+    for (int i = 0; i < 8; ++i) w.block("Step", {2 + .35f * i, .125f * (i + 1), -4}, {.35f, .25f * (i + 1), 3});
+    w.block("Platform", {8, 1, -4}, {6.65f, 2, 4});
+    w.block("Island", {18, -.5f, 0}, {6, 1, 16});
+    w.block("Pillar", {-8, 1.5f, 4}, {1, 3, 1}, {0, 30, 0});
+}
+Entity& agent(World& w, vec3 at) {
+    auto& e = walker(w, at);
+    e.add<NavAgentComponent>();
+    return e;
+}
+void travel(World& w, Navigation& nav, float seconds, const std::function<void()>& each = [] {}) {
+    w.run(seconds, [&] {
+        each();
+        nav.update(w.scene, step);
+    });
+}
+
+void navigation() {
+    const vec3 start(-10, .1f, -4), top(9, 2.1f, -4), island(18, .1f, 0);
+    {
+        World w;
+        obstacles(w);
+        Navigation nav;
+        const auto way = nav.find(w.scene, start, top);
+        check(way && way.points.size() > 3 && near(way.points.back().y, 2, .01f), "Find the way up");
+        // Around the end of the wall at z = 4, not through it.
+        bool around = false;
+        for (size_t i = 0; i + 1 < way.points.size(); ++i) {
+            const vec3 a = way.points[i], b = way.points[i + 1];
+            if ((a.x + 4) * (b.x + 4) >= 0) continue;
+            around = glm::mix(a.z, b.z, (-4 - a.x) / (b.x - a.x)) > 4.3f;
+        }
+        check(around && way.length > 24 && way.length < 30, "around the wall and up the stairs");
+        const auto none = nav.find(w.scene, start, island);
+        check(!none && none.points.empty() && !none.problem.empty() && none.nearest.x > 11.3f, "No way over a gap");
+        check(!nav.find(w.scene, start, {0, 30, 0}).found && !nav.find(w.scene, start, {60, 0, 0}).found, "nor to nowhere");
+        check(!nav.find(w.scene, start, top, {.4f, 1.8f, .2f, 45}).found, "nor up steps that are too high");
+        check(!nav.find(w.scene, start, top, {1.7f, 1.8f, .35f, 45}).found, "nor for someone too wide");
+        for (int i = 0; i < 20; ++i) {
+            Navigation again;
+            if (i % 2) again.find(w.scene, top, {-10, 0, 7}); // other questions first
+            check(again.find(w.scene, start, top).points == way.points, "The same way every time");
+        }
+        w.block("Bridge", {13.5f, -.1f, 5}, {4, .2f, 1.2f});
+        const auto over = nav.find(w.scene, start, island);
+        check(over.found, "Notice a new bridge");
+        for (const vec3& p : over.points)
+            check(p.x < 12 || p.x > 15 || std::abs(p.z - 5) < .6f, "and use it");
+    }
+    {
+        // Low ceilings, slopes and level meshes.
+        World w;
+        Model m;
+        m.quad({-10, 0, -10}, {-10, 0, 10}, {0, 0, 10}, {0, 0, -10});
+        m.quad({0, 0, -10}, {0, 0, 0}, {6, 4, 0}, {6, 4, -10});   // 34 degrees
+        m.quad({0, 0, 0}, {0, 0, 10}, {3, 4, 10}, {3, 4, 0});     // 53 degrees
+        m.quad({3, 4, 0}, {3, 4, 10}, {12, 4, 10}, {12, 4, 0});
+        m.quad({6, 4, -10}, {6, 4, 0}, {12, 4, 0}, {12, 4, -10});
+        m.quad({6, 4, 0}, {6, 0, 0}, {3, 0, 0}, {3, 4, 0});
+        level(w, m.save("hill.obj"));
+        Navigation nav;
+        const auto way = nav.find(w.scene, {-5, 0, 5}, {5, 4, 5});
+        check(way.found, "Find the slope that is not too steep");
+        for (size_t i = 0; i + 1 < way.points.size(); ++i)
+            for (float t = 0; t < 1; t += .05f) {
+                const vec3 p = glm::mix(way.points[i], way.points[i + 1], t);
+                check(p.x < .3f || p.x > 5.7f || p.z < .1f || p.x > 2.9f, "and stay on it");
+            }
+        w.block("Roof", {3, 3.75f, -5}, {4, .2f, 10}, {0, 0, 33.7f});
+        check(!nav.find(w.scene, {-5, 0, 5}, {5, 4, 5}).found, "Not where the ceiling is too low");
+        check(nav.find(w.scene, {-5, 0, 5}, {5, 4, 5}, {.4f, 1.2f, .35f, 45}).found, "except for a child");
+    }
+    for (const float speed : {2.f, 5.f, 12.f}) {
+        // Really walk there.
+        World w;
+        obstacles(w);
+        Navigation nav;
+        auto& e = agent(w, start + vec3(0, 1, 0));
+        auto& n = *e.get<NavAgentComponent>();
+        n.speed = speed;
+        n.stopDistance = .1f;
+        n.go(top);
+        float seconds = 0;
+        for (; seconds < 40 && n.state != State::Arrived; seconds += step) travel(w, nav, step);
+        const vec3 p = e.transform().position;
+        check(n.state == State::Arrived && near(p.x, 9, .11f) && near(p.z, -4, .11f) && near(p.y, 2.9f, .02f), "Arrive");
+        check(seconds < 28 / speed + 1, "without detours");
+        travel(w, nav, .5f);
+        check(glm::length(e.transform().position - p) < .01f, "and stay there");
+        n.go(island);
+        travel(w, nav, 1);
+        check(n.state == State::NoPath && !n.problem.empty() && glm::length(e.transform().position - p) < .01f,
+              "Say that there is no way, and stay");
+        w.block("Bridge", {13.5f, -.1f, 5}, {4, .2f, 1.2f});
+        travel(w, nav, 40 / speed + 2);
+        check(n.state == State::Arrived && e.transform().position.x > 15, "Go as soon as there is one");
+    }
+    {
+        // An enemy after a player who runs around the wall.
+        World w;
+        obstacles(w);
+        Navigation nav;
+        auto& player = w.scene.createEntity("Player");
+        player.transform().position = {-10, 1, 6};
+        auto& e = agent(w, {-1, 1, -6});
+        auto& n = *e.get<NavAgentComponent>();
+        n.stopDistance = 1;
+        n.follow(player.uuid());
+        float time = 0;
+        travel(w, nav, 9, [&] {
+            time += step;
+            player.transform().position = {-10 + 2 * std::sin(time), 1, 6 - time};
+        });
+        const vec3 d = player.transform().position - e.transform().position;
+        check(glm::length(d) < 1.2f && e.transform().position.x < -5, "Follow someone who moves");
+        const vec3 forward = e.transform().forward();
+        check(glm::dot(glm::normalize(vec3(d.x, 0, d.z)), forward) > .8f, "and face them");
+        w.scene.destroyEntity(player.id());
+        travel(w, nav, .5f);
+        check(n.state == State::Idle && glm::length(rb(e).velocity) < .01f, "Stop when they are gone");
+    }
+    {
+        // The whole ground of a small level.
+        World w;
+        obstacles(w);
+        for (int i = 0; i < 200; ++i)
+            w.block("Crate", {std::sin(i * 2.4f) * 14 - 30, .5f, std::cos(i * 1.7f) * 14}, vec3(1), {0, i * 17.f, 0});
+        w.block("Yard", {-28, -.5f, 0}, {32, 1, 32});
+        w.block("Unreachable", {-30, 8, 0}, {4, 1, 4});
+        Navigation nav;
+        const auto before = std::chrono::steady_clock::now();
+        const auto none = nav.find(w.scene, start, {-30, 8.6f, 0});
+        const float all = std::chrono::duration<float>(std::chrono::steady_clock::now() - before).count();
+        check(!none.found, "Search everywhere");
+        const auto again = std::chrono::steady_clock::now();
+        nav.find(w.scene, {-40, 0, 14}, top);
+        const float one = std::chrono::duration<float>(std::chrono::steady_clock::now() - again).count();
+        std::cerr << "ground of 40 x 32 and 24 x 16 units, 218 colliders: " << all * 1000 << " ms, then " << one * 1000 << " ms for a path\n";
+        check(all < 1 && one < .2f, "Fast enough for the start of a level");
+    }
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -663,7 +813,7 @@ int main(int argc, char** argv) {
     char pattern[] = "/tmp/vke-world-XXXXXX";
     scratch = ::mkdtemp(pattern);
     const std::pair<const char*, void (*)()> suites[] = {
-        {"callbacks", callbacks}, {"shapes", shapesSuite}, {"characters", characters}};
+        {"callbacks", callbacks}, {"shapes", shapesSuite}, {"characters", characters}, {"navigation", navigation}};
     for (const auto& [name, run] : suites)
         if (suite.empty() || suite == name) run();
     fs::remove_all(scratch);

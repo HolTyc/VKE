@@ -7,6 +7,7 @@
 #include "Audio.hpp"
 #include "Entity.hpp"
 #include "Input.hpp"
+#include "Navigation.hpp"
 #include "Physics.hpp"
 #include "Portal.hpp"
 #include "Scene.hpp"
@@ -86,6 +87,7 @@ public:
     Network&    network() const;            // multiplayer, see vke/Network.hpp
     Input&      input() const;              // named actions: input().pressed("jump")
     Physics&    physics() const;
+    Navigation& navigation() const;         // ways through the level: navigation().find(...)
     Audio&      audio() const;              // audio().play("assets/hit.wav")
     // The rigid body that moves this entity: its own or the nearest above it.
     RigidBodyComponent* body() const;

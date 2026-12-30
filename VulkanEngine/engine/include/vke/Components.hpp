@@ -277,6 +277,31 @@ struct CharacterComponent : Component {
     float maxSlope   = 45.0f;   // degrees, steeper ground makes it slide
 };
 
+// Walks along the ground to a place or after an entity. Works on a rigid body
+// with a collider, best with a CharacterComponent. See vke/Navigation.hpp.
+struct NavAgentComponent : Component {
+    enum class State { Idle, Moving, Arrived, NoPath };
+
+    float speed = 3.5f;
+    float turnSpeed = 540.0f;   // degrees per second towards its way, 0 = never turns
+    float stopDistance = 0.5f;  // from the goal, sideways
+    uint64_t target = 0;        // uuid of an entity to follow
+
+    void go(const glm::vec3& place) { stop(), destination = place, going = true, state = State::Moving; }
+    void follow(uint64_t entity) { stop(), target = entity, state = State::Moving; }
+    void stop() { target = 0, going = false, level = 0, state = State::Idle, path.clear(), problem.clear(); }
+
+    // Runtime only.
+    State state = State::Idle;
+    std::string problem;         // why there is no path
+    std::vector<glm::vec3> path; // corners on the ground
+    size_t corner = 0;           // the one it walks to
+    glm::vec3 destination{0.0f}, planned{0.0f};
+    bool going = false, halt = false;
+    uint64_t level = 0;          // for which version of the level it looked for a path
+    float age = 0;               // and how many seconds ago
+};
+
 // An opening in a wall that leads to another portal, in 3D scenes. It shows
 // the view from there, and rigid bodies pass through it. See Portal.hpp for
 // how to place one. The wall needs no hole.
