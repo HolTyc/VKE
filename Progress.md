@@ -76,7 +76,11 @@ Acceptance checks of the plan, now automated in `tests/Cli.cpp`:
 | 5 | Fixed. Packages show ř, ě, č, ž and the other European, Greek and Cyrillic letters. |
 | 8 | Codex had fixed it. Confirmed by packaging into another folder. |
 | 11 | Fixed. Stop restores ambient light, background, post-process values and portal depth. |
-| 1, 3, 4, 6, 7, 9, 10 | With the subagents |
+| 3 | Fixed with phase 5. |
+| 6 | Fixed. A missing or broken shader is reported in the editor, player and tool, and `basic` is used. |
+| 9 | Fixed. Images in `.glb` files are decoded as sRGB, so textured models look darker than before. |
+| 10 | Fixed. STEP keys jump. |
+| 1, 4, 7 | With the physics subagent |
 
 ### Phase 5 · Multiplayer, merged at 10:52
 
@@ -88,3 +92,22 @@ Made by a subagent, reviewed and merged. All 30 tests pass on `main`.
 - New template **Firefly Pond**: 2D, menu, 2 players, rematch, three tests.
 - Moebius bug 3: an exception in a script stops only that script and is reported with script, entity and hook.
 - Not tested: two physical computers, the rendezvous server with the new protocol version, more than three players.
+
+### Phase 7 · Rendering and animation, merged at 11:00
+
+Made by a subagent, reviewed and merged. All 31 tests pass. The portal template and Moebius look the same as before, apart from smoother edges.
+
+- Base color and normal textures and several materials from `.glb` files.
+- Shadows from the first sun and the four nearest spot lights, also through portals. They are off until a light has `"shadows": true`, so old scenes do not change. Three 3D templates turn them on.
+- 4x anti-aliasing, transparent materials sorted by distance, particles in 3D.
+- Out-of-view objects are skipped, copies are drawn together, and each object gets the 8 lights that matter most to it. 2000 meshes with shadows at 1920x1080 take 1.6 ms per frame on the RTX 5070 and 4.5 ms on the Radeon 780M. The goal was 16.7 ms.
+- Animation clips blend. A scene can hold a table of states such as idle, run and jump.
+- No Vulkan validation messages in the rendering tests, the portal template and a complete automatic run of Moebius.
+- Not included: shadows from point lights, metal, roughness and glow maps, turning single bones. Old custom shaders cast shadows but do not receive them.
+
+### Phase 6 · Games made by agents
+
+Fresh agents make games from one-page descriptions with nothing but a new project and the `vke` tool. They note every gap in the game's `ENGINE_REQUESTS.md`. Gaps in the documentation get fixed, wishes for features stay there for the owner to decide.
+
+- Lantern Moth (2D) and Snow Fort (2 to 4 players): in progress.
+- Fixed so far: a complete post-process example, how scripts and playtests share values, `session()` in playtests.
