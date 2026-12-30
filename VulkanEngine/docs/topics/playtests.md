@@ -21,7 +21,7 @@ vke test                    # check, build, then every test
 vke test PlayerReachesPlatform --json
 ```
 
-- `entity(name)`, `scene()`, `time()`, `input()` and `app()` give access to the running game. A missing entity fails the test.
+- `entity(name)`, `scene()`, `session()`, `time()`, `input()` and `app()` give access to the running game. Scripts publish values for tests with `session().set("glow", glow)`. A missing entity fails the test.
 - A failed `expect` reports your text, the time, the positions of the entities the test asked for, and a picture.
 - Runs are repeatable: fixed steps, fixed seed, repeatable ids. Use `vke::random()` in scripts, never the clock or `rand()`.
 - Play with the same input a person has. A test that moves the player directly proves nothing.

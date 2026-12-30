@@ -75,6 +75,7 @@ public:
     Application& app() override { return *this; }
     Scene& scene() override { return Application::scene(); }
     Input& input() override { return Application::input(); }
+    Session& session() override { return Application::session(); }
     Network& network() override { return Application::network(); }
     int player() const override { return request_.value("player", 0); }
     int players() const { return request_.value("players", 1); }

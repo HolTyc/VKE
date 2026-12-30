@@ -28,6 +28,7 @@ struct TestDriver {
     virtual Application& app() = 0;
     virtual Scene& scene() = 0;
     virtual Input& input() = 0;
+    virtual Session& session() = 0;
     virtual Network& network() = 0;
     virtual void disconnect(bool announce) = 0;
 };
@@ -74,6 +75,7 @@ public:
     Scene& scene() { return driver_.scene(); }
     Application& app() { return driver_.app(); }
     Input& input() { return driver_.input(); }
+    Session& session() { return driver_.session(); } // values that scripts share
     Network& network() { return driver_.network(); }
     int player() const { return driver_.player(); } // zero-based
     float time() const { return driver_.time(); }

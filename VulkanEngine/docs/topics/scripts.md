@@ -43,6 +43,19 @@ Attach it with `"scripts": [{"type": "Patrol", "props": {"speed": 3}}]`. `VKE_SC
 
 Other hooks: `onCollisionEnter(const vke::Collision&)`, `onCollisionExit`, `onTriggerExit`, `onTeleport`, `onDestroy`.
 
+## Sharing values
+
+`get<MyScript>()` does not work, since a script is not a component. Let the script that owns a value publish it, and others read it:
+
+```cpp
+session().set("glow", 0.8f);                    // in the moth's onUpdate
+const float glow = session().get("glow", 1.f);  // in the HUD, the gate, or a playtest
+```
+
+Clear values that belong to one level in `onStart`, because `session()` survives a scene change. For more than a few values use a struct in `scripts/Game.hpp`, for example `inline State state;` in a namespace. Playtests are a separate library and cannot see that struct, but they can read `session()`.
+
+## Good to know
+
 - Keep the `id()` or an `EntityRef`, never a pointer, from one frame to the next. Entities can be destroyed.
 - Multiply by `dt` whatever changes in `onUpdate`.
 - `vke build` reports errors with file and line. A crash in `vke play` or `vke test` names the script, hook, entity and line.
