@@ -10,6 +10,7 @@
 #include <vke/SceneSerializer.hpp>
 #include <vke/ScriptHost.hpp>
 #include <vke/ScriptSchema.hpp>
+#include <vke/Senses.hpp>
 #include <vke/Test.hpp>
 #include <imgui.h>
 #include <imgui_impl_vulkan.h>
@@ -197,8 +198,10 @@ public:
         if (request_.contains("out") && request_.at("mode") == "shot") out = request_.at("out").get<std::string>();
         const std::string view = request_.value("view", "");
         auto capture = [&](const fs::path& path, const std::string& angle) {
-            tools::picture(*this, path, request_.value("entity", ""), angle);
-            shots_.push_back({{"time", time()}, {"file", path.string()}, {"view", angle}});
+            json info = tools::picture(*this, path, {request_.value("entity", ""), angle, request_.value("cut", json()),
+                                                     request_.value("ids", false)});
+            info.update({{"time", time()}, {"file", path.string()}, {"view", angle}});
+            shots_.push_back(std::move(info));
         };
         if (view == "all") {
             for (const std::string angle : {"front", "side", "top"})
@@ -231,6 +234,21 @@ public:
         if (duration < ticks_) throw std::runtime_error("An event occurs after duration");
         run(float(duration - ticks_) / 60);
         if (request_.at("mode") == "shot") shot("scene");
+    }
+
+    json ask() {
+        load(request_.value("scene", ""));
+        run(request_.at("duration").get<float>());
+        scene().forEach<MeshRendererComponent>([](Entity&, MeshRendererComponent& mr) {
+            if (mr.mesh) mr.meshSource = mr.mesh->source; // scripts may have changed it
+        });
+        scene().forEach<ScriptComponent>([&](Entity&, ScriptComponent& sc) {
+            for (auto& slot : sc.slots) scripts_.captureProps(slot);
+        });
+        json answer = vke::ask(scene(), request_.at("question"));
+        if (!answer.contains("ok")) answer["ok"] = true;
+        answer["time"] = time();
+        return answer;
     }
 
     json report(const std::string& error) {
@@ -303,6 +321,7 @@ json execute(const json& request) {
     config.height = std::clamp(request.value("height", 540), 64, 4096);
     Game game(config, settings, request);
     game.start();
+    if (mode == "ask") return game.ask();
     try {
         if (mode == "probe") {
             game.load({});

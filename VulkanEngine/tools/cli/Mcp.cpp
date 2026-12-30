@@ -20,7 +20,12 @@ const Tool catalog[] = {
     {"scene list", "Outline entities in a scene", "", "scene"},
     {"scene get", "Read entities by names or hexadecimal IDs", "entities", "scene"},
     {"scene edit", "Atomically apply an array of entity edits", "changes!", "scene"},
-    {"shot", "Capture a PNG of a scene or entity", "", "scene entity view at width height input debug seed timeout"},
+    {"shot", "Capture a PNG of a scene or entity. ids gives each entity a flat color and lists them", "", "scene entity view cut ids at width height input debug seed timeout"},
+    {"ask distance", "Distance between two entities: centers, gap between the surfaces, direction, and what is between them", "entities!", "scene at timeout"},
+    {"ask size", "Size, bounds and collider size of an entity with its children", "entity!", "scene at timeout"},
+    {"ask below", "What is below an entity or a place 'x,y,z', and how far", "entity!", "scene at timeout"},
+    {"ask visible", "What is visible from the camera, an entity or a place 'x,y,z', and what hides the rest", "entity", "scene at timeout"},
+    {"level", "Find mistakes in a 3D level: floating or overlapping objects, places the player cannot reach, gaps that are too wide", "", "scene player speed jump at timeout"},
     {"play", "Play a JSON timeline and return events, state and pictures", "", "scene input duration debug seed timeout"},
     {"test", "Run project playtests", "name", "debug seed timeout delay loss"},
     {"task begin", "Begin an undoable group of file changes", "title!", "copy"},
@@ -67,8 +72,9 @@ json schema(const Tool& tool) {
         if (key == "changes" || key == "entities" || key == "position") {
             property = {{"type","array"}, {"items", {{"type", key == "changes" ? "object" :
                                                                key == "entities" ? "string" : "number"}}}};
-        } else if (key == "debug" || key == "copy") property = {{"type","boolean"}};
-        else if (key == "duration" || key == "at" || key == "timeout" || key == "delay" || key == "loss")
+        } else if (key == "debug" || key == "copy" || key == "ids") property = {{"type","boolean"}};
+        else if (key == "duration" || key == "at" || key == "timeout" || key == "delay" || key == "loss" ||
+                 key == "speed" || key == "jump")
             property = {{"type","number"}};
         else if (key == "width" || key == "height" || key == "seed") property = {{"type","integer"}};
         else property = {{"type","string"}};

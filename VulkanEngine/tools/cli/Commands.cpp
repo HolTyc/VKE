@@ -4,8 +4,11 @@
 #include "Project.hpp"
 #include <vke/File.hpp>
 #include <vke/GameProcess.hpp>
+#include <vke/Scene.hpp>
 #include <vke/SceneEdit.hpp>
+#include <vke/SceneSerializer.hpp>
 #include <vke/Schema.hpp>
+#include <vke/Senses.hpp>
 #include <vke/Tasks.hpp>
 
 #include <cmath>
@@ -20,7 +23,9 @@ constexpr auto usage = R"(vke [--project DIR] COMMAND [--json]
   check | build                           validate or compile project code
   schema [COMPONENT|SCRIPT] | docs [TOPIC]
   scene list | get [NAME|ID ...] | edit JSON   [--scene scenes/main.scene]
-  shot [--at SEC] [--entity NAME] [--view front|side|top|all] [--out FILE.png]
+  shot [--at SEC] [--entity NAME] [--view front|side|top|all] [--cut off|N] [--ids] [--out FILE.png]
+  ask distance A B | size A | below A|X,Y,Z | visible [A|X,Y,Z]   [--at SEC]
+  level [--player NAME] [--speed N] [--jump HEIGHT] [--at SEC]    find mistakes in a 3D level
   play [--input TIMELINE.json] [--duration SEC] [--seed N] [--debug]
   test [NAME] [--timeout SEC]             run native C++ playtests
   task begin TITLE [--copy] | end | list | undo [ID]
@@ -41,7 +46,7 @@ struct Options {
             if (key == "--json") continue;
             key.erase(0, 2);
             if (flags.contains(key)) throw Usage("Duplicate option --" + key);
-            if (key == "copy" || key == "debug" || key == "help") flags[key] = "true";
+            if (key == "copy" || key == "debug" || key == "help" || key == "ids") flags[key] = "true";
             else {
                 if (++i == args.size() || args[i].starts_with("--")) throw Usage("Missing value after --" + key);
                 flags[key] = args[i];
@@ -99,6 +104,36 @@ json docs(std::string topic) {
     return {{"topic", topic}, {"text", topics.at(topic)}};
 }
 
+// "Player", an id, or a place as "1,2,3".
+json subject(const std::string& word) {
+    float v[3];
+    int used = 0;
+    if (std::sscanf(word.c_str(), "%f,%f,%f%n", v, v + 1, v + 2, &used) == 3 && size_t(used) == word.size())
+        return json::array({v[0], v[1], v[2]});
+    return word;
+}
+
+// Reads the scene file. With a time, plays the game until then first.
+json askScene(const fs::path& root, const Options& op, json question, double timeout) {
+    if (op.flags.contains("at")) {
+        json request{{"mode", "ask"}, {"question", question}, {"duration", op.number("at", 0, 3600)}};
+        if (op.flags.contains("scene")) request["scene"] = op.get("scene");
+        auto compiled = build(root, false, timeout);
+        if (!compiled.at("ok")) return compiled;
+        if (compiled.contains("library")) request["library"] = compiled.at("library");
+        return vke::runGame(root, request, timeout);
+    }
+    Project project;
+    std::string error;
+    if (!Project::load(root, project, error)) throw std::runtime_error(error);
+    vke::Scene scene;
+    scene.is2D = project.is2D;
+    vke::SceneSerializer io(scene, root);
+    const auto file = op.get("scene", project.mainScene);
+    if (!io.loadFromFile(root / file, error)) throw std::runtime_error(file + ": " + error);
+    return vke::ask(scene, question);
+}
+
 json projectTest(const fs::path& root, double timeout) {
     return test(root, "", json::object(), timeout);
 }
@@ -141,7 +176,7 @@ json run(const Options& op, const fs::path& dir) {
         if (scripts.contains(sub)) return {{"name", sub}, {"schema", scripts.at(sub)}};
         throw Usage("Unknown component or script " + sub);
     }
-    const std::set<std::string> operations{"check","build","test","play","shot","status","lock","unlock",
+    const std::set<std::string> operations{"ask","level","check","build","test","play","shot","status","lock","unlock",
                                            "note","art","scene","task","package"};
     if (!operations.contains(command)) throw Usage("Unknown command " + command + ". Run vke --help");
     if (!project) throw std::runtime_error("Cannot find project.json in " + root.string() + ". Use --project DIR");
@@ -150,6 +185,23 @@ json run(const Options& op, const fs::path& dir) {
         auto result = build(root, command == "check", seconds, true);
         result.erase("scripts");
         return result;
+    }
+    if (command == "ask") {
+        op.require(2, 4, {"scene", "at", "timeout"});
+        json question{{"ask", sub}};
+        if (sub == "distance") { op.require(4, 4, {"scene", "at", "timeout"}); question["entities"] = {op.arg(2), op.arg(3)}; }
+        else if (sub == "size" || sub == "below") { op.require(3, 3, {"scene", "at", "timeout"}); question["entity"] = subject(op.arg(2)); }
+        else if (sub != "visible") throw Usage("Ask for distance, size, below or visible");
+        else if (!op.arg(2).empty()) question["entity"] = subject(op.arg(2));
+        return askScene(root, op, question, seconds);
+    }
+    if (command == "level") {
+        op.require(1, 1, {"scene", "at", "timeout", "player", "speed", "jump"});
+        json question{{"ask", "level"}};
+        if (op.flags.contains("player")) question["player"] = op.get("player");
+        if (op.flags.contains("speed")) question["speed"] = op.number("speed", .1, 1000);
+        if (op.flags.contains("jump")) question["jump"] = op.number("jump", 0, 100);
+        return askScene(root, op, question, seconds);
     }
     if (command == "task") {
         if (sub == "begin") { op.require(3, 3, {"copy"}); return vke::tasks::begin(root, op.arg(2), op.flags.contains("copy")); }
@@ -217,7 +269,7 @@ json run(const Options& op, const fs::path& dir) {
         if (op.flags.contains("loss")) options["loss"] = op.number("loss", 0, 100);
         return test(root, sub, options, seconds);
     }
-    op.require(1, 1, {"input","scene","entity","debug","seed","timeout","duration","at","out","view","width","height"});
+    op.require(1, 1, {"input","scene","entity","debug","seed","timeout","duration","at","out","view","cut","ids","width","height"});
     if (op.flags.contains("input")) {
         auto timeline = read(dir / op.get("input"));
         if (timeline.is_array()) options["events"] = timeline;
@@ -231,6 +283,8 @@ json run(const Options& op, const fs::path& dir) {
     }
     for (const auto& key : {"entity", "scene", "view"})
         if (op.flags.contains(key)) options[key] = op.get(key);
+    if (op.flags.contains("ids")) options["ids"] = true;
+    if (op.flags.contains("cut")) options["cut"] = op.get("cut") == "off" ? json(false) : json(op.number("cut", -1e6, 1e6));
     for (const auto& key : {"width", "height"})
         if (op.flags.contains(key)) options[key] = int(op.number(key, 64, 4096));
     for (const auto& key : {"duration", "at"})
@@ -271,11 +325,17 @@ std::string plain(const json& result) {
         if (d.contains("entity") && d["entity"].is_object()) text << " " << d["entity"].value("name", "");
         text << " " << d.value("path", "") << " " << d.value("message", "") << " " << d.value("suggestion", "") << "\n";
     }
+    if (result.contains("skipped")) for (const auto& s : result.at("skipped")) text << "skipped " << s.get<std::string>() << "\n";
     if (result.contains("tests")) for (const auto& test : result.at("tests"))
         text << (test.at("ok") ? "PASS " : "FAIL ") << test.at("name").get<std::string>()
              << " " << test.value("time", 0.) << "s " << test.value("error", "") << "\n";
     if (result.contains("pictures")) for (const auto& pic : result.at("pictures"))
-        if (pic.contains("file")) text << pic.at("file").get<std::string>() << "\n";
+        if (pic.contains("file")) {
+            text << pic.at("file").get<std::string>() << "\n";
+            if (pic.contains("entities")) for (const auto& e : pic.at("entities"))
+                text << "  " << e.at("color").get<std::string>() << " " << e.at("name").get<std::string>()
+                     << " " << e.at("pixels") << " pixels\n";
+        }
     if (result.contains("ticks"))
         text << result.at("ticks") << " ticks, " << result.at("entities").size() << " entities, "
              << result.at("events").size() << " events, " << result.at("warnings").size() << " warnings\n";
