@@ -109,6 +109,7 @@ public:
         if (!library.empty() && !scripts_.loadLibrary(library, error)) throw std::runtime_error(error);
         setTraceSink([this](std::string_view kind, std::string_view message, const Entity* actor, const Entity* other) {
             if (actor && actor->name == "__CaptureCamera") return;
+            if (kind == "error" && scriptError_.empty()) scriptError_ = message;
             if (events_.size() == 50000) {
                 warnings_.push_back("Event limit reached (50000)");
                 events_.push_back({{"kind", "truncated"}, {"time", time()}});
@@ -146,8 +147,13 @@ public:
             // Exercise constructors of classes without a scene attachment too.
             (void)scriptSchema(scripts_);
         }
-        runtime_.start();
+        runtime_.start(local.generic_string());
         playing_ = true;
+        checkScripts();
+    }
+    // An exception stops only one script in a game, but the whole playtest.
+    void checkScripts() const {
+        if (!scriptError_.empty()) throw std::runtime_error(scriptError_);
     }
 
     void set(const std::string& key, float value, bool pulse) override {
@@ -199,6 +205,7 @@ public:
         ++ticks_;
         detail::workerTime(time());
         if (!step(GameRuntime::fixedStep, false)) throw std::runtime_error("Game closed during playtest");
+        checkScripts();
         for (const auto& key : pulses_) held_.erase(key);
         pulses_.clear();
         return true;
@@ -285,6 +292,7 @@ private:
     net::LockstepTransport* transport_ = nullptr; // owned by the network
     std::map<std::string, float> held_;
     std::set<std::string> pulses_;
+    std::string scriptError_;
     json events_ = json::array(), shots_ = json::array(), warnings_ = json::array();
 };
 

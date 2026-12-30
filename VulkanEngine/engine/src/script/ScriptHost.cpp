@@ -15,6 +15,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <span>
 #include <sstream>
 #include <thread>
 #include <utility>
@@ -38,6 +39,45 @@ std::string includeFlags() {
     for (std::string dir; std::getline(dirs, dir, ':');)
         if (!dir.empty() && dir.find('$') == std::string::npos) flags += " -I" + shellQuoted(dir);
     return flags;
+}
+
+// What went wrong, or "" if nothing did.
+template <class F>
+std::string attempt(F&& run) {
+    try {
+        run();
+        return {};
+    } catch (const std::exception& e) {
+        return *e.what() ? e.what() : "unknown exception";
+    } catch (...) {
+        return "unknown exception";
+    }
+}
+
+// Every hook runs through here. An exception stops only this script and is
+// reported with the place it came from.
+template <class F>
+void call(Entity& entity, ScriptComponent& scripts, size_t slot, const char* hook, F&& run) {
+    // From the library, since the hook may destroy or move the slot.
+    const char* type = scripts.slots[slot].desc->name;
+    detail::ScriptCall context(type, hook, &entity);
+    const std::string problem = attempt([&] { run(*scripts.slots[slot].instance); });
+    if (problem.empty()) return;
+    scripts.slots[slot].failed = true;
+    detail::reportError(std::string(type) + "." + hook + " on " + entity.name + " failed: " + problem +
+                        ". The script is stopped.", &entity);
+}
+
+bool construct(ScriptSlot& slot, const ScriptClassDesc* desc, const Entity* entity) {
+    detail::ScriptCall context(desc->name, "constructor", entity, desc->file, desc->line);
+    const std::string problem = attempt([&] {
+        slot.instance = std::unique_ptr<Script, ScriptDeleter>(desc->create(), ScriptDeleter{desc->destroy});
+        slot.desc = desc;
+    });
+    if (problem.empty()) return true;
+    detail::reportError(std::string("The constructor of ") + desc->name + (entity ? " on " + entity->name : "") +
+                        " failed: " + problem, entity);
+    return false;
 }
 
 bool isSource(const fs::path& p) { return p.extension() == ".cpp"; }
@@ -352,62 +392,75 @@ void ScriptHost::instantiateSlot(Entity& entity, ScriptSlot& slot) {
     const ScriptClassDesc* desc = findClass(slot.type);
     if (!desc) return; // missing class: slot keeps its data, Inspector shows it
 
-    detail::ScriptCall call(desc->name, "constructor", &entity, desc->file, desc->line);
-    Script* raw = desc->create();
-    slot.instance = std::unique_ptr<Script, ScriptDeleter>(raw, ScriptDeleter{desc->destroy});
+    if (!construct(slot, desc, &entity)) {
+        slot.failed = true;
+        return;
+    }
     slot.instance->_bind(app_, scene_, &entity);
     slot.started = false;
     applyProps(slot);
 }
 
+void ScriptSlot::destroyInstance() {
+    if (instance && started) {
+        const Entity& entity = instance->entity();
+        detail::ScriptCall context(desc->name, "onDestroy", &entity);
+        const std::string problem = attempt([&] { instance->onDestroy(); });
+        if (!problem.empty()) detail::reportError(type + ".onDestroy on " + entity.name + " failed: " + problem, &entity);
+    }
+    instance.reset();
+    desc = nullptr;
+    started = failed = false;
+}
+
 void ScriptHost::start(Scene& scene) {
     scene_ = &scene;
     scene.forEach<ScriptComponent>([this](Entity& e, ScriptComponent& sc) {
-        for (size_t i = 0; i < sc.slots.size(); ++i) ready(e, sc.slots[i]);
+        for (size_t i = 0; i < sc.slots.size(); ++i) ready(e, sc, i);
     });
 }
 
-bool ScriptHost::ready(Entity& entity, ScriptSlot& slot) {
-    if (!slot.instance) instantiateSlot(entity, slot);
-    if (slot.instance && !slot.started) {
-        slot.started = true;
-        detail::ScriptCall call(slot.type.c_str(), "onStart", &entity);
-        slot.instance->onStart();
+bool ScriptHost::ready(Entity& entity, ScriptComponent& scripts, size_t slot) {
+    if (scripts.slots[slot].failed) return false;
+    if (!scripts.slots[slot].instance) instantiateSlot(entity, scripts.slots[slot]);
+    if (!scripts.slots[slot].instance) return false;
+    if (!scripts.slots[slot].started) {
+        scripts.slots[slot].started = true;
+        call(entity, scripts, slot, "onStart", [](Script& s) { s.onStart(); });
     }
-    return slot.instance != nullptr;
+    return !scripts.slots[slot].failed;
 }
 
 void ScriptHost::fixedUpdate(Scene& scene, float dt) {
     scene.forEach<ScriptComponent>([this, dt](Entity& e, ScriptComponent& sc) {
         for (size_t i = 0; i < sc.slots.size(); ++i)
-            if (ready(e, sc.slots[i])) {
-                detail::ScriptCall call(sc.slots[i].type.c_str(), "onFixedUpdate", &e);
-                sc.slots[i].instance->onFixedUpdate(dt);
-            }
+            if (ready(e, sc, i)) call(e, sc, i, "onFixedUpdate", [dt](Script& s) { s.onFixedUpdate(dt); });
     });
 }
 
 void ScriptHost::update(Scene& scene, float dt) {
     scene.forEach<ScriptComponent>([this, dt](Entity& e, ScriptComponent& sc) {
         for (size_t i = 0; i < sc.slots.size(); ++i)
-            if (ready(e, sc.slots[i])) {
-                detail::ScriptCall call(sc.slots[i].type.c_str(), "onUpdate", &e);
-                sc.slots[i].instance->onUpdate(dt);
-            }
+            if (ready(e, sc, i)) call(e, sc, i, "onUpdate", [dt](Script& s) { s.onUpdate(dt); });
     });
 }
 
-void ScriptHost::teleported(Entity& self, Entity& entry, Entity& exit) {
-    const uint64_t id = self.uuid();
+template <class F>
+void ScriptHost::notify(uint64_t id, const char* hook, F&& run) {
     for (size_t i = 0;; ++i) { // a script may destroy its entity
         Entity* e = scene_->findByUuid(id);
         auto* sc = e ? e->get<ScriptComponent>() : nullptr;
         if (!sc || i >= sc->slots.size()) return;
-        if (ready(*e, sc->slots[i])) {
-            detail::ScriptCall call(sc->slots[i].type.c_str(), "onTeleport", e);
-            sc->slots[i].instance->onTeleport(entry, exit);
-        }
+        if (ready(*e, *sc, i)) call(*e, *sc, i, hook, run);
     }
+}
+
+void ScriptHost::teleported(Entity& self, Entity& entry, Entity& exit) {
+    notify(self.uuid(), "onTeleport", [&](Script& s) { s.onTeleport(entry, exit); });
+}
+
+void ScriptHost::request(Entity& self, uint8_t player, const std::string& what) {
+    notify(self.uuid(), "onRequest", [&](Script& s) { s.onRequest(player, what); });
 }
 
 void ScriptHost::contact(Entity& self, Entity& other, ContactEvent::Type type, const glm::vec3& normal, float speed) {
@@ -426,103 +479,79 @@ void ScriptHost::contact(Entity& self, Entity& other, ContactEvent::Type type, c
             Entity* partner = scene.findByUuid(with);
             auto* sc = e ? e->get<ScriptComponent>() : nullptr;
             if (!partner || !sc || i >= sc->slots.size()) break;
-            if (!ready(*e, sc->slots[i])) continue;
-            Script& script = *sc->slots[i].instance;
-            auto invoke = [&](const char* name, auto callback) {
-                detail::ScriptCall call(sc->slots[i].type.c_str(), name, e);
-                callback();
-            };
+            if (!ready(*e, *sc, i)) continue;
             switch (type) {
-                case ContactEvent::Type::CollisionEnter: invoke("onCollisionEnter", [&] { script.onCollisionEnter({*partner, normal, speed}); }); break;
-                case ContactEvent::Type::CollisionExit: invoke("onCollisionExit", [&] { script.onCollisionExit(*partner); }); break;
-                case ContactEvent::Type::TriggerEnter: invoke("onTriggerEnter", [&] { script.onTriggerEnter(*partner); }); break;
-                case ContactEvent::Type::TriggerExit: invoke("onTriggerExit", [&] { script.onTriggerExit(*partner); }); break;
+                case ContactEvent::Type::CollisionEnter: call(*e, *sc, i, "onCollisionEnter", [&](Script& s) { s.onCollisionEnter({*partner, normal, speed}); }); break;
+                case ContactEvent::Type::CollisionExit: call(*e, *sc, i, "onCollisionExit", [&](Script& s) { s.onCollisionExit(*partner); }); break;
+                case ContactEvent::Type::TriggerEnter: call(*e, *sc, i, "onTriggerEnter", [&](Script& s) { s.onTriggerEnter(*partner); }); break;
+                case ContactEvent::Type::TriggerExit: call(*e, *sc, i, "onTriggerExit", [&](Script& s) { s.onTriggerExit(*partner); }); break;
             }
         }
     }
 }
 
-void ScriptHost::captureProps(ScriptSlot& slot) const {
-    if (!slot.instance) return; // props already authoritative
-    const ScriptClassDesc* desc = findClass(slot.type);
-    if (!desc) return;
+PropValue ScriptHost::read(const Script& instance, const PropDesc& prop) {
+    const char* mem = reinterpret_cast<const char*>(&instance) + prop.offset;
+    switch (prop.type) {
+        case PropType::Float:  return *reinterpret_cast<const float*>(mem);
+        case PropType::Int:    return *reinterpret_cast<const int*>(mem);
+        case PropType::Bool:   return *reinterpret_cast<const bool*>(mem);
+        case PropType::Vec3:   return *reinterpret_cast<const glm::vec3*>(mem);
+        case PropType::String: return *reinterpret_cast<const std::string*>(mem);
+        case PropType::Entity: return *reinterpret_cast<const EntityRef*>(mem);
+    }
+    return {};
+}
 
+void ScriptHost::write(Script& instance, const PropDesc& prop, const PropValue& value) {
+    char* mem = reinterpret_cast<char*>(&instance) + prop.offset;
+    // Type must still match: members whose type changed since the value was
+    // saved keep their in-class default instead.
+    auto assign = [&]<class T>(T*) {
+        if (auto* v = std::get_if<T>(&value)) *reinterpret_cast<T*>(mem) = *v;
+    };
+    switch (prop.type) {
+        case PropType::Float:
+            // hand-edited scene JSON often writes floats as integers
+            if (auto* i = std::get_if<int>(&value)) *reinterpret_cast<float*>(mem) = static_cast<float>(*i);
+            else assign(static_cast<float*>(nullptr));
+            break;
+        case PropType::Int:    assign(static_cast<int*>(nullptr)); break;
+        case PropType::Bool:   assign(static_cast<bool*>(nullptr)); break;
+        case PropType::Vec3:   assign(static_cast<glm::vec3*>(nullptr)); break;
+        case PropType::String: assign(static_cast<std::string*>(nullptr)); break;
+        case PropType::Entity: assign(static_cast<EntityRef*>(nullptr)); break;
+    }
+}
+
+void ScriptHost::captureProps(ScriptSlot& slot) {
+    if (!slot.instance) return; // props already authoritative
+    const std::span props(slot.desc->props, slot.desc->propCount);
     // A newer editor or a temporarily missing property may still own values
     // we cannot edit. Refresh only those defined by the current class.
     std::erase_if(slot.props, [&](const auto& entry) {
-        for (size_t i = 0; i < desc->propCount; ++i)
-            if (entry.first == desc->props[i].name) return true;
-        return false;
+        return std::any_of(props.begin(), props.end(), [&](const PropDesc& p) { return entry.first == p.name; });
     });
-    const char* base = reinterpret_cast<const char*>(slot.instance.get());
-    for (size_t i = 0; i < desc->propCount; ++i) {
-        const PropDesc& p = desc->props[i];
-        const char* mem = base + p.offset;
-        PropValue value;
-        switch (p.type) {
-            case PropType::Float:  value = *reinterpret_cast<const float*>(mem); break;
-            case PropType::Int:    value = *reinterpret_cast<const int*>(mem); break;
-            case PropType::Bool:   value = *reinterpret_cast<const bool*>(mem); break;
-            case PropType::Vec3:   value = *reinterpret_cast<const glm::vec3*>(mem); break;
-            case PropType::String: value = *reinterpret_cast<const std::string*>(mem); break;
-            case PropType::Entity: value = *reinterpret_cast<const EntityRef*>(mem); break;
-        }
-        slot.props.emplace_back(p.name, std::move(value));
-    }
+    for (const PropDesc& p : props) slot.props.emplace_back(p.name, read(*slot.instance, p));
 }
 
-void ScriptHost::applyProps(ScriptSlot& slot) const {
+void ScriptHost::applyProps(ScriptSlot& slot) {
     if (!slot.instance) return;
-    const ScriptClassDesc* desc = findClass(slot.type);
-    if (!desc) return;
-
-    char* base = reinterpret_cast<char*>(slot.instance.get());
-    for (const auto& [name, value] : slot.props) {
-        for (size_t i = 0; i < desc->propCount; ++i) {
-            const PropDesc& p = desc->props[i];
-            if (name != p.name) continue;
-            char* mem = base + p.offset;
-            // Type must still match — members whose type changed since the
-            // value was saved keep their in-class default instead.
-            switch (p.type) {
-                case PropType::Float:
-                    if (auto* v = std::get_if<float>(&value)) *reinterpret_cast<float*>(mem) = *v;
-                    // hand-edited scene JSON often writes floats as integers
-                    else if (auto* i = std::get_if<int>(&value))
-                        *reinterpret_cast<float*>(mem) = static_cast<float>(*i);
-                    break;
-                case PropType::Int:
-                    if (auto* v = std::get_if<int>(&value)) *reinterpret_cast<int*>(mem) = *v;
-                    break;
-                case PropType::Bool:
-                    if (auto* v = std::get_if<bool>(&value)) *reinterpret_cast<bool*>(mem) = *v;
-                    break;
-                case PropType::Vec3:
-                    if (auto* v = std::get_if<glm::vec3>(&value)) *reinterpret_cast<glm::vec3*>(mem) = *v;
-                    break;
-                case PropType::String:
-                    if (auto* v = std::get_if<std::string>(&value)) *reinterpret_cast<std::string*>(mem) = *v;
-                    break;
-                case PropType::Entity:
-                    if (auto* v = std::get_if<EntityRef>(&value)) *reinterpret_cast<EntityRef*>(mem) = *v;
-                    break;
-            }
-            break;
-        }
-    }
+    for (const auto& [name, value] : slot.props)
+        for (size_t i = 0; i < slot.desc->propCount; ++i)
+            if (name == slot.desc->props[i].name) write(*slot.instance, slot.desc->props[i], value);
 }
 
-void ScriptHost::completeProps(ScriptSlot& slot) const {
+bool ScriptHost::completeProps(ScriptSlot& slot) const {
     const ScriptClassDesc* desc = findClass(slot.type);
-    if (!desc || slot.instance) return;
+    if (!desc || slot.instance) return true;
     ScriptSlot probe;
-    probe.type = slot.type;
     probe.props = slot.props;
-    detail::ScriptCall call(desc->name, "constructor", nullptr, desc->file, desc->line);
-    probe.instance = std::unique_ptr<Script, ScriptDeleter>(desc->create(), ScriptDeleter{desc->destroy});
+    if (!construct(probe, desc, nullptr)) return false;
     applyProps(probe);
     captureProps(probe);
     slot.props = std::move(probe.props);
+    return true;
 }
 
 std::vector<const ScriptClassDesc*> ScriptHost::classes() const {

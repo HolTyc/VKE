@@ -11,9 +11,16 @@
 //     stays directly peer-to-peer; the server only performs introductions.
 //   - Direct: join("ip:port") to a port-forwarded host — no server, no PIN.
 //
-// Replication: attach a NetworkComponent to an entity and it spawns, moves
-// and despawns on every peer automatically (owner-authoritative transforms
-// at 20 Hz, smoothed on remote peers). Game events ride on send()/onMessage.
+// Replication: an entity with a NetworkComponent exists for every player. It
+// moves on the computer that owns it, the others see it follow (20 updates
+// per second, smoothed). Values marked with VKE_SYNC follow in the same way,
+// and players who join later get everything as it is by then.
+//
+//   - Spawned while playing, it belongs to the player who spawned it: put the
+//     component into a prefab and call Script::spawn.
+//   - Part of the scene file, it belongs to the host.
+//   - Script::mine() tells whether to decide or only to show, and
+//     Script::request() asks the owner. Only the host changes the scene.
 //
 // Topology is a star: clients exchange packets with the host only and the
 // host relays — "peer-to-peer" in the sense that the host is a player's PC,
@@ -32,20 +39,30 @@
 
 namespace vke {
 
+class Entity;
 class Scene;
 class Renderer3D;
 
-// Attach to an entity you created to replicate it everywhere. Leave netId /
-// owner / remote alone — the engine fills them. Set up the entity's mesh and
-// material *before* adding this component: they are captured in the spawn
-// message. Replicas on other peers are marked remote; only the owning peer
-// moves an entity, everyone else receives its transform (and must not
-// destroy the replica — the owner despawns it for the whole session).
+// Makes an entity exist for every player. Leave all but lerpRate alone.
+//
+// A prefab is spawned from its file with the current values of its components
+// and scripts. An entity made in code has only its name, mesh and sprite, so
+// set those up *before* adding the component. Copies on other computers are
+// marked remote. Their rigid bodies are kinematic and their cameras are off.
+// Only the owner may destroy the entity, which removes it everywhere.
 struct NetworkComponent : Component {
     uint32_t netId  = 0;     // 0 = not announced yet (assigned by the engine)
     uint8_t  owner  = 0;     // peer id of the authoritative peer
     bool     remote = false; // true on replicas created by the network
     float    lerpRate = 12.0f; // remote smoothing (higher = snappier, <= 0 = teleport)
+    bool     placed = false; // from the scene file, so it belongs to the host
+};
+
+// What a script asked the owner of an entity for, see Script::request.
+struct NetRequest {
+    uint8_t player;  // who asked
+    uint64_t entity; // uuid
+    std::string what;
 };
 
 enum class NetState : uint8_t {
@@ -103,19 +120,28 @@ public:
 
     // Delivers data to onMessage on other peers. Reliable messages always
     // arrive, in order per sender; unreliable ones may drop (fresh-state
-    // style data). channel is free for the game (e.g. 0 = chat, 1 = hits).
+    // style data) and are limited to 1100 bytes. channel is free for the game (e.g. 0 = chat, 1 = hits).
     void send(uint8_t channel, const std::string& data, bool reliable = true,
               uint8_t toPeer = kAllPeers);
 
+    // Set by a script, these last until its scene ends.
     std::function<void(uint8_t fromPeer, uint8_t channel, const std::string& data)> onMessage;
     std::function<void(uint8_t peerId)> onPeerJoined; // fires on every peer
     std::function<void(uint8_t peerId)> onPeerLeft;
     std::function<void()> onConnected;    // client only: handshake done
     std::function<void()> onDisconnected; // session ended (any reason)
 
-    // Engine-internal: pumps the socket and replication. Application calls it
-    // once per frame; games never need to.
+    // Reaches the scripts of `target` on the computer that owns it, reliably.
+    void request(Entity& target, const std::string& what);
+
+    // ---- engine-internal ---------------------------------------------------
+    // Pumps the socket and replication, once per frame.
     void update(Scene& scene, Renderer3D& renderer, float dt);
+    // For GameRuntime: the scripts of a scene are about to start.
+    void sceneLoaded(Scene& scene, const std::string& file);
+    std::string takeScene(); // where the host has gone, "" = nowhere new
+    std::vector<NetRequest> takeRequests();
+    void clearCallbacks();
 
 private:
     struct Impl;

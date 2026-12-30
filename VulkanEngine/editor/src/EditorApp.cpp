@@ -41,6 +41,11 @@ void EditorApp::onStart() {
     assets_.onScriptsChanged = [this] { reloadScripts(); };
     assets_.onLog = [this](const std::string& text) { log(text); };
 
+    vke::setTraceSink([this](std::string_view kind, std::string_view message, const vke::Entity*, const vke::Entity*) {
+        if (kind == "error") error(std::string(message));
+        else if (kind == "warning") log(std::string(message), Console::Level::Warning);
+        else if (kind == "log") log(std::string(message));
+    });
     if (!startupProject_.empty()) openProject(startupProject_);
 }
 
@@ -596,13 +601,12 @@ void EditorApp::enterPlay() {
     }
     input().setActions(project_.input);
     physics().gravity = project_.gravity;
-    runtime_.start();
+    runtime_.start(currentScene_.generic_string());
     state_ = State::Play;
 }
 
 void EditorApp::stopPlay() {
     if (state_ != State::Play) return;
-    network().disconnect();
     runtime_.stop();
     setPlayPaused(false);
     resumeCapture_ = false;

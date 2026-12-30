@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <memory>
 
 namespace fs = std::filesystem;
 
@@ -33,17 +34,11 @@ public:
     // Scripts live in a library that closes before the scene would destroy them.
     ~Player() override { scripts_.unload(scene()); }
 
-    int run() {
-        try {
-            start();
-        } catch (const std::exception& ex) {
-            std::fprintf(stderr, "Cannot start %s: %s\n", project_.name.c_str(), ex.what());
-            return 1;
-        }
+    void run() {
+        start();
         while (step()) {}
         runtime_.stop();
         finish();
-        return 0;
     }
 
 private:
@@ -75,7 +70,7 @@ private:
         for (const auto& action : project_.input)
             for (const auto* side : {&action.positive, &action.negative})
                 escapeQuits_ &= std::find(side->begin(), side->end(), "Escape") == side->end();
-        runtime_.start();
+        runtime_.start(project_.mainScene);
     }
 
     void onUpdate(float dt) override {
@@ -113,10 +108,18 @@ int main(int argc, char** argv) {
     config.fullscreen = project.fullscreen;
     config.editor = false;
     config.gui = true; // for Script::drawText
+    std::unique_ptr<Player> game;
     try {
-        return Player(config, std::move(project)).run();
+        game = std::make_unique<Player>(config, std::move(project));
     } catch (const std::exception& ex) {
         std::fprintf(stderr, "%s needs a graphics driver with Vulkan support: %s\n", config.title.c_str(), ex.what());
+        return 1;
+    }
+    try {
+        game->run();
+        return 0;
+    } catch (const std::exception& ex) {
+        std::fprintf(stderr, "%s stopped: %s\n", config.title.c_str(), ex.what());
         return 1;
     }
 }

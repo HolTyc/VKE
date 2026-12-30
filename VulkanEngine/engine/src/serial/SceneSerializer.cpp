@@ -345,7 +345,7 @@ std::string SceneSerializer::copy(const std::vector<uint32_t>& ids) const {
     return write(inSceneOrder(scene_, set));
 }
 
-std::vector<uint32_t> SceneSerializer::paste(const std::string& text, std::string& error) {
+std::vector<uint32_t> SceneSerializer::paste(const std::string& text, std::string& error, bool keepIds) {
     warnings_.clear();
     prefabs_.clear();
     json root = json::parse(text, nullptr, false);
@@ -357,7 +357,7 @@ std::vector<uint32_t> SceneSerializer::paste(const std::string& text, std::strin
 
     IdMap fresh;
     for (const json& e : root["entities"]) {
-        const uint64_t before = idFrom(e["id"]), after = Scene::newUuid();
+        const uint64_t before = idFrom(e["id"]), after = keepIds ? before : Scene::newUuid();
         fresh[before] = after;
         std::string path, ignored;
         read(e, "prefab", path);

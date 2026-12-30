@@ -1,9 +1,12 @@
 #include "vke/Network.hpp"
 
+#include "../serial/SceneJson.hpp"
 #include "Protocol.hpp"
-#include "vke/Mesh.hpp"
 #include "vke/Renderer3D.hpp"
 #include "vke/Scene.hpp"
+#include "vke/SceneSerializer.hpp"
+#include "vke/ScriptHost.hpp"
+#include "vke/Trace.hpp"
 
 #include <glm/glm.hpp>
 
@@ -12,15 +15,18 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <deque>
+#include <filesystem>
 #include <map>
 #include <unordered_map>
-#include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace vke {
 
 using namespace net;
+using nlohmann::json;
 
 namespace {
 
@@ -40,6 +46,7 @@ constexpr double kJoinTimeout   = 5.0;
 constexpr double kRegisterEvery = 10.0; // rendezvous keepalive
 constexpr int    kMaxPeersTotal = 8;    // host + 7 clients
 constexpr int    kWindow        = 16;   // reliable packets in flight per link
+constexpr size_t kChunk         = kMaxPacket - 8; // longer reliable messages are split
 constexpr int    kStatePerPkt   = 26;   // 26 * 40 B + header < kMaxPacket
 constexpr float  kSnapDistance  = 8.0f; // remote moved this far -> teleport
 
@@ -57,6 +64,143 @@ float angleLerp(float a, float b, float t) {
 }
 
 void netLog(const std::string& msg) { std::fprintf(stderr, "[net] %s\n", msg.c_str()); }
+
+void writeVec(Writer& w, const glm::vec3& v) {
+    for (int i = 0; i < 3; ++i) w.f32(v[i]);
+}
+
+glm::vec3 readVec(Reader& r) {
+    glm::vec3 v;
+    for (int i = 0; i < 3; ++i) v[i] = r.f32();
+    return v;
+}
+
+// A script value: its type, then its bytes.
+std::string encodeValue(const PropValue& value) {
+    Writer w;
+    w.u8(uint8_t(value.index()));
+    std::visit([&](const auto& v) {
+        using T = std::decay_t<decltype(v)>;
+        if constexpr (std::is_same_v<T, float>) w.f32(v);
+        else if constexpr (std::is_same_v<T, int>) w.u32(uint32_t(v));
+        else if constexpr (std::is_same_v<T, bool>) w.u8(v);
+        else if constexpr (std::is_same_v<T, glm::vec3>) writeVec(w, v);
+        else if constexpr (std::is_same_v<T, EntityRef>) w.u64(v.uuid);
+        else {
+            w.u32(uint32_t(v.size()));
+            w.raw(v.data(), v.size());
+        }
+    }, value);
+    return std::move(w.buf);
+}
+
+PropValue readValue(Reader& r) {
+    switch (r.u8()) {
+        case 0: return r.f32();
+        case 1: return int(r.u32());
+        case 2: return r.u8() != 0;
+        case 3: return readVec(r);
+        case 4: {
+            const uint32_t size = r.u32();
+            if (!r.need(size)) return std::string();
+            r.off += size;
+            return std::string(reinterpret_cast<const char*>(r.p + r.off - size), size);
+        }
+        case 5: return EntityRef(r.u64());
+        default: r.ok = false; return 0;
+    }
+}
+
+// An entity and what is below it, without entities that are networked
+// themselves.
+template <class F>
+void forWhole(Entity& root, F&& visit) {
+    visit(root);
+    for (Entity* child : root.children())
+        if (!child->has<NetworkComponent>()) forWhole(*child, visit);
+}
+
+// Every VKE_SYNC value of an entity, with a name that is the same everywhere:
+// the uuid of the entity, the script slot and the member.
+template <class F>
+void forEachSynced(Entity& root, F&& visit) {
+    forWhole(root, [&](Entity& e) {
+        auto* scripts = e.get<ScriptComponent>();
+        for (size_t i = 0; scripts && i < scripts->slots.size(); ++i) {
+            const ScriptSlot& slot = scripts->slots[i];
+            for (size_t k = 0; slot.instance && k < slot.desc->propCount; ++k) {
+                const PropDesc& prop = slot.desc->props[k];
+                if (!prop.sync) continue;
+                Writer key;
+                key.u64(e.uuid());
+                key.u8(uint8_t(i));
+                key.raw(prop.name, std::strlen(prop.name));
+                visit(key.buf, encodeValue(ScriptHost::read(*slot.instance, prop)));
+            }
+        }
+    });
+}
+
+void applySynced(Scene& scene, const std::string& key, const std::string& value) {
+    Reader k(key.data(), key.size()), v(value.data(), value.size());
+    Entity* e = scene.findByUuid(k.u64());
+    const size_t index = k.u8();
+    const std::string name = k.rest();
+    auto* scripts = e ? e->get<ScriptComponent>() : nullptr;
+    if (!scripts || index >= scripts->slots.size()) return;
+    ScriptSlot& slot = scripts->slots[index];
+    PropValue incoming = readValue(v);
+    if (slot.instance) {
+        for (size_t i = 0; i < slot.desc->propCount; ++i)
+            if (slot.desc->props[i].sync && name == slot.desc->props[i].name)
+                ScriptHost::write(*slot.instance, slot.desc->props[i], incoming);
+        return;
+    }
+    // Not created yet: it starts with this value.
+    std::erase_if(slot.props, [&](const auto& prop) { return prop.first == name; });
+    slot.props.emplace_back(name, std::move(incoming));
+}
+
+// Copies have no parent on the other computers, so those get the final pose.
+// Entities of the scene file are in the same place everywhere.
+Transform poseOf(const Entity& e, bool placed) {
+    return e.parent() && !placed ? Transform::fromMatrix(e.worldMatrix(), e.transform()) : e.transform();
+}
+
+// Everything needed to build the entity on another computer.
+std::string describe(Entity& e, bool placed, Scene& scene, Renderer3D& renderer) {
+    forWhole(e, [](Entity& part) {
+        if (auto* scripts = part.get<ScriptComponent>())
+            for (auto& slot : scripts->slots) ScriptHost::captureProps(slot);
+    });
+    json root = json::parse(SceneSerializer(scene, renderer).copy({e.id()}));
+    if (placed) return root.dump();
+    json entity;
+    for (const json& candidate : root["entities"])
+        if (scenejson::idFrom(candidate["id"]) == e.uuid()) entity = candidate;
+    entity.erase("parent");
+    if (!entity.contains("prefab")) // made in code, where scripts and bodies stay with the owner
+        for (auto it = entity.begin(); it != entity.end();) {
+            const bool kept = it.key() == "id" || it.key() == "name" || it.key() == "transform" ||
+                              it.key() == "meshRenderer" || it.key() == "sprite";
+            it = kept ? std::next(it) : entity.erase(it);
+        }
+    root["entities"] = json::array({std::move(entity)});
+    return root.dump();
+}
+
+// Another computer must not make this one read files outside the project.
+bool safePaths(const std::string& text) {
+    json root = json::parse(text, nullptr, false);
+    if (root.is_discarded()) return false;
+    bool safe = true;
+    scenejson::forEachAssetPath(root, [&](const std::string& path) {
+        const std::filesystem::path file(path);
+        safe &= !file.is_absolute() && std::find(file.begin(), file.end(), "..") == file.end();
+        return path;
+    });
+    return safe;
+}
 
 } // namespace
 
@@ -87,7 +231,8 @@ struct Network::Impl {
         uint16_t sendSeq = 0;                          // next outgoing seq
         std::deque<Out> out;                           // front kWindow are in flight
         uint16_t recvNext = 0;                         // next expected incoming seq
-        std::map<uint16_t, std::string, SeqLess> ahead; // out-of-order inner payloads
+        std::map<uint16_t, std::string, SeqLess> ahead; // out-of-order packets, from srcPeer on
+        std::string partial;                           // start of a split message
 
         double lastRecv = 0.0, lastPing = 0.0;
         float rttMs = 0.0f;
@@ -95,13 +240,16 @@ struct Network::Impl {
 
     // ---- one replicated object ----------------------------------------------
     struct NetObject {
-        uint32_t netId = 0;
         uint8_t owner = 0;
-        uint32_t entityId = 0;
-        std::string name, meshSource, shader;
-        glm::vec4 albedo{1.0f};
-        float shininess = 32.0f, specular = 0.5f;
-        // interpolation targets on non-owning peers
+        bool placed = false;
+        uint64_t uuid = 0;
+        uint32_t entityId = 0; // 0 = waits for the scene to load
+        // Script values as they were last sent or received.
+        std::map<std::string, std::string> synced;
+        // Only for copies: how to build one, where it is going, and the bodies
+        // that were made kinematic.
+        std::string scene;
+        std::vector<uint64_t> frozen;
         bool hasTarget = false, anyState = false;
         glm::vec3 tPos{0.0f}, tRot{0.0f}, tScale{1.0f};
         uint16_t lastTick = 0;
@@ -111,9 +259,7 @@ struct Network::Impl {
     std::unique_ptr<NetTransport> transport = udpTransport();
     NetState st = NetState::Idle;
     bool hosting = false;
-    // 255 until a session assigns one — never a real peer id, so replicas of
-    // the host's entities are accepted even when they arrive before Welcome.
-    uint8_t myPeer = 255;
+    uint8_t myPeer = 255; // until a session assigns one
     uint32_t pinValue = 0;
     std::string fail;
 
@@ -141,9 +287,19 @@ struct Network::Impl {
     uint16_t stateTick = 0;
     uint32_t nextObjSerial = 1;
 
-    std::unordered_map<uint32_t, NetObject> objects; // by netId
-    std::vector<uint32_t> despawnQueue;              // entity ids, destroyed safely
+    std::map<uint32_t, NetObject> objects; // by netId
+    std::vector<NetRequest> requests;      // for scripts on this computer
     bool pendingTeardown = false;
+    int sessions = 0; // counts the ones that ended
+    bool idle = false; // the GPU is done with everything drawn so far
+
+    // Scenes: the host decides, the others follow.
+    std::string scenePath;          // the scene this computer plays
+    std::string following;          // the one it should load next
+    bool switching = false;         // until that is loaded, new copies wait
+    bool sceneMoved = false;        // host: tell the others
+    bool sceneKnown = false;        // client: the host has said where it is
+    bool sceneComplete = false;     // client: the host has announced everything in it
 
     void sendTo(const NetAddress& to, const std::string& pkt) { transport->send(to, pkt); }
 
@@ -162,12 +318,15 @@ struct Network::Impl {
     // --------------------------------------------------------------- reliable
 
     void queueReliable(Link& l, uint8_t srcPeer, const std::string& inner) {
-        Writer w = packet(Reliable);
-        w.u16(l.sendSeq);
-        w.u8(srcPeer);
-        w.raw(inner.data(), inner.size());
-        l.out.push_back({l.sendSeq, std::move(w.buf), 0.0});
-        l.sendSeq++;
+        for (size_t at = 0; at == 0 || at < inner.size(); at += kChunk) {
+            Writer w = packet(Reliable);
+            w.u16(l.sendSeq);
+            w.u8(srcPeer);
+            w.u8(at + kChunk < inner.size());
+            w.raw(inner.data() + at, std::min(kChunk, inner.size() - at));
+            l.out.push_back({l.sendSeq, std::move(w.buf), 0.0});
+            l.sendSeq++;
+        }
     }
 
     void pumpReliable(Link& l, double now) {
@@ -186,72 +345,46 @@ struct Network::Impl {
             l.out.pop_front();
     }
 
-    // Delivers in-order inner payloads; replies with a cumulative ack.
+    // Delivers in-order messages; replies with a cumulative ack.
     void handleReliable(Link& l, Reader& r, Scene& scene, Renderer3D& renderer) {
         const uint16_t seq = r.u16();
-        const uint8_t src = r.u8();
-        if (!r.ok) return;
-        std::string inner(reinterpret_cast<const char*>(r.p + r.off), r.remaining());
+        const std::string body = r.rest();
+        if (!r.ok || body.size() < 2) return;
+        // Up to 64 early ones wait. An older one was delivered already.
+        if (const int16_t d = seqDiff(seq, l.recvNext); d >= 0 && d < 64) l.ahead.emplace(seq, body);
 
-        const int16_t d = seqDiff(seq, l.recvNext);
-        if (d == 0) {
-            deliverInner(l, src, inner, scene, renderer);
+        std::vector<std::pair<uint8_t, std::string>> ready;
+        for (auto it = l.ahead.begin(); it != l.ahead.end() && it->first == l.recvNext; it = l.ahead.erase(it)) {
+            l.partial.append(it->second, 2);
+            if (!it->second[1]) ready.emplace_back(uint8_t(it->second[0]), std::exchange(l.partial, {}));
             l.recvNext++;
-            while (true) {
-                auto it = l.ahead.begin();
-                if (it == l.ahead.end() || it->first != l.recvNext) break;
-                // src of stashed packets was folded into the payload below
-                const std::string stored = std::move(it->second);
-                l.ahead.erase(it);
-                deliverInner(l, uint8_t(stored[0]), stored.substr(1), scene, renderer);
-                l.recvNext++;
-            }
-        } else if (d > 0 && d < 64) {
-            std::string stored;
-            stored.push_back(char(src));
-            stored += inner;
-            l.ahead.emplace(seq, std::move(stored));
-        } // d < 0: duplicate of something already delivered
-
+        }
         Writer w = packet(Ack);
         w.u16(uint16_t(l.recvNext - 1));
         sendTo(l.addr, w.buf);
+
+        // Any message may end the session, and the link with it.
+        const uint8_t peer = l.peer;
+        const int session = sessions;
+        for (const auto& [src, inner] : ready)
+            if (session == sessions) deliver(peer, hosting ? peer : src, inner, scene, renderer);
     }
 
     // ------------------------------------------------------------- inner msgs
 
-    std::string encodeSpawn(const NetObject& o, const glm::vec3& pos,
-                            const glm::vec3& rot, const glm::vec3& scale) const {
+    std::string encodeSpawn(uint32_t netId, const NetObject& o, Scene& scene, Renderer3D& renderer) const {
+        Entity& e = *scene.find(o.entityId);
         Writer w;
         w.u8(InSpawn);
-        w.u32(o.netId);
+        w.u32(netId);
         w.u8(o.owner);
-        w.str8(o.name);
-        w.str8(o.meshSource);
-        w.str8(o.shader);
-        for (int i = 0; i < 4; ++i) w.f32(o.albedo[i]);
-        w.f32(o.shininess);
-        w.f32(o.specular);
-        for (int i = 0; i < 3; ++i) w.f32(pos[i]);
-        for (int i = 0; i < 3; ++i) w.f32(rot[i]);
-        for (int i = 0; i < 3; ++i) w.f32(scale[i]);
+        w.u8(o.placed);
+        w.u64(o.uuid);
+        const Transform t = poseOf(e, o.placed);
+        for (const glm::vec3& v : {t.position, t.rotation, t.scale}) writeVec(w, v);
+        const std::string text = describe(e, o.placed, scene, renderer);
+        w.raw(text.data(), text.size());
         return std::move(w.buf);
-    }
-
-    // Replicas have no parent on the other peers, so send the final pose.
-    static Transform replicated(const Entity& e) {
-        return e.parent() ? Transform::fromMatrix(e.worldMatrix(), e.transform()) : e.transform();
-    }
-
-    std::string encodeSpawnLive(const NetObject& o, Scene& scene) const {
-        glm::vec3 pos = o.tPos, rot = o.tRot, scale = o.tScale;
-        if (Entity* e = scene.find(o.entityId)) {
-            const Transform t = replicated(*e);
-            pos = t.position;
-            rot = t.rotation;
-            scale = t.scale;
-        }
-        return encodeSpawn(o, pos, rot, scale);
     }
 
     std::string encodeDespawn(uint32_t netId) const {
@@ -273,83 +406,108 @@ struct Network::Impl {
         w.u8(InUser);
         w.u8(channel);
         w.u8(toPeer);
-        w.u16(uint16_t(std::min<size_t>(data.size(), 65535)));
-        w.raw(data.data(), std::min<size_t>(data.size(), 65535));
+        w.raw(data.data(), data.size());
+        return std::move(w.buf);
+    }
+
+    std::string encodeScene() const {
+        Writer w;
+        w.u8(InScene);
+        w.raw(scenePath.data(), scenePath.size());
         return std::move(w.buf);
     }
 
     // Sends an inner message to every connected link (host) or the host (client).
-    void broadcastReliable(const std::string& inner, uint8_t srcPeer,
-                           const Link* except = nullptr) {
+    void broadcastReliable(const std::string& inner, uint8_t srcPeer, int exceptPeer = -1) {
         if (hosting) {
             for (auto& [k, l] : links)
-                if (&l != except) queueReliable(l, srcPeer, inner);
+                if (l.peer != exceptPeer) queueReliable(l, srcPeer, inner);
         } else if (haveHost) {
             queueReliable(hostLink, srcPeer, inner);
         }
     }
 
-    void deliverInner(Link& from, uint8_t src, const std::string& inner, Scene& scene,
-                      Renderer3D& renderer) {
-        if (hosting) src = from.peer; // never trust the byte on the host
+    // Callbacks are game code. Whatever they throw must not end the program.
+    template <class... Args>
+    static void notify(const char* name, const std::function<void(Args...)>& callback, std::type_identity_t<Args>... args) {
+        if (!callback) return;
+        try {
+            const auto run = callback; // it may replace itself
+            run(args...);
+        } catch (const std::exception& e) {
+            detail::reportError(std::string("network().") + name + " failed: " + e.what());
+        }
+    }
+
+    // `from` is the peer at the other end of the link, `src` the one who wrote
+    // the message. They differ for what the host passes on.
+    void deliver(uint8_t from, uint8_t src, const std::string& inner, Scene& scene, Renderer3D& renderer) {
         Reader r(inner.data(), inner.size());
         const uint8_t type = r.u8();
-        if (!r.ok) return;
-
         switch (type) {
             case InSpawn: {
                 const uint32_t netId = r.u32();
-                const uint8_t owner = r.u8();
                 NetObject o;
-                o.netId = netId;
-                o.owner = owner;
-                o.name = r.str8();
-                o.meshSource = r.str8();
-                o.shader = r.str8();
-                for (int i = 0; i < 4; ++i) o.albedo[i] = r.f32();
-                o.shininess = r.f32();
-                o.specular = r.f32();
-                glm::vec3 pos, rot, scale;
-                for (int i = 0; i < 3; ++i) pos[i] = r.f32();
-                for (int i = 0; i < 3; ++i) rot[i] = r.f32();
-                for (int i = 0; i < 3; ++i) scale[i] = r.f32();
-                if (!r.ok) return;
-
-                if (hosting) broadcastReliable(inner, src, &from);
-                if (objects.count(netId) || owner == myPeer) return; // dup / echo
-
-                spawnReplica(o, pos, rot, scale, scene, renderer);
+                o.owner = r.u8();
+                o.placed = r.u8();
+                o.uuid = r.u64();
+                o.tPos = readVec(r);
+                o.tRot = readVec(r);
+                o.tScale = readVec(r);
+                o.scene = r.rest();
+                if (!r.ok || (hosting && (o.owner != src || netId >> 24 != src || o.placed))) return;
+                if (hosting) broadcastReliable(inner, src, from);
+                if (o.owner == myPeer) return;
+                const auto [it, fresh] = objects.try_emplace(netId, std::move(o));
+                if (fresh && !switching) build(it, scene, renderer);
                 break;
             }
             case InDespawn: {
                 const uint32_t netId = r.u32();
-                if (!r.ok) return;
-                if (hosting) broadcastReliable(inner, src, &from);
-                auto it = objects.find(netId);
+                if (!r.ok || (hosting && netId >> 24 != src)) return;
+                if (hosting) broadcastReliable(inner, src, from);
+                const auto it = objects.find(netId);
                 if (it == objects.end()) return;
-                despawnQueue.push_back(it->second.entityId);
+                const uint32_t entity = it->second.entityId;
                 objects.erase(it);
+                destroy(entity, scene, renderer);
+                break;
+            }
+            case InSync: {
+                const uint32_t netId = r.u32();
+                if (!r.ok || (hosting && netId >> 24 != src)) return;
+                if (hosting) broadcastReliable(inner, src, from);
+                const auto it = objects.find(netId);
+                if (it == objects.end()) return;
+                while (r.remaining()) {
+                    const std::string key = r.str8();
+                    const size_t begin = r.off;
+                    readValue(r);
+                    if (!r.ok) return;
+                    std::string value(reinterpret_cast<const char*>(r.p + begin), r.off - begin);
+                    if (it->second.entityId) applySynced(scene, key, value);
+                    it->second.synced[key] = std::move(value);
+                }
                 break;
             }
             case InUser: {
                 const uint8_t channel = r.u8();
                 const uint8_t toPeer = r.u8();
-                const uint16_t len = r.u16();
-                if (!r.need(len)) return;
-                std::string data(reinterpret_cast<const char*>(r.p + r.off), len);
-
-                if (hosting) {
-                    if (toPeer == Network::kAllPeers) {
-                        broadcastReliable(inner, src, &from);
-                        if (net->onMessage) net->onMessage(src, channel, data);
-                    } else if (toPeer == myPeer) {
-                        if (net->onMessage) net->onMessage(src, channel, data);
-                    } else if (Link* dst = linkByPeer(toPeer)) {
-                        queueReliable(*dst, src, inner);
-                    }
-                } else {
-                    if (net->onMessage) net->onMessage(src, channel, data);
+                if (!r.ok) return;
+                if (hosting && toPeer == Network::kAllPeers) broadcastReliable(inner, src, from);
+                if (hosting && toPeer != myPeer && toPeer != Network::kAllPeers) {
+                    if (Link* dst = linkByPeer(toPeer)) queueReliable(*dst, src, inner);
+                    return;
                 }
+                notify("onMessage", net->onMessage, src, channel, r.rest());
+                break;
+            }
+            case InRequest: {
+                const uint8_t toPeer = r.u8();
+                NetRequest request{src, r.u64(), r.rest()};
+                if (!r.ok) return;
+                if (toPeer == myPeer) requests.push_back(std::move(request));
+                else if (Link* dst = hosting ? linkByPeer(toPeer) : nullptr) queueReliable(*dst, src, inner);
                 break;
             }
             case InPeerJoined: {
@@ -357,66 +515,99 @@ struct Network::Impl {
                 if (!r.ok || hosting || p == myPeer) return;
                 if (std::find(knownPeers.begin(), knownPeers.end(), p) == knownPeers.end())
                     knownPeers.push_back(p);
-                if (net->onPeerJoined) net->onPeerJoined(p);
+                notify("onPeerJoined", net->onPeerJoined, p);
                 break;
             }
             case InPeerLeft: {
                 const uint8_t p = r.u8();
                 if (!r.ok || hosting) return;
                 std::erase(knownPeers, p);
-                despawnOwnedBy(p);
-                if (net->onPeerLeft) net->onPeerLeft(p);
+                despawnOwnedBy(p, scene, renderer);
+                notify("onPeerLeft", net->onPeerLeft, p);
+                break;
+            }
+            case InScene: {
+                if (hosting) return;
+                const std::string path = r.rest();
+                // Someone who has just joined may be there already.
+                const bool there = !std::exchange(sceneKnown, true) && path == scenePath;
+                sceneComplete = false;
+                if (there) return;
+                following = path;
+                switching = true;
+                std::erase_if(objects, [&](const auto& o) { return o.second.owner != myPeer; });
+                break;
+            }
+            case InReady: {
+                if (!hosting) sceneComplete = true;
                 break;
             }
             default: break;
         }
     }
 
-    void spawnReplica(NetObject o, const glm::vec3& pos, const glm::vec3& rot,
-                      const glm::vec3& scale, Scene& scene, Renderer3D& renderer) {
-        Entity& e = scene.createEntity(o.name.empty() ? "NetEntity" : o.name);
-        e.transform().position = pos;
-        e.transform().rotation = rot;
-        e.transform().scale = scale;
-
-        if (!o.meshSource.empty()) {
-            if (o.meshSource.find("..") != std::string::npos) {
-                netLog("rejecting suspicious mesh path \"" + o.meshSource + "\"");
-            } else {
-                auto& mr = e.add<MeshRendererComponent>();
-                try {
-                    mr.mesh = renderer.loadMesh(o.meshSource);
-                } catch (const std::exception& ex) {
-                    netLog(std::string("replica mesh load failed: ") + ex.what());
-                }
-                mr.material.albedo = o.albedo;
-                mr.material.shininess = o.shininess;
-                mr.material.specular = o.specular;
-                if (!o.shader.empty()) mr.material.shader = o.shader;
-            }
-        }
-
-        auto& nc = e.add<NetworkComponent>();
-        nc.netId = o.netId;
-        nc.owner = o.owner;
-        nc.remote = true;
-
-        o.entityId = e.id();
-        o.tPos = pos;
-        o.tRot = rot;
-        o.tScale = scale;
-        objects[o.netId] = std::move(o);
+    void destroy(uint32_t entity, Scene& scene, Renderer3D& renderer) {
+        if (!idle) renderer.waitIdle(); // meshes may be referenced by in-flight frames
+        idle = true;
+        scene.destroyEntity(entity);
     }
 
-    void despawnOwnedBy(uint8_t peer) {
-        for (auto it = objects.begin(); it != objects.end();) {
-            if (it->second.owner == peer) {
-                despawnQueue.push_back(it->second.entityId);
-                it = objects.erase(it);
-            } else {
-                ++it;
-            }
+    // What is below a networked entity belongs to it.
+    static void detachParts(Entity& root) {
+        for (Entity* child : root.children()) {
+            child->remove<NetworkComponent>();
+            detachParts(*child);
         }
+    }
+
+    // Puts a copy of someone else's entity into the scene.
+    void build(std::map<uint32_t, NetObject>::iterator at, Scene& scene, Renderer3D& renderer) {
+        NetObject& o = at->second;
+        Entity* e = o.placed ? scene.findByUuid(o.uuid) : nullptr;
+        if (!e) {
+            SceneSerializer io(scene, renderer);
+            std::string error = "it refers to a file outside the project";
+            if (safePaths(o.scene)) io.paste(o.scene, error, true);
+            for (const auto& text : io.warnings()) warn(text);
+            e = scene.findByUuid(o.uuid);
+            if (!e) {
+                warn("Cannot show an entity of player " + std::to_string(o.owner) + ": " + error);
+                objects.erase(at);
+                return;
+            }
+            // The copy follows as a whole, and must not take over the view.
+            detachParts(*e);
+            e->remove<NetworkComponent>();
+            forWhole(*e, [&](Entity& part) {
+                if (auto* camera = part.get<CameraComponent>()) camera->primary = false;
+            });
+        }
+        auto& nc = e->has<NetworkComponent>() ? *e->get<NetworkComponent>() : e->add<NetworkComponent>();
+        nc.netId = at->first;
+        nc.owner = o.owner;
+        nc.remote = true;
+        nc.placed = o.placed;
+        o.entityId = e->id();
+        e->transform().position = o.tPos;
+        e->transform().rotation = o.tRot;
+        e->transform().scale = o.tScale;
+        forWhole(*e, [&](Entity& part) {
+            auto* body = part.get<RigidBodyComponent>();
+            if (!body || body->kinematic) return;
+            body->kinematic = true;
+            body->velocity = glm::vec3(0);
+            o.frozen.push_back(part.uuid());
+        });
+        for (const auto& [key, value] : o.synced) applySynced(scene, key, value);
+    }
+
+    void despawnOwnedBy(uint8_t peer, Scene& scene, Renderer3D& renderer) {
+        std::vector<uint32_t> gone;
+        std::erase_if(objects, [&](const auto& o) {
+            if (o.second.owner == peer) gone.push_back(o.second.entityId);
+            return o.second.owner == peer;
+        });
+        for (const uint32_t entity : gone) destroy(entity, scene, renderer);
     }
 
     Link* linkByPeer(uint8_t peer) {
@@ -437,7 +628,7 @@ struct Network::Impl {
     // ---------------------------------------------------------------- session
 
     bool host() {
-        endSession(false); // leaving a previous session still notifies the game
+        endSession(); // leaving a previous session still notifies the game
         if (!transport->open(true)) {
             netLog("host(): could not bind any UDP port");
             return false;
@@ -453,7 +644,7 @@ struct Network::Impl {
     }
 
     void join(const std::string& target) {
-        endSession(false); // leaving a previous session still notifies the game
+        endSession(); // leaving a previous session still notifies the game
         fail.clear();
 
         const bool digitsOnly =
@@ -518,16 +709,16 @@ struct Network::Impl {
 
     void sayBye() {
         if (!transport->isOpen()) return;
-        Writer w = packet(Bye);
-        if (hosting)
+        const Writer w = packet(Bye);
+        for (int i = 0; i < 3; ++i) { // nobody is left to repeat a lost one
             for (auto& [k, l] : links) sendTo(l.addr, w.buf);
-        else if (haveHost && st == NetState::Connected)
-            sendTo(hostLink.addr, w.buf);
+            if (haveHost && st == NetState::Connected) sendTo(hostLink.addr, w.buf);
+        }
     }
 
     // Ends any session/attempt. Entity-side cleanup (despawning replicas,
     // resetting local netIds) needs the Scene and is deferred to update().
-    void endSession(bool quiet) {
+    void endSession() {
         sayBye();
         const bool wasInSession = st == NetState::Hosting || st == NetState::Connected;
         transport->close();
@@ -540,28 +731,33 @@ struct Network::Impl {
         myPeer = 255;
         pinValue = 0;
         st = NetState::Idle;
-        if (!objects.empty()) pendingTeardown = true;
-        if (wasInSession && !quiet && net->onDisconnected) net->onDisconnected();
+        ++sessions;
+        following.clear();
+        switching = sceneMoved = sceneKnown = sceneComplete = false;
+        if (wasInSession) pendingTeardown = true;
+        if (wasInSession) notify("onDisconnected", net->onDisconnected);
     }
 
     void sessionLost(const std::string& why) {
         netLog("session lost: " + why);
-        endSession(false);
+        endSession();
     }
 
     // Runs deferred entity cleanup once update() has the scene again.
-    void doTeardown(Scene& scene) {
+    void doTeardown(Scene& scene, Renderer3D& renderer) {
         pendingTeardown = false;
-        for (auto& [netId, o] : objects) {
-            Entity* e = scene.find(o.entityId);
-            NetworkComponent* nc = e ? e->get<NetworkComponent>() : nullptr;
-            if (nc && !nc->remote) {
-                nc->netId = 0; // re-announced by the next session
-            } else if (e) {
-                despawnQueue.push_back(o.entityId);
-            }
-        }
+        std::vector<uint32_t> copies;
+        scene.forEach<NetworkComponent>([&](Entity& e, NetworkComponent& nc) {
+            if (nc.remote && !nc.placed) copies.push_back(e.id());
+            nc.netId = 0; // the next session announces it again
+            nc.remote = false;
+        });
+        for (const auto& [netId, o] : objects)
+            for (const uint64_t uuid : o.frozen)
+                if (Entity* e = scene.findByUuid(uuid))
+                    if (auto* body = e->get<RigidBodyComponent>()) body->kinematic = false;
         objects.clear();
+        for (const uint32_t entity : copies) destroy(entity, scene, renderer);
     }
 
     // ------------------------------------------------------------------ pump
@@ -630,7 +826,7 @@ struct Network::Impl {
                     sendTo(from, w.buf);
                     return;
                 }
-                acceptClient(from, scene);
+                acceptClient(from, scene, renderer);
                 break;
             }
             case Welcome: {
@@ -640,12 +836,10 @@ struct Network::Impl {
                 hostLink.lastRecv = now;
                 if (st == NetState::Connecting) {
                     myPeer = id;
-                    // reordered InPeerJoined may already have filled the list
-                    if (std::find(knownPeers.begin(), knownPeers.end(), 0) == knownPeers.end())
-                        knownPeers.push_back(0);
+                    knownPeers = {0};
                     st = NetState::Connected;
                     netLog("connected to " + from.str() + " as peer " + std::to_string(id));
-                    if (net->onConnected) net->onConnected();
+                    notify("onConnected", net->onConnected);
                 }
                 break;
             }
@@ -658,7 +852,8 @@ struct Network::Impl {
                 break;
             }
             case Reliable: {
-                if (Link* l = linkFor(from)) {
+                // Before the Welcome this is too early, and will be sent again.
+                if (Link* l = linkFor(from); l && st != NetState::Connecting) {
                     l->lastRecv = now;
                     handleReliable(*l, r, scene, renderer);
                 }
@@ -712,8 +907,6 @@ struct Network::Impl {
                 std::string data(reinterpret_cast<const char*>(r.p + r.off), len);
                 if (hosting) {
                     src = l->peer;
-                    if (toPeer == Network::kAllPeers || toPeer == myPeer)
-                        if (net->onMessage) net->onMessage(src, channel, data);
                     if (toPeer != myPeer) {
                         Writer w = packet(UserUnreliable);
                         w.u8(src);
@@ -727,15 +920,15 @@ struct Network::Impl {
                                 sendTo(other.addr, w.buf);
                         }
                     }
-                } else {
-                    if (net->onMessage) net->onMessage(src, channel, data);
                 }
+                if (!hosting || toPeer == Network::kAllPeers || toPeer == myPeer)
+                    notify("onMessage", net->onMessage, src, channel, data);
                 break;
             }
             case Bye: {
                 if (hosting) {
                     if (auto it = links.find(from.key()); it != links.end())
-                        clientLeft(it->second, "left");
+                        clientLeft(it->second, "left", scene, renderer);
                 } else if (haveHost && from == hostLink.addr) {
                     sessionLost("the host closed the session");
                 }
@@ -780,7 +973,8 @@ struct Network::Impl {
         return (haveHost && from == hostLink.addr) ? &hostLink : nullptr;
     }
 
-    void acceptClient(const NetAddress& from, Scene& scene) {
+    void acceptClient(const NetAddress& from, Scene& scene, Renderer3D& renderer) {
+        replicate(scene, renderer); // what the others know is what the newcomer gets
         Link l;
         l.addr = from;
         l.peer = nextPeerId();
@@ -798,20 +992,22 @@ struct Network::Impl {
             queueReliable(stored, myPeer, encodePeerEvent(InPeerJoined, other.peer));
             queueReliable(other, myPeer, encodePeerEvent(InPeerJoined, stored.peer));
         }
+        if (!scenePath.empty()) queueReliable(stored, myPeer, encodeScene());
         for (auto& [netId, o] : objects)
-            queueReliable(stored, o.owner, encodeSpawnLive(o, scene));
+            queueReliable(stored, o.owner, encodeSpawn(netId, o, scene, renderer));
+        queueReliable(stored, myPeer, std::string(1, char(InReady)));
 
-        if (net->onPeerJoined) net->onPeerJoined(stored.peer);
+        notify("onPeerJoined", net->onPeerJoined, stored.peer);
     }
 
-    void clientLeft(Link& l, const std::string& why) {
+    void clientLeft(Link& l, const std::string& why, Scene& scene, Renderer3D& renderer) {
         const uint8_t gone = l.peer;
         netLog("peer " + std::to_string(gone) + " " + why);
         links.erase(l.addr.key()); // l is dangling from here on
         for (auto& [k, other] : links)
             queueReliable(other, myPeer, encodePeerEvent(InPeerLeft, gone));
-        despawnOwnedBy(gone);
-        if (net->onPeerLeft) net->onPeerLeft(gone);
+        despawnOwnedBy(gone, scene, renderer);
+        notify("onPeerLeft", net->onPeerLeft, gone);
     }
 
     // ---------------------------------------------------------------- ticking
@@ -883,7 +1079,7 @@ struct Network::Impl {
             }
             for (const uint64_t k : dead)
                 if (auto it = links.find(k); it != links.end())
-                    clientLeft(it->second, "timed out");
+                    clientLeft(it->second, "timed out", scene, renderer);
         }
 
         if (st == NetState::Connected) {
@@ -901,57 +1097,75 @@ struct Network::Impl {
         }
 
         if (st == NetState::Hosting || st == NetState::Connected) {
-            replicate(scene);
+            replicate(scene, renderer);
             if (now - lastStateSend > kStateEvery) {
+                sendSynced(scene);
                 sendStates(scene);
                 lastStateSend = now;
             }
         }
-        (void)renderer;
     }
 
     // Announces new local networked entities, despawns removed ones.
-    void replicate(Scene& scene) {
-        std::unordered_set<uint32_t> seen;
-        scene.forEach<NetworkComponent>([&](Entity& e, NetworkComponent& nc) {
-            if (nc.remote) {
-                seen.insert(nc.netId);
-                return;
-            }
-            if (nc.netId == 0) {
-                nc.netId = (uint32_t(myPeer) << 24) | (nextObjSerial++ & 0xFFFFFFu);
-                nc.owner = myPeer;
-
-                NetObject o;
-                o.netId = nc.netId;
-                o.owner = myPeer;
-                o.name = e.name;
-                o.entityId = e.id();
-                if (auto* mr = e.get<MeshRendererComponent>()) {
-                    o.meshSource = mr->mesh ? mr->mesh->source : "";
-                    o.shader = mr->material.shader;
-                    o.albedo = mr->material.albedo;
-                    o.shininess = mr->material.shininess;
-                    o.specular = mr->material.specular;
-                }
-                const Transform t = replicated(e);
-                broadcastReliable(encodeSpawn(o, t.position, t.rotation, t.scale), myPeer);
-                objects[nc.netId] = std::move(o);
-            }
-            if (auto it = objects.find(nc.netId); it != objects.end())
-                it->second.entityId = e.id();
-            seen.insert(nc.netId);
-        });
+    void replicate(Scene& scene, Renderer3D& renderer) {
+        const bool moved = std::exchange(sceneMoved, false) && !scenePath.empty();
+        if (moved) broadcastReliable(encodeScene(), myPeer);
 
         for (auto it = objects.begin(); it != objects.end();) {
-            if (seen.count(it->first)) {
+            const NetObject& o = it->second;
+            const Entity* e = scene.find(o.entityId);
+            if (!o.entityId || (e && e->has<NetworkComponent>())) {
                 ++it;
                 continue;
             }
-            if (it->second.owner == myPeer)
-                broadcastReliable(encodeDespawn(it->first), myPeer);
-            // (remote replicas destroyed by the game just stop being tracked)
+            if (o.owner == myPeer) broadcastReliable(encodeDespawn(it->first), myPeer);
+            else warn("An entity of player " + std::to_string(o.owner) +
+                      " was destroyed here. Only its owner can do that, use request().");
             it = objects.erase(it);
+        }
+
+        std::vector<uint32_t> missing;
+        scene.forEach<NetworkComponent>([&](Entity& e, NetworkComponent& nc) {
+            if (nc.netId) return;
+            if (nc.placed && !hosting) {
+                nc.remote = true;
+                if (sceneComplete && !switching) missing.push_back(e.id());
+                return;
+            }
+            if (!nc.placed) detachParts(e);
+            nc.netId = (uint32_t(myPeer) << 24) | (nextObjSerial++ & 0xFFFFFFu);
+            nc.owner = myPeer;
+            NetObject o;
+            o.owner = myPeer;
+            o.placed = nc.placed;
+            o.uuid = e.uuid();
+            o.entityId = e.id();
+            forEachSynced(e, [&](const std::string& key, std::string value) { o.synced[key] = std::move(value); });
+            broadcastReliable(encodeSpawn(nc.netId, o, scene, renderer), myPeer);
+            objects[nc.netId] = std::move(o);
+        });
+        // The host no longer has these, so they were collected or destroyed.
+        for (const uint32_t entity : missing) destroy(entity, scene, renderer);
+        if (moved) broadcastReliable(std::string(1, char(InReady)), myPeer);
+    }
+
+    // Script values that changed since they were last sent.
+    void sendSynced(Scene& scene) {
+        for (auto& [netId, o] : objects) {
+            Entity* e = o.owner == myPeer ? scene.find(o.entityId) : nullptr;
+            if (!e) continue;
+            Writer w;
+            w.u8(InSync);
+            w.u32(netId);
+            const size_t empty = w.buf.size();
+            forEachSynced(*e, [&](const std::string& key, const std::string& value) {
+                std::string& last = o.synced[key];
+                if (last == value) return;
+                last = value;
+                w.str8(key);
+                w.raw(value.data(), value.size());
+            });
+            if (w.buf.size() > empty) broadcastReliable(w.buf, myPeer);
         }
     }
 
@@ -968,7 +1182,7 @@ struct Network::Impl {
             if (o.owner != myPeer) continue;
             Entity* e = scene.find(o.entityId);
             if (!e) continue;
-            const Transform t = replicated(*e);
+            const Transform t = poseOf(*e, o.placed);
             mine.push_back({netId, t.position, t.rotation, t.scale});
         }
         if (mine.empty()) return;
@@ -1051,23 +1265,46 @@ struct Network::Impl {
         }
     }
 
-    void flushDespawns(Scene& scene, Renderer3D& renderer) {
-        if (despawnQueue.empty()) return;
-        renderer.waitIdle(); // replica meshes may be referenced by in-flight frames
-        for (const uint32_t id : despawnQueue) scene.destroyEntity(id);
-        despawnQueue.clear();
-    }
-
     // ------------------------------------------------------------- public api
 
     void update(Scene& scene, Renderer3D& renderer, float dt) {
-        if (pendingTeardown) doTeardown(scene);
+        idle = false;
+        if (pendingTeardown) doTeardown(scene, renderer);
+        if (!switching)
+            for (auto it = objects.begin(); it != objects.end();) {
+                const auto next = std::next(it);
+                if (!it->second.entityId) build(it, scene, renderer);
+                it = next;
+            }
         if (transport->isOpen()) {
             pump(scene, renderer);
             tick(scene, renderer);
         }
         smooth(scene, dt);
-        flushDespawns(scene, renderer);
+    }
+
+    void sceneLoaded(Scene& scene, const std::string& file) {
+        scene.forEach<NetworkComponent>([](Entity&, NetworkComponent& nc) { nc.placed = true; });
+        scenePath = file;
+        switching = false;
+        // The players' own entities go with the old scene.
+        if (hosting) std::erase_if(objects, [&](const auto& o) { return o.second.owner != myPeer; });
+        sceneMoved = hosting;
+    }
+
+    void request(Entity& target, const std::string& what) {
+        const NetworkComponent* shared = nullptr;
+        for (const Entity* e = &target; e && !shared; e = e->parent()) shared = e->get<NetworkComponent>();
+        if (!shared || !shared->remote) {
+            requests.push_back({net->peerId(), target.uuid(), what});
+            return;
+        }
+        Writer w;
+        w.u8(InRequest);
+        w.u8(shared->owner);
+        w.u64(target.uuid());
+        w.raw(what.data(), what.size());
+        if (Link* l = hosting ? linkByPeer(shared->owner) : &hostLink) queueReliable(*l, myPeer, w.buf);
     }
 
     void sendUser(uint8_t channel, const std::string& data, bool reliable, uint8_t toPeer) {
@@ -1116,13 +1353,13 @@ Network::Network() : impl_(std::make_unique<Impl>(this)) {}
 Network::~Network() = default;
 
 void Network::setTransport(std::unique_ptr<NetTransport> transport) {
-    impl_->endSession(false);
+    impl_->endSession();
     impl_->transport = std::move(transport);
 }
 
 bool Network::host() { return impl_->host(); }
 void Network::join(const std::string& pinOrAddress) { impl_->join(pinOrAddress); }
-void Network::disconnect() { impl_->endSession(false); }
+void Network::disconnect() { impl_->endSession(); }
 
 void Network::setRendezvous(const std::string& address) {
     impl_->rendezvousSpec = address;
@@ -1167,6 +1404,16 @@ void Network::send(uint8_t channel, const std::string& data, bool reliable, uint
 
 void Network::update(Scene& scene, Renderer3D& renderer, float dt) {
     impl_->update(scene, renderer, dt);
+}
+void Network::sceneLoaded(Scene& scene, const std::string& file) { impl_->sceneLoaded(scene, file); }
+std::string Network::takeScene() { return std::exchange(impl_->following, {}); }
+std::vector<NetRequest> Network::takeRequests() { return std::exchange(impl_->requests, {}); }
+void Network::request(Entity& target, const std::string& what) { impl_->request(target, what); }
+
+void Network::clearCallbacks() {
+    onMessage = nullptr;
+    onPeerJoined = onPeerLeft = nullptr;
+    onConnected = onDisconnected = nullptr;
 }
 
 } // namespace vke
