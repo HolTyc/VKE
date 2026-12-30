@@ -11,6 +11,7 @@
 
 namespace vke {
 
+class CollisionMesh;
 class Mesh;
 class SkinnedModel;
 class Texture;
@@ -230,14 +231,19 @@ struct SkinnedMeshRendererComponent : Component {
 // above it, the collider is part of the static level. Colliders on children
 // belong to their parent's body.
 struct ColliderComponent : Component {
-    enum class Shape { Box, Sphere };
+    enum class Shape { Box, Sphere, Capsule, Mesh };
     Shape shape = Shape::Box;   // a sphere is a circle in 2D
     glm::vec3 size{1.0f};       // box edges, before the entity's scale
     float radius = 0.5f;
+    float height = 2.0f;        // capsule: along Y, with its round ends
+    std::string mesh;           // "model:<file>", empty = what the entity draws. 3D only.
     glm::vec3 offset{0.0f};
     bool  trigger    = false;   // reports overlap instead of blocking
     float friction   = 0.4f;
     float bounciness = 0.0f;    // 1 = keeps its speed
+
+    std::shared_ptr<const CollisionMesh> surface; // the mesh, once Physics has read it
+    std::string surfaceSource = "?";
 };
 
 // Moves an entity with vke::Physics while the game runs. Set `velocity` from
@@ -250,6 +256,8 @@ struct RigidBodyComponent : Component {
     bool  kinematic = false;    // follows `velocity` and pushes others, but nothing pushes it
     bool  keepUpright = false;  // portals change its course but do not turn the entity
     bool  grounded = false;     // standing on something, updated every step
+    uint64_t  ground = 0;       // uuid of the entity it stands on
+    glm::vec3 groundNormal{0.0f}, groundVelocity{0.0f};
 
     // Positions of the last two steps and the one being shown (Physics).
     glm::vec3 previous{0.0f}, current{0.0f}, shown{0.0f};
@@ -258,6 +266,15 @@ struct RigidBodyComponent : Component {
     // out of in the last step (zero = none).
     uint64_t through = 0;
     glm::vec4 cameOut{0.0f};
+};
+
+// Lets a rigid body with a collider, best a capsule, walk through a level:
+// up steps and slopes, along moving platforms, and standing still without
+// friction. While `grounded`, its velocity is relative to the ground and stays
+// horizontal. Scripts set that and, to jump, a velocity upwards.
+struct CharacterComponent : Component {
+    float stepHeight = 0.35f;   // up to half the collider's height
+    float maxSlope   = 45.0f;   // degrees, steeper ground makes it slide
 };
 
 // An opening in a wall that leads to another portal, in 3D scenes. It shows

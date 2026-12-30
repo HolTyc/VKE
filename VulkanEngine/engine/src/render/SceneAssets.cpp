@@ -69,6 +69,7 @@ SceneSerializer::SceneSerializer(Scene& scene, Renderer3D& renderer)
         loadAssets, captureAssets
     };
     assets_ = &hooks;
+    scene_.assetRoot = root_;
 }
 
 } // namespace vke

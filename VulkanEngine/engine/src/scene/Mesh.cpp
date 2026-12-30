@@ -4,9 +4,9 @@
 
 #include <tiny_obj_loader.h>
 
-// The one TU that compiles the cgltf + stb_image implementations; every
-// other engine file (SkinnedModel.cpp) includes GltfBake.hpp plain.
-#define CGLTF_IMPLEMENTATION
+// The one TU that compiles the stb_image implementation; every other engine
+// file (SkinnedModel.cpp) includes GltfBake.hpp plain. CollisionMesh.cpp in
+// the windowless core has the one of cgltf.
 #define STB_IMAGE_IMPLEMENTATION
 #include "GltfBake.hpp"
 

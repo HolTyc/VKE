@@ -37,8 +37,7 @@ public:
     SceneSerializer(Scene& scene, Renderer3D& renderer);
     // Reads and writes scenes without loading any asset, for tools and tests.
     // Prefab paths are relative to `root`.
-    SceneSerializer(Scene& scene, std::filesystem::path root)
-        : scene_(scene), root_(std::move(root)) {}
+    SceneSerializer(Scene& scene, std::filesystem::path root);
 
     // An entity that is never written, such as the editor's own camera.
     uint32_t skipEntity = 0;

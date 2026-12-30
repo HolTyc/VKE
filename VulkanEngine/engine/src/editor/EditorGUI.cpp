@@ -762,6 +762,10 @@ bool EditorGUI::drawComponentFields(Application& app, Entity& target, float labe
             changed = true;
             entity->add<RigidBodyComponent>();
         }
+        if (!entity->has<CharacterComponent>() && ImGui::MenuItem("Character")) {
+            changed = true;
+            entity->add<CharacterComponent>();
+        }
         if (!entity->has<AudioSourceComponent>() && ImGui::MenuItem("Audio Source")) {
             changed = true;
             entity->add<AudioSourceComponent>();

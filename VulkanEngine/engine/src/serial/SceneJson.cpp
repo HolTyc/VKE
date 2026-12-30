@@ -220,6 +220,7 @@ void forEachAssetPath(json& root, const std::function<std::string(const std::str
         path(e, "prefab");
         for (const char* key : {"sprite", "ui", "audio"})
             if (e.contains(key)) path(e[key], key[0] == 'a' ? "clip" : "texture");
+        if (e.contains("collider")) path(e["collider"], "mesh");
         for (const char* key : {"meshRenderer", "skinnedMesh"}) {
             if (!e.contains(key) || !e[key].is_object()) continue;
             path(e[key], key[0] == 'm' ? "mesh" : "model");

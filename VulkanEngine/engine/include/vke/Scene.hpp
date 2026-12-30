@@ -3,6 +3,7 @@
 #include "Entity.hpp"
 
 #include <algorithm>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -23,12 +24,15 @@ public:
     Scene successor() const {
         Scene next;
         next.is2D = is2D;
+        next.assetRoot = assetRoot;
         next.nextId_ = nextId_;
         return next;
     }
 
     // Set by the project, retained across scene loads and Play/Stop.
     bool is2D = false;
+    // The project folder, where mesh colliders find their files. SceneSerializer sets it.
+    std::filesystem::path assetRoot;
 
     // uuid 0 picks a fresh one. A uuid that is already taken is also replaced.
     Entity& createEntity(const std::string& name = "Entity", uint64_t uuid = 0);

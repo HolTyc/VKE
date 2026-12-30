@@ -3,8 +3,8 @@
 // Internal helpers shared by the static (Mesh.cpp) and skinned
 // (SkinnedModel.cpp) glTF loaders: decode a primitive's base-color texture
 // and sample it per vertex, baking the color into Vertex::color. Exactly one
-// TU (Mesh.cpp) defines CGLTF_IMPLEMENTATION / STB_IMAGE_IMPLEMENTATION
-// before including this header; everyone else gets declarations only.
+// TU (Mesh.cpp) defines STB_IMAGE_IMPLEMENTATION before including this header;
+// everyone else gets declarations only.
 
 #include <cgltf.h>
 #include <stb_image.h>

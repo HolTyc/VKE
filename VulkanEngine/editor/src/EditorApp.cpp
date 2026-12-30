@@ -313,8 +313,11 @@ void EditorApp::addAsset(const fs::path& relPath, const glm::vec3* position) {
                 for (int i = 0; i < static_cast<int>(clips.size()); ++i)
                     if (clips[i].name == "Idle" || clips[i].name == "idle") animated.clip = i;
                 animated.model = std::move(model);
-            } else
-                e->add<vke::MeshRendererComponent>().mesh = std::move(mesh);
+            } else {
+                auto& drawn = e->add<vke::MeshRendererComponent>();
+                drawn.meshSource = mesh->source; // for a mesh collider
+                drawn.mesh = std::move(mesh);
+            }
         } else if (kind == vke::AssetKind::Audio) {
             e = &scene().createEntity(relPath.stem().string());
             auto& source = e->add<vke::AudioSourceComponent>();
