@@ -30,16 +30,21 @@ struct SkinVertex {
     static std::array<VkVertexInputAttributeDescription, 2> attributeDescriptions();
 };
 
-// One animation clip: per-joint translation/rotation/scale key tracks
-// (LINEAR interpolation; STEP keys work, CUBICSPLINE is read as linear).
+// The keys of one channel. A CUBICSPLINE track holds three values per key and
+// is read as linear.
+template <class T>
+struct Track {
+    std::vector<float> times;
+    std::vector<T> values;
+    bool step = false; // hold each key until the next one instead of blending
+};
+
+// One animation clip: per-joint translation, rotation and scale keys.
 struct AnimationClip {
     struct JointTrack {
-        std::vector<float>     tTimes;
-        std::vector<glm::vec3> tVals;
-        std::vector<float>     rTimes;
-        std::vector<glm::quat> rVals;
-        std::vector<float>     sTimes;
-        std::vector<glm::vec3> sVals;
+        Track<glm::vec3> t;
+        Track<glm::quat> r;
+        Track<glm::vec3> s;
     };
     std::string name;
     float duration = 0.0f;

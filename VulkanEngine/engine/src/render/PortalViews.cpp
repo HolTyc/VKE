@@ -16,8 +16,8 @@ PortalViews::PortalViews(VulkanContext& ctx, VkRenderPass scenePass, VkPipelineL
       textureLayout_(texture) {
     createPass();
     createDepth();
-    pipeline_ = std::make_unique<Pipeline>(ctx_, scenePass, layout, assetPath("shaders/portal.vert.spv"),
-                                           assetPath("shaders/portal.frag.spv"), false,
+    pipeline_ = std::make_unique<Pipeline>(ctx_, scenePass, layout, readSpirv(assetPath("shaders/portal.vert.spv")),
+                                           readSpirv(assetPath("shaders/portal.frag.spv")),
                                            PipelineOptions{.positionOnly = true, .overlay = true});
 
     VkSamplerCreateInfo sampler{};

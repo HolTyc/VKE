@@ -1,4 +1,5 @@
 #include "EditorApp.hpp"
+#include "ProjectShaders.hpp"
 
 #include <vke/File.hpp>
 #include <vke/ProjectCheck.hpp>
@@ -90,41 +91,12 @@ void EditorApp::loadShaders() {
     }
     if (!messages.empty()) log(messages, Console::Level::Warning);
     renderer().waitIdle();
+    registerShaders(renderer(), project_, [this](const std::string& message) { error(message); });
     std::vector<std::string> keep;
-    // A missing or partially written pair must not reach the driver.
-    auto verify = [&](const std::string& path) {
-        std::string bytes;
-        if (!vke::readFile(renderer().resolvePath(path), bytes) || bytes.size() < 20 || bytes.size() % 4 ||
-            !bytes.starts_with("\x03\x02\x23\x07"))
-            throw std::runtime_error("Missing or invalid SPIR-V: " + path);
-    };
-    for (const auto& shader : project_.shaders) {
-        if (shader.name.empty()) continue;
-        keep.push_back(shader.name);
-        try {
-            verify(shader.vert);
-            verify(shader.frag);
-            renderer().registerShader(shader.name, shader.vert, shader.frag);
-            log("Registered shader " + shader.name);
-        } catch (const std::exception& ex) {
-            error("Cannot register shader " + shader.name + ": " + ex.what());
-        }
-    }
+    for (const auto& shader : project_.shaders) keep.push_back(shader.name);
     for (const auto& name : registeredShaders_)
         if (std::find(keep.begin(), keep.end(), name) == keep.end()) renderer().removeShader(name);
     registeredShaders_ = std::move(keep);
-    if (project_.hasPostProcess) {
-        try {
-            verify(project_.postVert);
-            verify(project_.postFrag);
-            renderer().setPostProcessShader(project_.postVert, project_.postFrag);
-            renderer().postProcessStrength = project_.postStrength;
-            renderer().postProcessParams = project_.postParams;
-        } catch (const std::exception& ex) {
-            project_.hasPostProcess = false;
-            error(std::string("Post-process disabled: ") + ex.what());
-        }
-    }
     renderer().setPostProcessEnabled(false);
 }
 

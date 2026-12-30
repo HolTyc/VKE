@@ -1,48 +1,19 @@
 #include "vke/vulkan/PostProcess.hpp"
 
 #include <array>
-#include <fstream>
 
 namespace vke {
 
-namespace {
-
-std::vector<char> readFile(const std::string& path) {
-    std::ifstream file(path, std::ios::ate | std::ios::binary);
-    if (!file.is_open())
-        throw std::runtime_error("Failed to open shader file: " + path);
-
-    size_t size = static_cast<size_t>(file.tellg());
-    std::vector<char> buffer(size);
-    file.seekg(0);
-    file.read(buffer.data(), static_cast<std::streamsize>(size));
-    return buffer;
-}
-
-VkShaderModule createShaderModule(VkDevice device, const std::vector<char>& code) {
-    VkShaderModuleCreateInfo info{};
-    info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    info.codeSize = code.size();
-    info.pCode = reinterpret_cast<const uint32_t*>(code.data());
-
-    VkShaderModule module;
-    VK_CHECK(vkCreateShaderModule(device, &info, nullptr, &module));
-    return module;
-}
-
-} // namespace
-
 PostProcess::PostProcess(VulkanContext& ctx, VkRenderPass presentPass,
                          VkFormat colorFormat, VkExtent2D extent,
-                         const std::string& vertSpvPath,
-                         const std::string& fragSpvPath)
+                         const Spirv& vert, const Spirv& frag)
     : ctx_(ctx), extent_(extent), colorFormat_(colorFormat) {
     depthFormat_ = ctx_.findDepthFormat();
     createScenePass();
     createTargets();
     createDescriptors();
     updateDescriptors();
-    createPipeline(presentPass, vertSpvPath, fragSpvPath);
+    createPipeline(presentPass, vert, frag);
 }
 
 PostProcess::~PostProcess() {
@@ -248,8 +219,7 @@ void PostProcess::updateDescriptors() {
 // screen-covering triangle from gl_VertexIndex), no depth test, drawn inside
 // the swapchain's present pass.
 void PostProcess::createPipeline(VkRenderPass presentPass,
-                                 const std::string& vertSpvPath,
-                                 const std::string& fragSpvPath) {
+                                 const Spirv& vert, const Spirv& frag) {
     VkPushConstantRange pushRange{};
     pushRange.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     pushRange.offset = 0;
@@ -263,8 +233,8 @@ void PostProcess::createPipeline(VkRenderPass presentPass,
     layoutInfo.pPushConstantRanges = &pushRange;
     VK_CHECK(vkCreatePipelineLayout(ctx_.device, &layoutInfo, nullptr, &pipelineLayout_));
 
-    VkShaderModule vertModule = createShaderModule(ctx_.device, readFile(vertSpvPath));
-    VkShaderModule fragModule = createShaderModule(ctx_.device, readFile(fragSpvPath));
+    VkShaderModule vertModule = createShaderModule(ctx_, vert);
+    VkShaderModule fragModule = createShaderModule(ctx_, frag);
 
     VkPipelineShaderStageCreateInfo stages[2]{};
     stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;

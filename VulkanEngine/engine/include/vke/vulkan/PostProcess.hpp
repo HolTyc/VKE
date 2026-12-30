@@ -1,10 +1,10 @@
 #pragma once
 
 #include "Context.hpp"
+#include "Pipeline.hpp"
 
 #include <glm/glm.hpp>
 
-#include <string>
 #include <vector>
 
 namespace vke {
@@ -29,8 +29,7 @@ public:
                 VkRenderPass presentPass, // swapchain pass the fullscreen quad draws in
                 VkFormat colorFormat,     // = swapchain image format
                 VkExtent2D extent,
-                const std::string& vertSpvPath,
-                const std::string& fragSpvPath);
+                const Spirv& vert, const Spirv& frag);
     ~PostProcess();
 
     PostProcess(const PostProcess&) = delete;
@@ -52,8 +51,7 @@ private:
     void createDescriptors();
     void updateDescriptors();
     void createPipeline(VkRenderPass presentPass,
-                        const std::string& vertSpvPath,
-                        const std::string& fragSpvPath);
+                        const Spirv& vert, const Spirv& frag);
 
     VulkanContext& ctx_;
     VkExtent2D extent_{};

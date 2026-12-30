@@ -1,5 +1,5 @@
 // Disposable process for all operations that load native project code.
-#include "Project.hpp"
+#include "ProjectShaders.hpp"
 #include "Pictures.hpp"
 #include "SceneJson.hpp"
 #include <vke/Application.hpp>
@@ -84,12 +84,6 @@ public:
             ImGui_ImplVulkan_CreateFontsTexture();
         }
         renderer().setAssetRoot(project_.dir.string());
-        for (const auto& s : project_.shaders) renderer().registerShader(s.name, s.vert, s.frag);
-        if (project_.hasPostProcess) {
-            renderer().setPostProcessShader(project_.postVert, project_.postFrag);
-            renderer().postProcessStrength = project_.postStrength;
-            renderer().postProcessParams = project_.postParams;
-        }
         input().setActions(project_.input);
         input().source = [&](const std::string& binding) {
             const auto it = held_.find(binding);
@@ -114,6 +108,7 @@ public:
             if (kind == "warning") warnings_.push_back(std::string(message));
             events_.push_back(std::move(event));
         });
+        registerShaders(renderer(), project_, [](const std::string& message) { warn(message); });
     }
 
     void load(const std::string& file) override {

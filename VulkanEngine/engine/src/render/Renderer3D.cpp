@@ -870,8 +870,8 @@ void Renderer3D::registerShader(const std::string& name,
                                 const std::string& fragSpvPath) {
     pipelines_[name] = std::make_unique<Pipeline>(*ctx_, swapchain_->renderPass(),
                                                   pipelineLayout_,
-                                                  resolvePath(vertSpvPath),
-                                                  resolvePath(fragSpvPath));
+                                                  readSpirv(resolvePath(vertSpvPath)),
+                                                  readSpirv(resolvePath(fragSpvPath)));
 }
 
 void Renderer3D::registerSkinnedShader(const std::string& name,
@@ -879,9 +879,9 @@ void Renderer3D::registerSkinnedShader(const std::string& name,
                                        const std::string& fragSpvPath) {
     skinnedPipelines_[name] = std::make_unique<Pipeline>(*ctx_, swapchain_->renderPass(),
                                                          pipelineLayout_,
-                                                         resolvePath(vertSpvPath),
-                                                         resolvePath(fragSpvPath),
-                                                         /*skinned=*/true);
+                                                         readSpirv(resolvePath(vertSpvPath)),
+                                                         readSpirv(resolvePath(fragSpvPath)),
+                                                         PipelineOptions{.skinned = true});
 }
 
 std::shared_ptr<Texture> Renderer3D::loadTexture(const std::string& texturePath) {
@@ -923,12 +923,12 @@ std::shared_ptr<SkinnedModel> Renderer3D::loadSkinnedModel(
 
 void Renderer3D::setPostProcessShader(const std::string& vertSpvPath,
                                       const std::string& fragSpvPath) {
+    const Spirv vert = readSpirv(resolvePath(vertSpvPath)), frag = readSpirv(resolvePath(fragSpvPath));
     waitIdle(); // a previous post pipeline/target may still be in flight
     post_ = std::make_unique<PostProcess>(*ctx_, swapchain_->renderPass(),
                                           swapchain_->imageFormat(),
                                           swapchain_->extent(),
-                                          resolvePath(vertSpvPath),
-                                          resolvePath(fragSpvPath));
+                                          vert, frag);
     postEnabled_ = true;
 }
 

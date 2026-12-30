@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <type_traits>
 #include <stdexcept>
 #include <unordered_map>
 
@@ -59,24 +60,37 @@ glm::mat4 nodeLocal(const cgltf_node& node) {
     return glm::make_mat4(m);
 }
 
-// Interpolated lookup in a key track; `vals` may hold 3 entries per key
-// (CUBICSPLINE in/value/out triplets — we read the middle one as linear).
-template <typename T, typename Mix>
-T sampleTrack(const std::vector<float>& times, const std::vector<T>& vals,
-              float t, const T& fallback, Mix mix) {
-    if (times.empty() || vals.empty()) return fallback;
-    const size_t stride = vals.size() == times.size() * 3 ? 3 : 1;
-    const size_t pick = stride == 3 ? 1 : 0; // middle of a cubic triplet
-    auto at = [&](size_t i) { return vals[std::min(i * stride + pick, vals.size() - 1)]; };
+glm::vec3 blend(const glm::vec3& a, const glm::vec3& b, float f) { return glm::mix(a, b, f); }
+glm::quat blend(const glm::quat& a, const glm::quat& b, float f) { return glm::slerp(a, b, f); }
+
+template <class T>
+T sample(const Track<T>& track, float t, const T& fallback) {
+    const auto& times = track.times;
+    if (times.empty() || track.values.empty()) return fallback;
+    // Cubic keys are in-tangent, value, out-tangent.
+    const bool cubic = track.values.size() == times.size() * 3;
+    auto at = [&](size_t i) { return track.values[std::min(cubic ? i * 3 + 1 : i, track.values.size() - 1)]; };
 
     if (t <= times.front()) return at(0);
     if (t >= times.back()) return at(times.size() - 1);
-    size_t hi = static_cast<size_t>(
-        std::upper_bound(times.begin(), times.end(), t) - times.begin());
-    size_t lo = hi - 1;
-    const float span = times[hi] - times[lo];
-    const float f = span > 1e-8f ? (t - times[lo]) / span : 0.0f;
-    return mix(at(lo), at(hi), f);
+    const size_t hi = static_cast<size_t>(std::upper_bound(times.begin(), times.end(), t) - times.begin());
+    if (track.step) return at(hi - 1);
+    const float span = times[hi] - times[hi - 1];
+    return blend(at(hi - 1), at(hi), span > 1e-8f ? (t - times[hi - 1]) / span : 0.f);
+}
+
+template <class T>
+void readTrack(const cgltf_animation_sampler& sampler, Track<T>& track) {
+    track.step = sampler.interpolation == cgltf_interpolation_type_step;
+    track.times.resize(sampler.input->count);
+    for (cgltf_size i = 0; i < track.times.size(); ++i) cgltf_accessor_read_float(sampler.input, i, &track.times[i], 1);
+    track.values.resize(sampler.output->count);
+    for (cgltf_size i = 0; i < track.values.size(); ++i) {
+        float v[4] = {};
+        cgltf_accessor_read_float(sampler.output, i, v, 4);
+        if constexpr (std::is_same_v<T, glm::quat>) track.values[i] = glm::quat(v[3], v[0], v[1], v[2]);
+        else track.values[i] = {v[0], v[1], v[2]};
+    }
 }
 
 } // namespace
@@ -341,35 +355,12 @@ SkinnedModel::SkinnedModel(VulkanContext& ctx, const std::string& path,
             if (it == jointOf.end()) continue; // ignores non-joint targets
             AnimationClip::JointTrack& track = clip.tracks[it->second];
 
-            const cgltf_accessor* input = ch.sampler->input;
-            const cgltf_accessor* output = ch.sampler->output;
-            if (!input || !output) continue;
-
-            std::vector<float> times(input->count);
-            for (cgltf_size i = 0; i < input->count; ++i)
-                cgltf_accessor_read_float(input, i, &times[i], 1);
-            if (!times.empty())
-                clip.duration = std::max(clip.duration, times.back());
-
-            if (ch.target_path == cgltf_animation_path_type_translation) {
-                track.tTimes = std::move(times);
-                track.tVals.resize(output->count);
-                for (cgltf_size i = 0; i < output->count; ++i)
-                    cgltf_accessor_read_float(output, i, glm::value_ptr(track.tVals[i]), 3);
-            } else if (ch.target_path == cgltf_animation_path_type_rotation) {
-                track.rTimes = std::move(times);
-                track.rVals.resize(output->count);
-                for (cgltf_size i = 0; i < output->count; ++i) {
-                    float q[4];
-                    cgltf_accessor_read_float(output, i, q, 4);
-                    track.rVals[i] = glm::quat(q[3], q[0], q[1], q[2]);
-                }
-            } else if (ch.target_path == cgltf_animation_path_type_scale) {
-                track.sTimes = std::move(times);
-                track.sVals.resize(output->count);
-                for (cgltf_size i = 0; i < output->count; ++i)
-                    cgltf_accessor_read_float(output, i, glm::value_ptr(track.sVals[i]), 3);
-            }
+            if (!ch.sampler->input || !ch.sampler->output) continue;
+            if (ch.target_path == cgltf_animation_path_type_translation) readTrack(*ch.sampler, track.t);
+            else if (ch.target_path == cgltf_animation_path_type_rotation) readTrack(*ch.sampler, track.r);
+            else if (ch.target_path == cgltf_animation_path_type_scale) readTrack(*ch.sampler, track.s);
+            for (const auto* times : {&track.t.times, &track.r.times, &track.s.times})
+                if (!times->empty()) clip.duration = std::max(clip.duration, times->back());
         }
         clips_.push_back(std::move(clip));
     }
@@ -432,18 +423,9 @@ void SkinnedModel::sampleGlobals(int clip, float time, glm::mat4* globals) const
         glm::vec3 s = baseS_[j];
         if (c) {
             const AnimationClip::JointTrack& track = c->tracks[j];
-            t = sampleTrack(track.tTimes, track.tVals, time, t,
-                            [](const glm::vec3& a, const glm::vec3& b, float f) {
-                                return glm::mix(a, b, f);
-                            });
-            r = sampleTrack(track.rTimes, track.rVals, time, r,
-                            [](const glm::quat& a, const glm::quat& b, float f) {
-                                return glm::slerp(a, b, f);
-                            });
-            s = sampleTrack(track.sTimes, track.sVals, time, s,
-                            [](const glm::vec3& a, const glm::vec3& b, float f) {
-                                return glm::mix(a, b, f);
-                            });
+            t = sample(track.t, time, t);
+            r = sample(track.r, time, r);
+            s = sample(track.s, time, s);
         }
         const glm::mat4 local = glm::translate(glm::mat4{1.0f}, t) * glm::mat4_cast(r) *
                                 glm::scale(glm::mat4{1.0f}, s);
