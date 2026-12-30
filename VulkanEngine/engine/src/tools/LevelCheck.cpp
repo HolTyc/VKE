@@ -11,7 +11,8 @@ namespace vke::space {
 using namespace shapes;
 namespace {
 
-constexpr float contact = .03f; // closer than this counts as touching
+// Closer than this counts as resting on something, or as hanging beside it.
+constexpr float contact = .05f, beside = .1f;
 
 std::string text(float v) {
     char out[32];
@@ -35,12 +36,15 @@ std::set<std::pair<int, int>> contacts(const Space& space) {
     for (size_t i = 0; i < space.pieces.size(); ++i) {
         const Shape& s = space.pieces[i].shape;
         Aabb box = s.bounds();
-        box.lo -= contact, box.hi += contact;
+        box.lo -= glm::vec3(beside, contact, beside), box.hi += glm::vec3(beside, contact, beside);
         const int a = space.thingOf[i];
         space.tree.overlapping(box, [&](int k) {
             const int b = space.thingOf[k];
             const std::pair pair(std::min(a, b), std::max(a, b));
-            if (k > int(i) && a != b && !out.contains(pair) && gap(s, space.pieces[k].shape) <= contact) out.insert(pair);
+            if (k <= int(i) || a == b || out.contains(pair)) return;
+            const Aabb own = s.bounds(), other = space.pieces[k].shape.bounds();
+            const bool level = own.lo.y < other.hi.y && other.lo.y < own.hi.y;
+            if (gap(s, space.pieces[k].shape) <= (level ? beside : contact)) out.insert(pair);
         });
     }
     return out;
@@ -54,6 +58,8 @@ void overlaps(const Space& space, const std::set<std::pair<int, int>>& touching,
         // Things that scripts move may well start inside a frame or a wall.
         // Loose bodies would be pushed out as soon as the game starts.
         if ((a->moves && !a->loose) || (b->moves && !b->loose)) continue;
+        // Decoration without a collider is often let into a wall.
+        if (a->solid != b->solid) continue;
         auto volume = [](const Thing& t) { return t.box.size().x * t.box.size().y * t.box.size().z; };
         if (volume(*a) > volume(*b)) std::swap(a, b);
         const glm::vec3 common = glm::min(a->box.hi, b->box.hi) - glm::max(a->box.lo, b->box.lo);
@@ -68,7 +74,7 @@ void overlaps(const Space& space, const std::set<std::pair<int, int>>& touching,
             both += inside(space, *b, at);
         }
         const float part = own ? float(both) / own : 0;
-        if (part < .25f) continue; // corners of walls and things let into the floor
+        if (part < (a->solid ? .25f : .9f)) continue; // corners of walls and things let into the floor
         const std::string how = part > .99f && glm::length(a->box.size() - b->box.size()) < .01f ? "is at the same place as " :
                                 std::to_string(int(std::round(part * 100))) + "% inside ";
         json& issue = report.add("warning", "overlap", *a->entity, a->entity->name + (how[0] == 'i' ? " " : " is ") + how + b->entity->name + ".",

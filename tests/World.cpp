@@ -911,6 +911,10 @@ void levels() {
     planted("floating:Lamp", [](World& w) { drawn(w, "Lamp", {-3, 2.5f, -3}, vec3(.3f), false, "primitive:sphere"); });
     planted("overlap:Chest", [](World& w) { drawn(w, "Chest", {-14.9f, .5f, 0}, {.8f, 1, 1}); });
     planted("overlap:Crate", [](World& w) { drawn(w, "Crate twin", {4, .5f, 4}, vec3(1)); });
+    planted("overlap:Vase", [](World& w) {
+        drawn(w, "Vase", {-3, .5f, -3}, vec3(.5f), false);
+        drawn(w, "Block", {-3, .5f, -3}, vec3(1), false);
+    });
     planted("unreachable:Balcony", [](World& w) { drawn(w, "Balcony", {-10, 3, -10}, {5, .3f, 5}); });
     planted("gap-too-wide:Island", [](World& w) { drawn(w, "Island", {24, -.5f, -14}, {5, 1, 5}); });
     planted("unreachable:Key", [](World& w) {
