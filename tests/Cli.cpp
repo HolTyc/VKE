@@ -209,6 +209,16 @@ void killed(const fs::path& dir) {
 // Small things that cost agents time when they made games.
 void details(const fs::path& dir) {
     const auto project = create(dir, "pickup");
+    check(read(project / "AGENTS.md").find("`" + tool.string() + "`") != std::string::npos, "A project elsewhere names the whole path of the tool");
+    const auto repository = fs::path(VKE_TEMPLATES).parent_path().parent_path().parent_path();
+    if (*tool.lexically_relative(repository).begin() != "..") {
+        std::string pattern = (tool.parent_path() / "cli-project-XXXXXX").string();
+        const fs::path near = mkdtemp(pattern.data());
+        const auto text = read(create(near, "empty") / "AGENTS.md");
+        fs::remove_all(near);
+        check(text.find("`../../vke`") != std::string::npos && text.find(repository.string()) == std::string::npos,
+              "A project in the repository names the tool relative to itself");
+    }
     const auto text = vke(project, {"docs", "input"}).at("text").get<std::string>();
     check(text.find("PadStart") != std::string::npos && text.find("Backspace") != std::string::npos, "The input topic lists every binding");
     check(vke(project, {"schema", "particles"}).at("schema").at("class") == "vke::ParticleEmitterComponent", "The schema names the C++ class");

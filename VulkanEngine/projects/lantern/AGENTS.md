@@ -14,7 +14,7 @@ Read `GAME.md` (what the game is) and `art/STYLE.md` (how it looks) first.
 6. `vke shot` writes a picture. Look at it when anything visible changed.
 7. `vke task end`, then tell the person what changed and what they should try themselves.
 
-If `vke` is not found, call it as `/home/vakhaib/Desktop/aplikace/VKE/build/vke`. Run it in this folder.
+If `vke` is not found, call it as `../../../build/vke`. Run it in this folder. A relative path starts at the project itself, so in a copy from `vke task begin --copy` put `../../../` in front of it.
 
 Add `--json` to any command for complete results. Exit codes: 0 fine, 1 a problem in the project, 2 wrong usage, 3 the game crashed or hung.
 

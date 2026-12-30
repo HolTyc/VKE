@@ -29,6 +29,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <cmath>
+#include <filesystem>
+#include <string>
 
 using namespace vke;
 
@@ -76,9 +78,11 @@ int main(int argc, char** argv) {
     alignas(VulkanContext) static char ctxBuf[sizeof(VulkanContext)] = {};
     VulkanContext& ctx = *reinterpret_cast<VulkanContext*>(ctxBuf);
 
-    const char* path = argc > 1
+    // Without an argument: the Knight of the shooter project, found from this source file.
+    const std::string path = argc > 1
         ? argv[1]
-        : "/home/vakhaib/Desktop/VKE/VulkanEngine/projects/shooter/assets/models/kaykit/Knight.glb";
+        : (std::filesystem::path(__FILE__).parent_path() /
+           "../../projects/shooter/assets/models/kaykit/Knight.glb").string();
 
     auto filter = [](const std::string& name) {
         static const char* drop[] = {"Sword", "Shield", "Axe", "Crossbow", "Dagger",

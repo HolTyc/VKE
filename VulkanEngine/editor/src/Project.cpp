@@ -37,6 +37,22 @@ void replaceAll(std::string& s, const std::string& from, const std::string& to) 
         s.replace(pos, from.size(), to);
 }
 
+bool inside(const fs::path& path, const fs::path& folder) {
+    const auto rel = path.lexically_relative(folder);
+    return !rel.empty() && *rel.begin() != "..";
+}
+
+// How a project calls the vke tool. Relative when both are in the engine's
+// repository, so that a committed project works in every checkout.
+std::string toolPath(const fs::path& project, const fs::path& repository) {
+    std::error_code ec;
+    const auto tool = fs::read_symlink("/proc/self/exe", ec).replace_filename("vke");
+    const auto root = fs::weakly_canonical(repository, ec);
+    const auto dir = fs::weakly_canonical(fs::absolute(project, ec), ec);
+    if (!root.empty() && inside(tool, root) && inside(dir, root)) return tool.lexically_relative(dir).string();
+    return tool.string();
+}
+
 } // namespace
 
 bool Project::load(const fs::path& dir, Project& out, std::string& error) try {
@@ -245,7 +261,7 @@ bool Project::scaffold(const fs::path& dir, const std::string& name,
             for (const auto& topic : docTopics(docs / "topics")) topics += (topics.empty() ? "" : ", ") + topic;
             replaceAll(text, "{{NAME}}", name);
             replaceAll(text, "{{TOPICS}}", topics);
-            replaceAll(text, "{{TOOL}}", fs::read_symlink("/proc/self/exe", ec).replace_filename("vke").string());
+            replaceAll(text, "{{TOOL}}", toolPath(dir, docs.parent_path().parent_path()));
         } else if (std::string_view(file) == "CLAUDE.md") text = "@AGENTS.md\n";
         else if (std::string_view(file) == "GAME.md")
             text = "# " + name + "\n\nDescribe the player's goal, controls, levels and how to prove a win here.\n";
