@@ -23,6 +23,8 @@ void trace(std::string_view kind, std::string_view message, const Entity* actor 
 
 namespace detail {
 uint64_t nextUuid();
+// An exception from game code: kind "error" for observers, otherwise printed.
+void reportError(std::string_view message, const Entity* actor = nullptr);
 }
 } // namespace vke
 

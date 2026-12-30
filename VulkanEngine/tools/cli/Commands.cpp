@@ -75,28 +75,21 @@ json read(const fs::path& file) {
     catch (const json::exception& e) { throw std::runtime_error(file.string() + " " + e.what()); }
 }
 
-json docs(std::string topic) {
-    std::map<std::string, std::string> topics;
-    for (const auto file : {"Topics.md", "Gameplay.md"}) {
-        std::string contents;
-        if (!vke::readFile(fs::path(VKE_DOCS_DIR) / file, contents)) continue;
-        std::istringstream input(contents);
-        std::string key;
-        for (std::string line; std::getline(input, line);) {
-            if (line.starts_with("## ")) {
-                key = line.substr(3);
-                std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return std::tolower(c); });
-            } else if (!key.empty()) topics[key] += line + "\n";
-        }
-    }
+json docs(const std::string& topic) {
+    const fs::path folder = fs::path(VKE_DOCS_DIR) / "topics";
     if (topic.empty()) {
-        json list = json::array();
-        for (auto& [name, _] : topics) list.push_back(name);
-        return {{"topics", list}};
+        std::string list;
+        for (const auto& name : Project::docTopics(folder)) {
+            std::string text;
+            vke::readFile(folder / (name + ".md"), text);
+            list += name + std::string(name.size() < 12 ? 12 - name.size() : 1, ' ') + text.substr(0, text.find('\n') + 1);
+        }
+        return {{"topics", Project::docTopics(folder)}, {"text", list}};
     }
-    std::transform(topic.begin(), topic.end(), topic.begin(), [](unsigned char c) { return std::tolower(c); });
-    if (!topics.contains(topic)) throw Usage("Unknown topic " + topic + ". Run vke docs");
-    return {{"topic", topic}, {"text", topics.at(topic)}};
+    std::string text;
+    if (topic.find('/') != std::string::npos || !vke::readFile(folder / (topic + ".md"), text))
+        throw Usage("Unknown topic " + topic + ". Run vke docs");
+    return {{"topic", topic}, {"text", text}};
 }
 
 json projectTest(const fs::path& root, double timeout) {

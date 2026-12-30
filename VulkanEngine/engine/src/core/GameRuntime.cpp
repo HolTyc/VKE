@@ -2,6 +2,8 @@
 
 #include "vke/Application.hpp"
 #include "vke/GameUI.hpp"
+#include "vke/Network.hpp"
+#include "vke/Renderer3D.hpp"
 #include "vke/SceneSerializer.hpp"
 #include "vke/ScriptHost.hpp"
 #include "vke/Trace.hpp"
@@ -53,17 +55,21 @@ void followTargets(Scene& scene, float dt) {
 
 } // namespace
 
-void GameRuntime::start() {
+void GameRuntime::start(const std::string& scene) {
     remaining_ = 0;
     steps_ = 0;
     app_.physics().reset();
     app_.input().reset();
     app_.session().clear();
     app_.pendingScene_.clear();
+    const auto& renderer = app_.renderer();
+    before_ = {renderer.clearColor, renderer.postProcessParams, renderer.ambientLight,
+               renderer.postProcessStrength, renderer.portalDepth, app_.input().source};
     uiInput_.setActions({{"next", {"Tab", "Down", "Right", "PadDown", "PadRight", "LeftStickDown", "LeftStickRight"}, {}},
                          {"previous", {"Up", "Left", "PadUp", "PadLeft", "LeftStickUp", "LeftStickLeft"}, {}},
                          {"accept", {"Enter", "Space", "PadA"}, {}},
                          {"click", {"MouseLeft"}, {}}});
+    app_.network().sceneLoaded(app_.scene(), scene);
     scripts_.start(app_.scene());
 }
 
@@ -88,6 +94,11 @@ void GameRuntime::pollButtons() {
 void GameRuntime::update(float dt) {
     Scene& scene = app_.scene();
     Physics& physics = app_.physics();
+    // The host of a multiplayer session decides about the scene.
+    if (const std::string file = app_.network().takeScene(); !file.empty() && !app_.loadScene(file))
+        app_.network().sceneLoaded(scene, file);
+    for (const auto& request : app_.network().takeRequests())
+        if (Entity* target = scene.findByUuid(request.entity)) scripts_.request(*target, request.player, request.what);
     pollButtons();
     scene.forEach<SpriteAnimationComponent>([dt](Entity&, SpriteAnimationComponent& animation) {
         animation.advance(dt);
@@ -133,14 +144,26 @@ void GameRuntime::switchScene() {
     app_.input().reset();
     scripts_.instantiate(app_.scene());
     trace("scene", file);
+    app_.network().clearCallbacks();
+    app_.network().sceneLoaded(app_.scene(), file);
     scripts_.start(app_.scene());
 }
 
 void GameRuntime::stop() {
+    app_.network().disconnect();
+    app_.network().clearCallbacks(); // they belong to scripts
     app_.audio().stopAll(app_.scene());
     app_.physics().reset();
     app_.pendingScene_.clear();
     app_.session().clear();
+    auto& renderer = app_.renderer();
+    renderer.clearColor = before_.clearColor;
+    renderer.postProcessParams = before_.postParams;
+    renderer.ambientLight = before_.ambientLight;
+    renderer.postProcessStrength = before_.postStrength;
+    renderer.portalDepth = before_.portalDepth;
+    // A function from a script library must not outlive it.
+    app_.input().source = before_.inputSource;
 }
 
 void GameRuntime::dispatchContacts() {

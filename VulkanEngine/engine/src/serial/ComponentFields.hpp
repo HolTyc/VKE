@@ -4,6 +4,7 @@
 // constructor supply the type and initial value. Visitors use the same table
 // for reads, writes, validation, the schema command and ordinary UI controls.
 #include "vke/Components.hpp"
+#include "vke/Network.hpp"
 
 #include <limits>
 #include <span>
@@ -51,6 +52,7 @@ void components(Visit visit) {
     visit.template operator()<ColliderComponent>("collider", "Collider", "Collision or trigger volume.");
     visit.template operator()<RigidBodyComponent>("rigidBody", "Rigid Body", "Moves during fixed physics steps.");
     visit.template operator()<AudioSourceComponent>("audio", "Audio Source", "Plays a sound, optionally in space.");
+    visit.template operator()<NetworkComponent>("network", "Network", "Every player sees this entity. See vke docs multiplayer.");
 }
 
 template <class C>
@@ -249,6 +251,10 @@ inline void each(ParticleEmitterComponent& c, auto visit) {
     visit(Field{"color", "Color", "Particle RGBA.", {"", 0, 1, .01f, Widget::Color}}, c.color);
     visit(Field{"layer", "Layer", "Higher layers draw on top."}, c.layer);
     visit(Field{"emitting", "Emitting", "Emit new particles."}, c.emitting);
+}
+
+inline void each(NetworkComponent& c, auto visit) {
+    visit(Field{"lerpRate", "Smoothing", "How fast other players see it catch up, zero jumps.", {"1/s", 0, unlimited, .1f}}, c.lerpRate);
 }
 
 } // namespace vke::fields

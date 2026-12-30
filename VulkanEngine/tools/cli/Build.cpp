@@ -94,7 +94,7 @@ json test(const fs::path& root, const std::string& name, json options, double ti
         if (!name.empty() && entry.at("name") != name) continue;
         options["name"] = entry.at("name");
         options["players"] = entry.at("players");
-        auto info = vke::runGame(root, options, timeout);
+        auto info = entry.at("players") > 1 ? vke::runPlayers(root, options, timeout) : vke::runGame(root, options, timeout);
         info["name"] = entry.at("name");
         if (!info.value("ok", false)) {
             result["ok"] = false;

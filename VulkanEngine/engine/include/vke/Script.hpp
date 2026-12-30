@@ -32,7 +32,7 @@ class Network;
 
 // Bumped whenever Script / ScriptRegistry layout changes; the editor refuses
 // to load a scripts.so built against a different ABI.
-inline constexpr uint32_t VKE_SCRIPT_ABI = 6;
+inline constexpr uint32_t VKE_SCRIPT_ABI = 7;
 
 // Base class for game scripts. Subclass it, override the lifecycle hooks and
 // expose inspector-editable members with VKE_SCRIPT / VKE_PROPERTY:
@@ -73,6 +73,9 @@ public:
     // This entity's rigid body went into one portal and came out of another.
     // Position and velocity have changed already. portalPassage() says how.
     virtual void onTeleport(Entity& /*entry*/, Entity& /*exit*/) {}
+    // Multiplayer: another player, or this one, asked for something with
+    // request(). Runs only on the computer that owns this entity.
+    virtual void onRequest(uint8_t /*player*/, const std::string& /*what*/) {}
 
     Entity&    entity() const    { return *entity_; }
     Transform& transform() const { return entity_->transform(); }
@@ -84,6 +87,12 @@ public:
     Window&     window() const;
     Renderer3D& renderer() const;
     Network&    network() const;            // multiplayer, see vke/Network.hpp
+    // Whether this computer decides about the entity. False only on copies of
+    // what another player owns: show those, but do not move or change them.
+    bool mine() const;
+    // Asks the owner of a networked entity, whoever that is, for something.
+    // Its scripts get onRequest.
+    void request(Entity& target, const std::string& what) const;
     Input&      input() const;              // named actions: input().pressed("jump")
     Physics&    physics() const;
     Audio&      audio() const;              // audio().play("assets/hit.wav")
@@ -92,6 +101,7 @@ public:
     // Adds an instance of a prefab. Null if the file cannot be read.
     Entity* spawn(const std::string& prefab, const glm::vec3& position) const;
     // Queue a scene change after the update. A missing file leaves this scene intact.
+    // In a multiplayer session only the host can, and everyone follows.
     bool loadScene(const std::string& path) const;
     Session& session() const; // typed values carried into the next level
     // Shows text for one frame. `at` goes from 0,0 (top left) to 1,1.
@@ -165,16 +175,11 @@ struct ScriptSlot {
     std::string type;
     std::vector<std::pair<std::string, PropValue>> props;
     std::unique_ptr<Script, ScriptDeleter> instance;
+    const ScriptClassDesc* desc = nullptr; // the class of `instance`, if there is one
     bool started = false;
+    bool failed = false; // an exception ended it, no hook runs any more
 
-    void destroyInstance() {
-        if (instance && started) {
-            detail::ScriptCall call(type.c_str(), "onDestroy", &instance->entity());
-            instance->onDestroy();
-        }
-        instance.reset();
-        started = false;
-    }
+    void destroyInstance();
 };
 
 // Entity component holding any number of scripts. A vector (rather than one
@@ -222,7 +227,8 @@ template <class C> constexpr PropType propTypeOf(EntityRef C::*)   { return Prop
     ::vke::PropDesc{#member, ::vke::detail::propTypeOf(&Self_::member),          \
                     offsetof(Self_, member)}
 
-// The owner sends this property to peers alongside transforms.
+// The same for multiplayer: whenever the value changes on the computer that
+// owns the entity, every other player receives it. See NetworkComponent.
 #define VKE_SYNC(member)                                                         \
     ::vke::PropDesc{#member, ::vke::detail::propTypeOf(&Self_::member),          \
                     offsetof(Self_, member), true}

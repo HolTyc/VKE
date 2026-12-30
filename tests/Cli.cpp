@@ -1,0 +1,251 @@
+// Runs the real `vke` tool on copies of the templates, the way an agent does.
+#include <vke/File.hpp>
+#include <nlohmann/json.hpp>
+
+#include <atomic>
+#include <csignal>
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <future>
+#include <iostream>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <sys/wait.h>
+#include <thread>
+#include <unistd.h>
+#include <vector>
+
+namespace fs = std::filesystem;
+using nlohmann::json;
+
+namespace {
+
+const fs::path tool = VKE_TOOL;
+
+void check(bool value, const std::string& message) {
+    if (!value) throw std::runtime_error("FAILED: " + message);
+}
+
+void write(const fs::path& file, const std::string& text) {
+    std::string error;
+    fs::create_directories(file.parent_path());
+    check(vke::writeFileAtomic(file, text, error), "Write a test file");
+}
+
+std::string read(const fs::path& file) {
+    std::string text;
+    check(vke::readFile(file, text), "Read a test file");
+    return text;
+}
+
+std::string shell(const std::string& command) {
+    std::string out;
+    FILE* pipe = popen(command.c_str(), "r");
+    char buffer[4096];
+    while (const size_t n = fread(buffer, 1, sizeof(buffer), pipe)) out.append(buffer, n);
+    pclose(pipe);
+    return out;
+}
+
+std::string quoted(const std::string& text) {
+    std::string out = "'";
+    for (char c : text) out += c == '\'' ? std::string("'\\''") : std::string(1, c);
+    return out + "'";
+}
+
+json vke(const fs::path& project, const std::vector<std::string>& args) {
+    std::string command = quoted(tool.string()) + " --project " + quoted(project.string()) + " --json";
+    for (const auto& arg : args) command += " " + quoted(arg);
+    const auto text = shell(command + " 2>/dev/null");
+    auto result = json::parse(text, nullptr, false);
+    if (!result.is_object()) std::cerr << command << "\n" << text << "\n";
+    check(result.is_object(), "The tool prints JSON");
+    return result;
+}
+
+fs::path create(const fs::path& dir, const std::string& name) {
+    const auto project = dir / name;
+    check(vke(dir, {"new", project.string(), "--template", name}).at("ok"), "Create a project");
+    return project;
+}
+
+void script(const fs::path& project, const std::string& code) {
+    write(project / "scripts/Broken.cpp", "#include <vke/Script.hpp>\nclass Broken : public vke::Script {\npublic:\n" + code +
+                                              "\n    VKE_SCRIPT(Broken)\n};\n");
+    write(project / "scenes/main.scene", R"({"version":2,"entities":[
+        {"id":"00000000000000aa","name":"Culprit","scripts":[{"type":"Broken"}]}]})");
+}
+
+// A crash or hang names the script, the hook, the entity and the line.
+void crashes(const fs::path& dir) {
+    const auto project = create(dir, "empty");
+    script(project, "    int* gone = nullptr;\n    void onUpdate(float) override {\n        *gone = 3;\n    }");
+    auto result = vke(project, {"play", "--duration", "0.2"});
+    auto text = result.dump();
+    check(!result.at("ok") && result.at("exit") == 3, "A null pointer ends the run with exit code 3");
+    for (const char* part : {"Broken", "onUpdate", "Culprit", "scripts/Broken.cpp"})
+        check(text.find(part) != std::string::npos, std::string("The crash report names ") + part);
+    check(text.find("\"line\":6") != std::string::npos, "The crash report has the line");
+
+    script(project, "    void onStart() override { for (volatile int i = 0;; i = i + 1) {} }");
+    const auto start = std::chrono::steady_clock::now();
+    result = vke(project, {"play", "--duration", "0.2", "--timeout", "2"});
+    text = result.dump();
+    check(!result.at("ok") && result.at("exit") == 3, "An endless loop is stopped");
+    check(text.find("onStart") != std::string::npos && text.find("Broken") != std::string::npos, "The loop is located");
+    check(std::chrono::steady_clock::now() - start < std::chrono::seconds(20), "The time limit holds");
+
+    // Things a script leaves behind must not outlive its library.
+    script(project, "    void onStart() override {\n        input().source = [this](const std::string&) { return float(entity().id()); };\n    }");
+    result = vke(project, {"play", "--duration", "0.2"});
+    check(result.at("ok"), "A forgotten input source does not crash on exit");
+}
+
+// Twenty runs of a real game end in the same state, and a broken game fails
+// its test with a message that explains it.
+void repeats(const fs::path& dir) {
+    const auto project = create(dir, "pickup");
+    const auto state = [&] {
+        auto result = vke(project, {"test", "CollectEveryCoin"});
+        if (!result.at("ok")) std::cerr << result.dump(2) << "\n";
+        check(result.at("ok"), "A playtest wins the Pickup template");
+        json run = result.at("tests").at(0);
+        return json{{"time", run["time"]}, {"entities", run["entities"]}, {"events", run["events"]}};
+    };
+    const json first = state(); // compiles
+    for (int round = 0; round < 5; ++round) {
+        std::vector<std::future<json>> runs;
+        for (int i = 0; i < 4; ++i) runs.push_back(std::async(std::launch::async, state));
+        for (auto& run : runs) check(run.get() == first, "Every run ends in the same state");
+    }
+
+    auto source = read(project / "scripts/Player.cpp");
+    const auto at = source.find("9.5f");
+    check(at != std::string::npos, "The jump speed is in Player.cpp");
+    source.replace(at, 4, "4.0f");
+    write(project / "scripts/Player.cpp", source);
+    auto scene = json::parse(read(project / "scenes/main.scene"));
+    for (auto& e : scene["entities"])
+        if (e.contains("scripts"))
+            for (auto& s : e["scripts"])
+                if (s["type"] == "Player" && s.contains("props")) s["props"].erase("jump");
+    write(project / "scenes/main.scene", scene.dump(2));
+    const auto result = vke(project, {"test", "CollectEveryCoin"});
+    const auto text = result.dump();
+    check(!result.at("ok") && result.at("exit") == 1, "A jump that is too low fails the test");
+    check(text.find("Player height=") != std::string::npos && text.find("Player at ") != std::string::npos,
+          "The failure names the player's position");
+    check(result.at("tests").at(0).at("pictures").size() == 1, "The failure has a picture");
+}
+
+// The MCP server answers with the same results, and pictures as images.
+void server(const fs::path& dir) {
+    const auto project = create(dir, "basic2d");
+    const auto call = [](int id, const std::string& name, const json& arguments) {
+        return json{{"jsonrpc", "2.0"}, {"id", id}, {"method", "tools/call"},
+                    {"params", {{"name", name}, {"arguments", arguments}}}}.dump() + "\n";
+    };
+    write(dir / "in.jsonl",
+          R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}})" "\n"
+          R"({"jsonrpc":"2.0","method":"notifications/initialized"})" "\n"
+          R"({"jsonrpc":"2.0","id":2,"method":"tools/list"})" "\n" +
+          call(3, "vke_check", json::object()) + call(4, "vke_shot", json::object()) +
+          call(5, "vke_docs", {{"topic", "scripts"}}) + call(6, "vke_check", {{"typo", 1}}) + "not json\n");
+    const auto text = shell("cd " + quoted(project.string()) + " && " + quoted(tool.string()) + " mcp < " +
+                            quoted((dir / "in.jsonl").string()) + " 2>/dev/null");
+    std::vector<json> replies;
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);) replies.push_back(json::parse(line));
+    check(replies.size() == 7, "One reply for each request, none for notifications");
+    check(replies[0]["result"]["protocolVersion"] == "2025-06-18", "Agree on a protocol version");
+    check(replies[1]["result"]["tools"].size() > 15, "List the tools");
+    check(replies[2]["result"]["isError"] == false, "Check through MCP");
+    const auto& content = replies[3]["result"]["content"];
+    check(content.size() == 2 && content[1]["type"] == "image" &&
+              content[1]["data"].get<std::string>().starts_with("iVBOR"), "A shot is returned as PNG");
+    check(replies[4]["result"]["structuredContent"]["text"].get<std::string>().size() > 500, "Read a topic");
+    check(replies[5].contains("error") && replies[6].contains("error"), "Report wrong arguments and invalid JSON");
+}
+
+// Killing the tool at any moment leaves files that load, and no stuck lock.
+void killed(const fs::path& dir) {
+    const auto project = create(dir, "empty");
+    int finished = 0, stopped = 0;
+    const std::vector<std::vector<std::string>> commands = {
+        {"scene", "edit", R"([{"create":{"name":"Box","transform":{"position":[1,2,3]}}}])"},
+        {"task", "begin", "Killed"}, {"task", "end"}, {"task", "undo"}, {"task", "begin", "Copy", "--copy"}};
+    for (int i = 0; i < 300; ++i) {
+        const auto& args = commands[i % commands.size()];
+        const pid_t child = fork();
+        if (!child) {
+            std::vector<std::string> all{tool.string(), "--project", project.string()};
+            all.insert(all.end(), args.begin(), args.end());
+            std::vector<char*> argv;
+            for (auto& a : all) argv.push_back(a.data());
+            argv.push_back(nullptr);
+            if (!freopen("/dev/null", "w", stdout) || !freopen("/dev/null", "w", stderr)) _exit(1);
+            execv(argv[0], argv.data());
+            _exit(127);
+        }
+        std::this_thread::sleep_for(std::chrono::microseconds((i * 397) % 6000));
+        kill(child, SIGKILL);
+        int status = 0;
+        waitpid(child, &status, 0);
+        (WIFSIGNALED(status) ? stopped : finished) += 1;
+        const auto checked = vke(project, {"scene", "list"});
+        check(checked.at("ok"), "The scene loads after a kill");
+        check(vke(project, {"task", "list"}).at("ok"), "The history loads after a kill");
+    }
+    check(stopped > 50, "Some commands were interrupted");
+    check(vke(project, {"check"}).at("ok"), "The project is still valid");
+    if (!vke(project, {"task", "list"}).at("active").is_null())
+        check(vke(project, {"task", "end"}).at("ok"), "The open task can be closed");
+    check(vke(project, {"scene", "edit", R"([{"create":{"name":"After"}}])"}).at("ok"), "Editing still works");
+    std::cout << stopped << " commands killed, " << finished << " finished first\n";
+}
+
+// Every template is valid and passes its own playtests, straight after "new".
+void templates(const fs::path& dir) {
+    std::vector<std::string> names;
+    for (const auto& entry : fs::directory_iterator(VKE_TEMPLATES)) names.push_back(entry.path().filename().string());
+    check(names.size() >= 8, "Find the templates");
+    std::atomic_size_t next = 0;
+    std::vector<std::future<void>> workers;
+    for (int i = 0; i < 3; ++i)
+        workers.push_back(std::async(std::launch::async, [&] {
+            for (size_t n; (n = next++) < names.size();) {
+                const auto project = create(dir, names[n]);
+                const auto result = vke(project, {"test", "--timeout", "60"});
+                if (!result.at("ok") || result.at("tests").empty() || !result.at("diagnostics").empty())
+                    std::cerr << result.dump(2).substr(0, 4000) << "\n";
+                check(result.at("ok"), names[n] + " passes its playtests");
+                check(!result.at("tests").empty(), names[n] + " has playtests");
+                check(result.at("diagnostics").empty(), names[n] + " has no warnings");
+                for (const char* file : {"AGENTS.md", "CLAUDE.md", "GAME.md", "art/STYLE.md", ".gitignore"})
+                    check(fs::exists(project / file), names[n] + " comes with " + file);
+                check(read(project / "AGENTS.md").find("{{") == std::string::npos, "Placeholders are filled in");
+            }
+        }));
+    for (auto& worker : workers) worker.get();
+}
+
+} // namespace
+
+int main(int argc, char** argv) try {
+    const std::string suite = argc > 1 ? argv[1] : "";
+    std::string pattern = (fs::temp_directory_path() / "vke-cli-XXXXXX").string();
+    const fs::path dir = mkdtemp(pattern.data());
+    if (suite == "crashes") crashes(dir);
+    else if (suite == "repeats") repeats(dir);
+    else if (suite == "server") server(dir);
+    else if (suite == "killed") killed(dir);
+    else if (suite == "templates") templates(dir);
+    else return 2;
+    fs::remove_all(dir);
+    return 0;
+} catch (const std::exception& e) {
+    std::cerr << e.what() << "\n";
+    return 1;
+}

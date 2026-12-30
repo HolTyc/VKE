@@ -13,7 +13,7 @@ namespace vke::net {
 
 constexpr uint8_t  kMagic0  = 'V';
 constexpr uint8_t  kMagic1  = 'K';
-constexpr uint8_t  kVersion = 1;
+constexpr uint8_t  kVersion = 2;
 
 // Hosts bind the first free port of this range so LAN discovery broadcasts
 // know where to knock. Clients bind an ephemeral port.
@@ -29,7 +29,8 @@ enum PacketType : uint8_t {
     Join,           // client -> host               {pin u32 (0 = direct), name str8}
     Welcome,        // host -> client               {peerId u8}
     Deny,           // host -> client               {reason u8}
-    Reliable,       // either                       {seq u16, srcPeer u8, inner...}
+    Reliable,       // either                       {seq u16, srcPeer u8, more u8, inner...}
+                    //                               (more = continued in the next packet)
     Ack,            // either                       {highestDeliveredSeq u16}
     State,          // either                       {srcPeer u8, tick u16, count u8,
                     //                               count * {netId u32, pos 3f, rot 3f, scale 3f}}
@@ -51,12 +52,15 @@ enum DenyReason : uint8_t { DenyBadPin = 1, DenyFull = 2, DenyVersion = 3 };
 
 // Messages carried inside a Reliable packet.
 enum InnerType : uint8_t {
-    InSpawn = 1,   // {netId u32, owner u8, name str8, meshSource str8, shader str8,
-                   //  albedo 4f, shininess f, specular f, pos 3f, rot 3f, scale 3f}
+    InSpawn = 1,   // {netId u32, owner u8, placed u8, pos 3f, rot 3f, scale 3f, scene JSON}
     InDespawn,     // {netId u32}
-    InUser,        // {channel u8, toPeer u8, len u16, bytes}
+    InUser,        // {channel u8, toPeer u8, bytes}
     InPeerJoined,  // {peerId u8}
     InPeerLeft,    // {peerId u8}
+    InSync,        // {netId u32, count * {key str8, value}}: script values, see Network.cpp
+    InRequest,     // {toPeer u8, entity u64, bytes}
+    InScene,       // {path}: the host plays this scene now, what follows is in it
+    InReady,       // {}: everything the scene has was announced
 };
 
 // ------------------------------------------------- little-endian byte streams
@@ -66,6 +70,7 @@ struct Writer {
     void u8(uint8_t v)   { buf.push_back(char(v)); }
     void u16(uint16_t v) { u8(uint8_t(v)); u8(uint8_t(v >> 8)); }
     void u32(uint32_t v) { u16(uint16_t(v)); u16(uint16_t(v >> 16)); }
+    void u64(uint64_t v) { u32(uint32_t(v)); u32(uint32_t(v >> 32)); }
     void f32(float v) {
         uint32_t bits;
         std::memcpy(&bits, &v, 4);
@@ -101,6 +106,10 @@ struct Reader {
         const uint32_t lo = u16(), hi = u16();
         return lo | (hi << 16);
     }
+    uint64_t u64() {
+        const uint64_t lo = u32();
+        return lo | (uint64_t(u32()) << 32);
+    }
     float f32() {
         const uint32_t bits = u32();
         float v;
@@ -115,6 +124,7 @@ struct Reader {
         return s;
     }
     size_t remaining() const { return ok ? n - off : 0; }
+    std::string rest() { return {reinterpret_cast<const char*>(p + off), remaining()}; }
 };
 
 inline Writer packet(PacketType t) {

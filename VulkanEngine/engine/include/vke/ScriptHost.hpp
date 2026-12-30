@@ -82,21 +82,30 @@ public:
     void update(Scene& scene, float dt);
     // Tells the scripts of an entity, and of the body it belongs to.
     void teleported(Entity& self, Entity& entry, Entity& exit);
+    void request(Entity& self, uint8_t player, const std::string& what);
     void contact(Entity& self, Entity& other, ContactEvent::Type type, const glm::vec3& normal, float speed);
 
     // Live instance members -> slot.props / slot.props -> live members.
-    void captureProps(ScriptSlot& slot) const;
-    void applyProps(ScriptSlot& slot) const;
-    // Adds the class defaults of properties the slot has no value for.
-    void completeProps(ScriptSlot& slot) const;
+    static void captureProps(ScriptSlot& slot);
+    static void applyProps(ScriptSlot& slot);
+    // One member of a live instance. A value of another type is ignored.
+    static PropValue read(const Script& instance, const PropDesc& prop);
+    static void write(Script& instance, const PropDesc& prop, const PropValue& value);
+    // Adds the class defaults of properties the slot has no value for. False
+    // if the constructor of the class fails.
+    bool completeProps(ScriptSlot& slot) const;
 
     bool loaded() const { return library_.handle != nullptr; }
     std::vector<const ScriptClassDesc*> classes() const;
     const ScriptClassDesc* findClass(const std::string& name) const;
 
 private:
-    // Creates and starts scripts that were added while the game runs.
-    bool ready(Entity& entity, ScriptSlot& slot);
+    // Creates and starts scripts that were added while the game runs. False if
+    // there is nothing to run.
+    bool ready(Entity& entity, ScriptComponent& scripts, size_t slot);
+    // Runs a hook of every script on one entity.
+    template <class F>
+    void notify(uint64_t entity, const char* hook, F&& run);
 
     struct Library {
         void* handle = nullptr;

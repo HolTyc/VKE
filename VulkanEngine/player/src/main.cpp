@@ -4,17 +4,17 @@
 
 #include "ProjectShaders.hpp"
 
+#include <vke/GameUI.hpp>
 #include <vke/ScriptHost.hpp>
 #include <vke/SceneSerializer.hpp>
 #include <vke/vke.hpp>
 
 #include <GLFW/glfw3.h>
-#include <imgui.h>
-#include <imgui_impl_vulkan.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <memory>
 
 namespace fs = std::filesystem;
 
@@ -33,26 +33,16 @@ public:
     // Scripts live in a library that closes before the scene would destroy them.
     ~Player() override { scripts_.unload(scene()); }
 
-    int run() {
-        try {
-            start();
-        } catch (const std::exception& ex) {
-            std::fprintf(stderr, "Cannot start %s: %s\n", project_.name.c_str(), ex.what());
-            return 1;
-        }
+    void run() {
+        start();
         while (step()) {}
         runtime_.stop();
         finish();
-        return 0;
     }
 
 private:
     void onStart() override {
-        if (const auto font = vke::assetPath("fonts/Roboto-Medium.ttf"); fs::exists(font)) {
-            ImGui::GetIO().Fonts->AddFontFromFileTTF(font.c_str(), 36);
-            ImGui_ImplVulkan_CreateFontsTexture();
-        }
-        ImGui::GetIO().IniFilename = nullptr;
+        vke::loadGameFont(vke::assetPath("fonts/Roboto-Medium.ttf"));
         renderer().setAssetRoot(project_.dir.string());
         registerShaders(renderer(), project_, [](const std::string& message) { std::fprintf(stderr, "%s\n", message.c_str()); });
         std::string message;
@@ -69,7 +59,7 @@ private:
         for (const auto& action : project_.input)
             for (const auto* side : {&action.positive, &action.negative})
                 escapeQuits_ &= std::find(side->begin(), side->end(), "Escape") == side->end();
-        runtime_.start();
+        runtime_.start(project_.mainScene);
     }
 
     void onUpdate(float dt) override {
@@ -107,10 +97,18 @@ int main(int argc, char** argv) {
     config.fullscreen = project.fullscreen;
     config.editor = false;
     config.gui = true; // for Script::drawText
+    std::unique_ptr<Player> game;
     try {
-        return Player(config, std::move(project)).run();
+        game = std::make_unique<Player>(config, std::move(project));
     } catch (const std::exception& ex) {
         std::fprintf(stderr, "%s needs a graphics driver with Vulkan support: %s\n", config.title.c_str(), ex.what());
+        return 1;
+    }
+    try {
+        game->run();
+        return 0;
+    } catch (const std::exception& ex) {
+        std::fprintf(stderr, "%s stopped: %s\n", config.title.c_str(), ex.what());
         return 1;
     }
 }

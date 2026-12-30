@@ -1,0 +1,52 @@
+Proving that the game works, with tests in `tests/*.cpp`.
+
+```cpp
+#include <vke/Test.hpp>
+
+VKE_TEST(PlayerReachesPlatform) {
+    load("scenes/main.scene");                  // without a path: the main scene
+    hold("move_x", 1);                          // an action, -1 to 1
+    run(0.6f);                                  // seconds of game time
+    press("jump");                              // for one step
+    run(0.8f);
+    release("move_x");
+    const float y = entity("Player").worldPosition().y;
+    expect(y > -1, "stands on the platform, height " + std::to_string(y));
+    shot("on-platform");                        // .vke/shots/on-platform.png
+}
+```
+
+```sh
+vke test                    # check, build, then every test
+vke test PlayerReachesPlatform --json
+```
+
+- `entity(name)`, `scene()`, `time()`, `input()` and `app()` give access to the running game. A missing entity fails the test.
+- A failed `expect` reports your text, the time, the positions of the entities the test asked for, and a picture.
+- Runs are repeatable: fixed steps, fixed seed, repeatable ids. Use `vke::random()` in scripts, never the clock or `rand()`.
+- Play with the same input a person has. A test that moves the player directly proves nothing.
+- Write one test that finishes every level, and one for each bug you fix.
+- A crash or an endless loop ends the test. The report names the script, hook and line.
+
+## Quick experiments
+
+`vke play --input run.json` needs no C++. It reports events, final positions, script values and warnings.
+
+```json
+{"duration": 3, "events": [
+  {"at": 0.0, "hold": "move_x", "value": 1},
+  {"at": 0.6, "press": "jump"},
+  {"at": 1.0, "shot": "mid-jump"},
+  {"at": 1.4, "release": "move_x"}]}
+```
+
+## Pictures
+
+```sh
+vke shot --out now.png                 # the main scene as the game shows it
+vke shot --at 2.5 --entity Player      # after 2.5 seconds, framed on one entity
+vke shot --debug                       # with names and colliders
+vke shot --view all                    # front, side and top
+```
+
+Look at the picture after every visible change. Tests cannot tell whether it looks good.

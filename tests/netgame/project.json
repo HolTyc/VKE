@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "name": "Netgame",
+  "mainScene": "scenes/main.scene",
+  "gravity": [0, -10, 0],
+  "input": {"robot": ["F"], "cube": ["M"], "ask": ["E"], "poke": ["P"], "level": ["L"], "collect": ["C"], "break": ["B"]}
+}

@@ -1,4 +1,4 @@
-# Rendering in 3D
+Models, lights, shadows, glass, particles and speed in 3D. Your own shaders: `vke docs shaders`.
 
 Fields of `scenes/*.scene`. `vke schema meshRenderer` (or `light`, `particles`)
 lists them all. Check the result with `vke shot`, or `--view all`.
@@ -57,35 +57,3 @@ What is out of view is skipped. Copies of a mesh that differ only in pose and
 tint are drawn together, so build levels from repeated pieces. `renderer().stats()`
 has the `objects` and `draws` of the last frame. For measuring, `VKE_VSYNC=0`
 stops waiting for the screen.
-
-## Your own shaders
-
-Put this into `shaders/glow.frag` and list it in `project.json`. `vke build`
-compiles it. Materials then use `"shader": "glow"`.
-
-```json
-"shaders": [{ "name": "glow", "vert": "shaders/instanced.vert.spv", "frag": "shaders/glow.frag.spv" }]
-```
-
-```glsl
-#version 450
-#extension GL_GOOGLE_include_directive : require
-#include "lighting.glsl"
-layout(location = 0) in vec3 fragWorldPos;
-layout(location = 1) in vec3 fragNormal;
-layout(location = 2) in vec3 fragColor; // tint times vertex color
-layout(location = 3) in vec2 fragUV;
-layout(location = 0) out vec4 outColor;
-void main() {
-    vec3 N = normalize(fragNormal);
-    vec3 albedo = fragColor * texture(albedoTex, fragUV * push.params.z).rgb;
-    outColor = vec4(display(shade(albedo, fragWorldPos, N, N) + albedo * 0.3), 1.0);
-}
-```
-
-- `shade()` applies all lights and shadows, `shadow(light, position, N)` is for
-  lighting of your own. Shaders without `lighting.glsl` cast shadows but do not
-  receive them.
-- With a vertex shader of your own (include `vke.glsl`, use `push.model`), meshes
-  are drawn one by one and never skipped, as it may move them anywhere.
-- A missing or broken shader file is reported, and `basic` is used instead.

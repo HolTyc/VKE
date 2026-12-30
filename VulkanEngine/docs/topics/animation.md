@@ -1,4 +1,4 @@
-# Animated characters
+Animated 3D characters: blending between clips, and states such as idle, run and jump.
 
 For a rigged `.glb` (up to 63 joints). `vke schema skinnedMesh` lists all fields.
 

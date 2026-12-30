@@ -13,7 +13,10 @@ python3 VulkanEngine/tools/agentbench/run.py --live --cli build/vke --output bui
 The last command runs six 2D, two network and two repair tasks three times
 each. Adding `--include-3d` runs six more tasks three times each. Use
 `--model` to pin the model, otherwise the CLI model in config.toml is used.
-`--engine` chooses the folder containing AGENTS.md and editor/templates.
+With `--cli`, projects are created by `vke new` and contain its short
+instructions. Without it they get the `AGENTS.md` of the folder chosen with
+`--engine`. To repeat the baseline, pass the engine folder and editor of
+revision `88edb01`, whose AGENTS.md still held the whole reference.
 `--editor` chooses the baseline vke-editor with the matching build paths.
 The live runner uses trusted native projects only. The grader and task bank
 remain outside the temporary workspace and never enter the prompt. The

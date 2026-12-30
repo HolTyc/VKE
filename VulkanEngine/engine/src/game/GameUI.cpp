@@ -4,9 +4,11 @@
 #include "vke/Texture.hpp"
 
 #include <imgui.h>
+#include <imgui_impl_vulkan.h>
 
 #include <algorithm>
 #include <cfloat>
+#include <filesystem>
 
 namespace vke {
 namespace {
@@ -27,6 +29,16 @@ ImU32 tint(glm::vec4 c) {
 }
 
 } // namespace
+
+void loadGameFont(const std::string& file) {
+    auto& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    if (!std::filesystem::exists(file)) return;
+    // Latin with all European accents, Greek, Cyrillic and punctuation.
+    static constexpr ImWchar glyphs[] = {0x20, 0x024F, 0x0370, 0x052F, 0x1E00, 0x1EFF, 0x2000, 0x206F, 0x20A0, 0x20BF, 0};
+    io.Fonts->AddFontFromFileTTF(file.c_str(), 36, nullptr, glyphs);
+    ImGui_ImplVulkan_CreateFontsTexture();
+}
 
 void updateButtons(Scene& scene, glm::vec2 viewport, const UIInput& input) {
     std::vector<UIComponent*> buttons;

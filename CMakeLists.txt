@@ -41,6 +41,24 @@ if(BUILD_TESTING AND TARGET vke-editor)
         VKE_EDITOR_TEMPLATE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/VulkanEngine/editor/templates"
         VKE_PLAYER_DIR="${CMAKE_BINARY_DIR}/player"
         VKE_TEST_MODEL="${CMAKE_CURRENT_SOURCE_DIR}/VulkanEngine/projects/shooter/assets/models/kaykit/Knight.glb")
+
+    # Several players: replication, repeatable tests, real UDP between games.
+    add_executable(network-tests tests/Network.cpp $<TARGET_OBJECTS:vke-editor-objects>)
+    set_target_properties(network-tests PROPERTIES ENABLE_EXPORTS ON)
+    target_compile_features(network-tests PRIVATE cxx_std_20)
+    add_dependencies(network-tests vke-player vke-runner)
+    target_link_libraries(network-tests PRIVATE
+        -Wl,--whole-archive vke -Wl,--no-whole-archive nlohmann_json::nlohmann_json)
+    target_include_directories(network-tests PRIVATE VulkanEngine/editor/src VulkanEngine/engine/src/net)
+    target_compile_definitions(network-tests PRIVATE
+        VKE_EDITOR_TEMPLATE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/VulkanEngine/editor/templates"
+        VKE_NETGAME_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/netgame"
+        VKE_PLAYER_DIR="${CMAKE_BINARY_DIR}/player")
+    foreach(suite IN ITEMS wire repeat replication faults authority udp exceptions)
+        add_test(NAME network_${suite} COMMAND network-tests ${suite})
+        set_tests_properties(network_${suite} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+    endforeach()
+
     foreach(extra IN ITEMS Schema Collaboration GameFeatures)
         if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/${extra}.cpp")
             string(TOLOWER "${extra}" suite)
@@ -60,6 +78,18 @@ if(BUILD_TESTING AND TARGET vke-editor)
             add_test(NAME ${suite} COMMAND ${suite}-tests)
         endif()
     endforeach()
+    # Uses the command-line tool the way an agent does.
+    add_executable(cli-tests tests/Cli.cpp)
+    target_compile_features(cli-tests PRIVATE cxx_std_20)
+    target_compile_definitions(cli-tests PRIVATE VKE_TOOL="$<TARGET_FILE:vke-cli>"
+        VKE_TEMPLATES="${CMAKE_CURRENT_SOURCE_DIR}/VulkanEngine/editor/templates")
+    target_link_libraries(cli-tests PRIVATE vke-core)
+    add_dependencies(cli-tests vke-cli)
+    foreach(suite IN ITEMS crashes repeats server killed templates)
+        add_test(NAME cli_${suite} COMMAND cli-tests ${suite})
+        set_tests_properties(cli_${suite} PROPERTIES TIMEOUT 120)
+    endforeach()
+
     foreach(suite IN ITEMS transform recovery hierarchy prefab assets gameplay scripts package portals activity)
         add_test(NAME editor_${suite} COMMAND editor-workflow-tests ${suite})
         set_tests_properties(editor_${suite} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)

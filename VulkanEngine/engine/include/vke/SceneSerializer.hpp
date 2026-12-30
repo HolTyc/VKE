@@ -5,7 +5,8 @@
 // property values only — instances are recreated afterwards by ScriptHost.
 //
 // A .prefab file has the same format as a scene, with one top-level entity.
-// Scenes store an instance as the prefab's path plus explicit overrides.
+// Scenes store an instance as the prefab's path plus explicit overrides. A
+// prefab may hold instances of others; an instance of it has all their entities.
 
 #include <cstdint>
 #include <filesystem>
@@ -67,8 +68,9 @@ public:
     std::string copy(const std::vector<uint32_t>& ids) const;
     // Adds copied entities with new ids and returns the top-level ones.
     // References and parents inside the copy point to the new entities, other
-    // ones stay as they are.
-    std::vector<uint32_t> paste(const std::string& json, std::string& error);
+    // ones stay as they are. `keepIds` is for the same entities on another
+    // computer.
+    std::vector<uint32_t> paste(const std::string& json, std::string& error, bool keepIds = false);
 
     // ---- prefabs -------------------------------------------------------------
     // Paths are relative to the project (Renderer3D::setAssetRoot).
@@ -81,9 +83,10 @@ public:
     std::vector<PrefabOverride> overrides(const Entity& instance) const;
     // The scene's JSON without this override.
     std::string revert(const Entity& instance, const PrefabOverride& change) const;
-    // Writes the instance's overrides to the prefab file. Deserialize the
-    // scene again to update every instance.
-    bool apply(const Entity& instance, std::string& error);
+    // Writes the instance's overrides, and entities added below it, to the
+    // prefab file. Returns the scene's JSON, which updates every instance when
+    // it is deserialized, or "" on failure.
+    std::string apply(const Entity& instance, std::string& error);
     // Turns the instance into ordinary entities.
     void unpack(const Entity& instance);
 
@@ -100,6 +103,7 @@ private:
     std::filesystem::path root_;
     std::vector<std::string> warnings_;
     std::unordered_map<std::string, std::shared_ptr<const PrefabSource>> prefabs_;
+    std::vector<std::string> nesting_; // prefab files being read, outermost first
 };
 
 } // namespace vke

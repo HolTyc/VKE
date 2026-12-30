@@ -48,6 +48,11 @@ void warn(std::string_view message) {
     if (sink) trace("warning", message);
     else std::fprintf(stderr, "[vke] warning: %.*s\n", int(message.size()), message.data());
 }
+
+void detail::reportError(std::string_view message, const Entity* actor) {
+    if (sink) trace("error", message, actor);
+    else std::fprintf(stderr, "[vke] error: %.*s\n", int(message.size()), message.data());
+}
 } // namespace vke
 
 namespace vke::detail {

@@ -1,0 +1,8 @@
+{
+  "version": 2,
+  "entities": [
+    {"id": "0000000000000b01", "name": "Camera", "camera": {}},
+    {"id": "0000000000000b02", "name": "Keys", "scripts": [{"type": "Keys"}]},
+    {"id": "0000000000000b03", "name": "Exit", "network": {}, "scripts": [{"type": "Door"}]}
+  ]
+}

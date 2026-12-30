@@ -20,6 +20,8 @@ using namespace scenejson;
 struct PrefabSource {
     json entities;
     uint64_t root = 0;
+    // Entities that come from another prefab inside this one, by id.
+    std::unordered_map<uint64_t, PrefabLink> nested;
 };
 
 namespace {
@@ -82,6 +84,21 @@ std::vector<const Entity*> inSceneOrder(Scene& scene, const std::unordered_set<c
     for (const auto& e : scene.entities())
         if (set.contains(e.get())) out.push_back(e.get());
     return out;
+}
+
+// Writes the entities of a prefab, those of nested prefabs as instances.
+std::string prefabFile(const json& entities, const std::unordered_map<uint64_t, PrefabLink>& nested,
+                       const std::filesystem::path& root) {
+    Scene file;
+    for (const json& e : entities) {
+        Entity& entity = file.createEntity(e.value("name", "Entity"), idFrom(e["id"]));
+        readEntity(e, entity);
+        if (auto it = nested.find(entity.uuid()); it != nested.end()) entity.add<PrefabLink>() = it->second;
+    }
+    for (const json& e : entities)
+        if (const uint64_t parent = idFrom(e.value("parent", json())))
+            if (Entity* p = file.findByUuid(parent)) file.setParent(*file.findByUuid(idFrom(e["id"])), p, false);
+    return SceneSerializer(file, root).serialize();
 }
 
 bool isPlacement(uint64_t source, uint64_t root, const std::string& field) {
@@ -166,6 +183,10 @@ bool SceneSerializer::saveToFile(const std::filesystem::path& path, std::string&
 std::shared_ptr<const PrefabSource> SceneSerializer::loadPrefab(const std::string& path,
                                                                 std::string& error) {
     if (auto it = prefabs_.find(path); it != prefabs_.end()) return it->second;
+    if (std::find(nesting_.begin(), nesting_.end(), path) != nesting_.end()) {
+        error = path + " contains itself";
+        return nullptr;
+    }
     std::string text;
     if (!readFile(resolve(path), text)) {
         error = "cannot open " + path;
@@ -180,17 +201,17 @@ std::shared_ptr<const PrefabSource> SceneSerializer::loadPrefab(const std::strin
         error = path + ": " + error;
         return nullptr;
     }
-    for (const json& e : root["entities"])
-        if (e.contains("prefab")) {
-            error = path + " contains another prefab, which is not supported";
-            return nullptr;
-        }
-
     // Round-trip through real components to fill in defaults.
     Scene scene;
     scene.is2D = scene_.is2D;
     SceneSerializer reader(scene, root_);
+    reader.completeScript = completeScript;
+    reader.prefabs_ = prefabs_;
+    reader.nesting_ = nesting_;
+    reader.nesting_.push_back(path);
     reader.build(root.dump(), scene);
+    prefabs_ = std::move(reader.prefabs_);
+    warnings_.insert(warnings_.end(), reader.warnings_.begin(), reader.warnings_.end());
     auto source = std::make_shared<PrefabSource>();
     source->entities = json::array();
     int roots = 0;
@@ -198,6 +219,7 @@ std::shared_ptr<const PrefabSource> SceneSerializer::loadPrefab(const std::strin
         if (auto* sc = e->get<ScriptComponent>(); sc && completeScript)
             for (auto& slot : sc->slots) completeScript(slot);
         source->entities.push_back(toJson(*e, nullptr));
+        if (const auto* link = e->get<PrefabLink>()) source->nested.emplace(e->uuid(), *link);
         if (e->parent()) continue;
         source->root = e->uuid();
         ++roots;
@@ -345,7 +367,7 @@ std::string SceneSerializer::copy(const std::vector<uint32_t>& ids) const {
     return write(inSceneOrder(scene_, set));
 }
 
-std::vector<uint32_t> SceneSerializer::paste(const std::string& text, std::string& error) {
+std::vector<uint32_t> SceneSerializer::paste(const std::string& text, std::string& error, bool keepIds) {
     warnings_.clear();
     prefabs_.clear();
     json root = json::parse(text, nullptr, false);
@@ -357,7 +379,7 @@ std::vector<uint32_t> SceneSerializer::paste(const std::string& text, std::strin
 
     IdMap fresh;
     for (const json& e : root["entities"]) {
-        const uint64_t before = idFrom(e["id"]), after = Scene::newUuid();
+        const uint64_t before = idFrom(e["id"]), after = keepIds ? before : Scene::newUuid();
         fresh[before] = after;
         std::string path, ignored;
         read(e, "prefab", path);
@@ -405,7 +427,8 @@ std::string SceneSerializer::createPrefab(const Entity& root, const std::string&
     withDescendants(root, set);
 
     json entities = json::array();
-    for (const Entity* e : inSceneOrder(scene_, set)) {
+    const auto members = inSceneOrder(scene_, set);
+    for (const Entity* e : members) {
         entities.push_back(toJson(*e, assets_));
         if (e != &root) continue;
         entities.back().erase("parent");
@@ -435,8 +458,10 @@ std::string SceneSerializer::createPrefab(const Entity& root, const std::string&
     scene["entities"] = std::move(kept);
     remapIds(scene, instanceIds(entities, root.uuid(), root.uuid()));
 
-    const json file = {{"version", kVersion}, {"entities", std::move(entities)}};
-    if (!writeFileAtomic(destination(prefabPath), formatScene(file), error)) return {};
+    std::unordered_map<uint64_t, PrefabLink> nested;
+    for (const Entity* e : members)
+        if (const auto* link = e->get<PrefabLink>()) nested.emplace(e->uuid(), *link);
+    if (!writeFileAtomic(destination(prefabPath), prefabFile(entities, nested, root_), error)) return {};
     return formatScene(scene);
 }
 
@@ -496,15 +521,16 @@ std::string SceneSerializer::revert(const Entity& instance, const PrefabOverride
     return formatScene(scene);
 }
 
-bool SceneSerializer::apply(const Entity& instance, std::string& error) {
+std::string SceneSerializer::apply(const Entity& instance, std::string& error) {
     const auto* link = instance.get<PrefabLink>();
     if (!link || !link->base) {
         error = "the prefab file is missing";
-        return false;
+        return {};
     }
     std::unordered_set<const Entity*> set;
     withDescendants(instance, set);
-    const Members members = membersOf(inSceneOrder(scene_, set), link->instance);
+    const auto family = inSceneOrder(scene_, set);
+    const Members members = membersOf(family, link->instance);
     IdMap toSource;
     for (const auto& [source, member] : memberIds(*link->base, link->instance)) toSource[member] = source;
 
@@ -521,13 +547,30 @@ bool SceneSerializer::apply(const Entity& instance, std::string& error) {
         }
         entities.push_back(std::move(e));
     }
+    auto nested = link->base->nested;
+    std::unordered_set<uint64_t> added;
+    for (const Entity* e : family) {
+        const auto* own = e->get<PrefabLink>();
+        if (own && own->instance == link->instance) continue;
+        entities.push_back(toJson(*e, assets_));
+        added.insert(e->uuid());
+        if (own) nested.emplace(e->uuid(), *own);
+    }
     remapIds(entities, toSource);
     warnings_.clear();
     if (const int dropped = dropOutsideReferences(entities))
         warnings_.push_back(link->path + ": left out " + std::to_string(dropped) +
                             " reference(s) to entities outside the prefab");
-    return writeFileAtomic(destination(link->path),
-                           formatScene({{"version", kVersion}, {"entities", std::move(entities)}}), error);
+    // The added entities now come from the file, under the ids of members.
+    json scene = json::parse(serialize());
+    auto& all = scene["entities"];
+    all.erase(std::remove_if(all.begin(), all.end(), [&](const json& e) { return added.contains(idFrom(e["id"])); }), all.end());
+    IdMap moved;
+    for (const auto& [source, member] : instanceIds(entities, link->base->root, link->instance))
+        if (added.contains(source)) moved[source] = member;
+    remapIds(scene, moved);
+    if (!writeFileAtomic(destination(link->path), prefabFile(entities, nested, root_), error)) return {};
+    return formatScene(scene);
 }
 
 void SceneSerializer::unpack(const Entity& instance) {
