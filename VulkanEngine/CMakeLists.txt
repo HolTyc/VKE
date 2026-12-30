@@ -33,7 +33,7 @@ FetchContent_Declare(json
 FetchContent_MakeAvailable(imgui tinyobjloader json)
 
 # cgltf (single header) for binary glTF (.glb) models. Download only — the
-# implementation is compiled inside engine/src/scene/Mesh.cpp.
+# implementation is compiled inside engine/src/scene/CollisionMesh.cpp.
 FetchContent_Declare(cgltf
     GIT_REPOSITORY https://github.com/jkuhlmann/cgltf.git
     GIT_TAG        v1.14
