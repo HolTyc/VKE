@@ -119,7 +119,7 @@ inline void each(MeshRendererComponent& c, auto visit) {
     visit(Field{"material", "Material", "Surface appearance.", {.widget = Widget::Custom}}, c.material);
     visit(Field{"visibility", "Visible", "Views in which the mesh is drawn.",
                 {.choices = views, .omitDefault = true}}, c.visibility);
-    visit(Field{"castShadows", "Casts shadows", "Turn off for skies and things that surround a light.",
+    visit(Field{"castShadows", "Shadows", "Turn off for skies and things that surround a light.",
                 {.omitDefault = true}}, c.castShadows);
 }
 

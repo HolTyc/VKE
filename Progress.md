@@ -86,7 +86,7 @@ Acceptance checks of the plan, now automated in `tests/Cli.cpp`:
 
 All 11 bugs are done.
 
-### Phase 5 · Multiplayer, merged at 10:52
+### Phase 5 · Multiplayer
 
 Made by a subagent, reviewed and merged. All 30 tests pass on `main`.
 
@@ -97,7 +97,7 @@ Made by a subagent, reviewed and merged. All 30 tests pass on `main`.
 - Moebius bug 3: an exception in a script stops only that script and is reported with script, entity and hook.
 - Not tested: two physical computers, the rendezvous server with the new protocol version, more than three players.
 
-### Phase 7 · Rendering and animation, merged at 11:00
+### Phase 7 · Rendering and animation
 
 Made by a subagent, reviewed and merged. All 31 tests pass. The portal template and Moebius look the same as before, apart from smoother edges.
 
@@ -109,7 +109,7 @@ Made by a subagent, reviewed and merged. All 31 tests pass. The portal template 
 - No Vulkan validation messages in the rendering tests, the portal template and a complete automatic run of Moebius.
 - Not included: shadows from point lights, metal, roughness and glow maps, turning single bones. Old custom shaders cast shadows but do not receive them.
 
-### Phase 7 · Physics, navigation and senses, merged at 11:06
+### Phase 7 · Physics, navigation and senses
 
 Made by a subagent, reviewed and merged. All 38 tests pass, and seven windowless test suites run clean under the address and undefined-behaviour sanitizers.
 

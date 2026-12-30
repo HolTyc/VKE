@@ -990,6 +990,48 @@ void package(const fs::path& dir) {
           "Explain why a game cannot be packaged");
 }
 
+// ---- characters and models in 3D ----------------------------------------------------------
+void characters(const fs::path& dir) {
+    const auto project = EditorDriver::project(dir, "walkers", "firstperson");
+    fs::create_directories(project / "assets");
+    fs::copy_file(VKE_TEST_MODEL, project / "assets/Knight.glb");
+    EditorDriver editor(project);
+    auto& scene = editor.scene();
+    editor.selection().set(editor.entity("Player").id());
+    editor.frames(3);
+    editor.key(ImGuiKey_F);
+    editor.frames(3);
+    editor.shot("character");
+
+    auto& knight = scene.createEntity("Knight");
+    knight.transform().position = {4, 0, 4};
+    auto& look = knight.add<vke::SkinnedMeshRendererComponent>();
+    look.modelPath = "assets/Knight.glb";
+    look.states["idle"].clip = "Idle";
+    look.states["walk"] = {"Walking_A", 1, .3f, true, ""};
+    look.state = "walk";
+    auto& statue = scene.createEntity("Statue");
+    statue.transform().position = {7, 0, 4};
+    statue.add<vke::MeshRendererComponent>().meshSource = "model:assets/Knight.glb";
+    statue.add<vke::ColliderComponent>().shape = vke::ColliderComponent::Shape::Mesh;
+    editor.commit();
+    editor.save();
+    editor.frames(40); // the watcher sees the file, models load with the scene
+    editor.play();
+    editor.frames(30);
+    editor.stop();
+    const auto* loaded = editor.entity("Knight").get<vke::SkinnedMeshRendererComponent>();
+    check(loaded && loaded->model && loaded->states.size() == 2 && loaded->state == "walk", "States survive saving and Play");
+    for (const char* name : {"Knight", "Statue"}) {
+        editor.selection().set(editor.entity(name).id());
+        editor.frames(3);
+        editor.key(ImGuiKey_F);
+        editor.frames(3);
+        editor.shot(std::string("model-") + name);
+    }
+    check(!editor.dirty(), "Looking at things changes nothing");
+}
+
 // ---- portals ------------------------------------------------------------------------------
 void portals(const fs::path& dir) {
     EditorDriver editor(EditorDriver::project(dir, "aperture", "portal"));
@@ -1167,7 +1209,8 @@ int main(int argc, char** argv) {
                                  {"assets", assets}, {"assets", assets2D},
                                  {"gameplay", gameplay}, {"gameplay", scripting},
                                  {"scripts", scripts}, {"package", package},
-                                 {"activity", activity}, {"activity", liveAssets}, {"portals", portals}})
+                                 {"activity", activity}, {"activity", liveAssets}, {"portals", portals},
+                                 {"characters", characters}})
             if (suite == "all" || suite == name) run(dir);
     } catch (const std::exception& ex) {
         std::cerr << "FAILED: " << ex.what() << '\n';

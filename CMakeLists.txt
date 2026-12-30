@@ -103,7 +103,7 @@ if(BUILD_TESTING AND TARGET vke-editor)
         set_tests_properties(cli_${suite} PROPERTIES TIMEOUT 120)
     endforeach()
 
-    foreach(suite IN ITEMS transform recovery hierarchy prefab assets gameplay scripts package portals activity)
+    foreach(suite IN ITEMS transform recovery hierarchy prefab assets gameplay scripts package portals activity characters)
         add_test(NAME editor_${suite} COMMAND editor-workflow-tests ${suite})
         set_tests_properties(editor_${suite} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
     endforeach()
