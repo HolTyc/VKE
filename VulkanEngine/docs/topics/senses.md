@@ -56,6 +56,8 @@ vke level --player Hero --speed 6 --jump 1.5   # jump: how high, in units
 player's collider and `character`, and from script properties named `speed` and `jump`
 in the scene file. Give the right numbers if they are wrong.
 
+The check does not know what scripts open or move. Behind a gate or a lift, `unreachable` is expected: read the list, and let a playtest prove the way.
+
 Things moved by a script or a body may float and overlap. Put parts that belong
 together below one parent, then they count as one thing. `skipped` says what could not
 be checked: levels with portals, or without colliders, have no known reachable places.

@@ -25,6 +25,7 @@ vke test Platform --json    # those with "Platform" in the name
 - A failed `expect` reports your text, the time, the positions of the entities the test asked for, and a picture.
 - Runs are repeatable: fixed steps, fixed seed, repeatable ids. Use `vke::random()` in scripts, never the clock or `rand()`.
 - `press`, `hold` and `release` take an action or any binding, such as `press("Enter")` or `press("PadA")` for menus.
+- Do not move and describe in one call: in `expect(walk(), "at " + where())` the text may be built before the walk. Store the result first.
 - A helper function shared by tests takes the test: `void walk(vke::Test& t) { t.hold("move_x", 1); t.run(1); }`, called with `walk(*this)`.
 - Play with the same input a person has. A test that moves the player directly proves nothing.
 - Write one test that finishes every level, and one for each bug you fix.
