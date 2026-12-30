@@ -51,9 +51,9 @@ constexpr float portalReach = 4;   // how far back its edges go
 // A body with a CharacterComponent.
 struct Walker {
     int body, item = -1;  // the collider it walks with
-    Shape raised;         // that without the part that climbs steps
-    float lift;           // the height of that part
-    float level;          // cosine of the steepest ground it stands on
+    Shape raised{};       // that without the part that climbs steps
+    float lift = 0;       // the height of that part
+    float level = 1;      // cosine of the steepest ground it stands on
     float ahead = 0;      // how far up or down a slope can take it in this step
     float reach = 0;      // how far down it follows the ground
     bool walking = false; // was standing, and is not jumping
@@ -318,8 +318,9 @@ void Physics::step(Scene& scene, float dt) {
         }
     std::sort(meshes.begin(), meshes.end(), [](const Pair& x, const Pair& y) { return std::tie(x.a, x.b) < std::tie(y.a, y.b); });
     for (const Pair& pair : meshes) {
-        const Item mesh = items[pair.b];
-        forEachTriangle(*mesh.mesh, mesh.world, items[pair.a].box, [&](const Shape& shape) {
+        const Item mesh = items[pair.b]; // copies, since the list grows
+        const Aabb box = items[pair.a].box;
+        forEachTriangle(*mesh.mesh, mesh.world, box, [&](const Shape& shape) {
             Item triangle{mesh.entity, mesh.collider, mesh.body, shape, {}};
             if (behindPortal(items[pair.a], triangle)) return;
             pairs.push_back({pair.a, static_cast<int>(items.size()), pair.trigger});
@@ -588,7 +589,9 @@ void Physics::step(Scene& scene, float dt) {
                     if (pair.walker != static_cast<int>(i)) continue;
                     const int item = w.item == pair.a ? pair.b : pair.a;
                     const Hit hit = sweep(feet, at(items[item].shape, item), way, 1, flat);
-                    if (hit.found && glm::dot(hit.normal, up) < -.15f) way = w.carried * dt - moved[w.body];
+                    if (!hit.found || glm::dot(hit.normal, up) >= -.15f) continue;
+                    way = w.carried * dt - moved[w.body];
+                    break;
                 }
             moved[w.body] += way;
             if (jumping) break;
