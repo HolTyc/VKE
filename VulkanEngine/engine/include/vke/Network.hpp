@@ -22,6 +22,7 @@
 // window events and starves the socket pump).
 
 #include "Components.hpp"
+#include "NetTransport.hpp"
 
 #include <cstdint>
 #include <functional>
@@ -83,6 +84,9 @@ public:
     // disables internet PINs. Initialized from $VKE_RENDEZVOUS.
     void setRendezvous(const std::string& address);
     std::string rendezvous() const;
+
+    // Replaces UDP and the real clock, see NetTransport.hpp. Ends the session.
+    void setTransport(std::unique_ptr<NetTransport> transport);
 
     // ---- state -------------------------------------------------------------
     NetState state() const;

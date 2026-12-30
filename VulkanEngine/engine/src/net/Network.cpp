@@ -5,27 +5,15 @@
 #include "vke/Renderer3D.hpp"
 #include "vke/Scene.hpp"
 
-#include <arpa/inet.h>
-#include <fcntl.h>
-#include <ifaddrs.h>
-#include <net/if.h>
-#include <netdb.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <unistd.h>
-
 #include <glm/glm.hpp>
 
 #include <algorithm>
 #include <cctype>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <deque>
 #include <map>
-#include <random>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -55,13 +43,6 @@ constexpr int    kWindow        = 16;   // reliable packets in flight per link
 constexpr int    kStatePerPkt   = 26;   // 26 * 40 B + header < kMaxPacket
 constexpr float  kSnapDistance  = 8.0f; // remote moved this far -> teleport
 
-double nowSec() {
-    using namespace std::chrono;
-    return duration<double>(steady_clock::now().time_since_epoch()).count();
-}
-
-uint32_t nowMs32() { return uint32_t(nowSec() * 1000.0); }
-
 int16_t seqDiff(uint16_t a, uint16_t b) { return int16_t(uint16_t(a - b)); }
 
 struct SeqLess {
@@ -77,57 +58,6 @@ float angleLerp(float a, float b, float t) {
 
 void netLog(const std::string& msg) { std::fprintf(stderr, "[net] %s\n", msg.c_str()); }
 
-// A UDP address. ip/port are kept in network byte order.
-struct Endpoint {
-    uint32_t ip = 0;
-    uint16_t port = 0;
-
-    bool operator==(const Endpoint&) const = default;
-    bool valid() const { return port != 0; }
-    uint64_t key() const { return (uint64_t(ip) << 16) | port; }
-
-    sockaddr_in sockAddr() const {
-        sockaddr_in sa{};
-        sa.sin_family = AF_INET;
-        sa.sin_addr.s_addr = ip;
-        sa.sin_port = port;
-        return sa;
-    }
-    static Endpoint of(const sockaddr_in& sa) { return {sa.sin_addr.s_addr, sa.sin_port}; }
-
-    std::string str() const {
-        in_addr a{};
-        a.s_addr = ip;
-        char b[32];
-        std::snprintf(b, sizeof(b), "%s:%u", inet_ntoa(a), unsigned(ntohs(port)));
-        return b;
-    }
-};
-
-// Blocking IPv4 resolution ("host[:port]"). Only used on user actions
-// (join / setRendezvous), never per frame.
-bool resolve(const std::string& spec, uint16_t defaultPort, Endpoint& out) {
-    std::string host = spec;
-    uint16_t port = defaultPort;
-    if (const size_t c = spec.rfind(':'); c != std::string::npos) {
-        host = spec.substr(0, c);
-        const long p = std::strtol(spec.c_str() + c + 1, nullptr, 10);
-        if (p <= 0 || p > 65535) return false;
-        port = uint16_t(p);
-    }
-    if (host.empty()) return false;
-
-    addrinfo hints{};
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_DGRAM;
-    addrinfo* res = nullptr;
-    if (getaddrinfo(host.c_str(), nullptr, &hints, &res) != 0 || !res) return false;
-    out.ip = reinterpret_cast<sockaddr_in*>(res->ai_addr)->sin_addr.s_addr;
-    out.port = htons(port);
-    freeaddrinfo(res);
-    return true;
-}
-
 } // namespace
 
 // =============================================================== Network::Impl
@@ -139,14 +69,14 @@ struct Network::Impl {
 
     ~Impl() {
         sayBye();
-        closeSocket();
+        transport->close();
     }
 
     Network* net; // for the public callback std::functions
 
     // ---- link: one reliable connection (host keeps one per client) ---------
     struct Link {
-        Endpoint addr;
+        NetAddress addr;
         uint8_t peer = 0;
 
         struct Out {
@@ -178,8 +108,7 @@ struct Network::Impl {
     };
 
     // ---- state ---------------------------------------------------------------
-    int fd = -1;
-    uint16_t boundPort = 0; // host byte order; 0 = ephemeral
+    std::unique_ptr<NetTransport> transport = udpTransport();
     NetState st = NetState::Idle;
     bool hosting = false;
     // 255 until a session assigns one — never a real peer id, so replicas of
@@ -189,7 +118,7 @@ struct Network::Impl {
     std::string fail;
 
     std::string rendezvousSpec;
-    Endpoint rendezvousEp;
+    NetAddress rendezvousEp;
     bool rendezvousTried = false; // DNS attempted for the current spec
 
     std::unordered_map<uint64_t, Link> links; // host: clients by endpoint key
@@ -205,7 +134,7 @@ struct Network::Impl {
 
     // host bookkeeping
     double lastRegister = 0;
-    struct PunchTarget { Endpoint ep; double until; double last = 0; };
+    struct PunchTarget { NetAddress ep; double until; double last = 0; };
     std::vector<PunchTarget> punchTargets;
 
     double lastStateSend = 0;
@@ -216,88 +145,14 @@ struct Network::Impl {
     std::vector<uint32_t> despawnQueue;              // entity ids, destroyed safely
     bool pendingTeardown = false;
 
-    std::mt19937 rng{std::random_device{}()};
-
-    // ------------------------------------------------------------------ socket
-
-    bool openSocket(bool wantKnownPort) {
-        closeSocket();
-        fd = ::socket(AF_INET, SOCK_DGRAM, 0);
-        if (fd < 0) return false;
-
-        const int on = 1;
-        setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &on, sizeof(on));
-        fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
-
-        boundPort = 0;
-        if (wantKnownPort) {
-            for (int i = 0; i < kGamePortCount; ++i) {
-                sockaddr_in sa{};
-                sa.sin_family = AF_INET;
-                sa.sin_addr.s_addr = INADDR_ANY;
-                sa.sin_port = htons(uint16_t(kGamePortFirst + i));
-                if (::bind(fd, reinterpret_cast<sockaddr*>(&sa), sizeof(sa)) == 0) {
-                    boundPort = uint16_t(kGamePortFirst + i);
-                    break;
-                }
-            }
-            if (boundPort == 0)
-                netLog("all discovery ports busy - hosting anyway, LAN PIN discovery "
-                       "will not find this host (rendezvous/direct join still work)");
-        }
-        if (boundPort == 0) {
-            sockaddr_in sa{};
-            sa.sin_family = AF_INET;
-            sa.sin_addr.s_addr = INADDR_ANY;
-            sa.sin_port = 0;
-            if (::bind(fd, reinterpret_cast<sockaddr*>(&sa), sizeof(sa)) != 0) {
-                closeSocket();
-                return false;
-            }
-        }
-        return true;
-    }
-
-    void closeSocket() {
-        if (fd >= 0) ::close(fd);
-        fd = -1;
-        boundPort = 0;
-    }
-
-    void sendTo(const Endpoint& ep, const std::string& pkt) {
-        if (fd < 0 || !ep.valid()) return;
-        const sockaddr_in sa = ep.sockAddr();
-        ::sendto(fd, pkt.data(), pkt.size(), 0, reinterpret_cast<const sockaddr*>(&sa),
-                 sizeof(sa));
-    }
-
-    // Broadcasts to every interface's broadcast address across the whole
-    // well-known host port range.
-    void broadcastLan(const std::string& pkt) {
-        std::vector<uint32_t> dests = {INADDR_BROADCAST};
-        ifaddrs* ifs = nullptr;
-        if (getifaddrs(&ifs) == 0) {
-            for (ifaddrs* i = ifs; i; i = i->ifa_next) {
-                if (!i->ifa_addr || i->ifa_addr->sa_family != AF_INET) continue;
-                if (!(i->ifa_flags & IFF_BROADCAST) || !i->ifa_broadaddr) continue;
-                const uint32_t b =
-                    reinterpret_cast<sockaddr_in*>(i->ifa_broadaddr)->sin_addr.s_addr;
-                if (std::find(dests.begin(), dests.end(), b) == dests.end())
-                    dests.push_back(b);
-            }
-            freeifaddrs(ifs);
-        }
-        for (const uint32_t ip : dests)
-            for (int p = 0; p < kGamePortCount; ++p)
-                sendTo({ip, htons(uint16_t(kGamePortFirst + p))}, pkt);
-    }
+    void sendTo(const NetAddress& to, const std::string& pkt) { transport->send(to, pkt); }
 
     bool ensureRendezvous() {
         if (rendezvousSpec.empty()) return false;
         if (rendezvousEp.valid()) return true;
         if (rendezvousTried) return false;
         rendezvousTried = true;
-        if (!resolve(rendezvousSpec, kRendezvousPort, rendezvousEp)) {
+        if (!transport->resolve(rendezvousSpec, kRendezvousPort, rendezvousEp)) {
             netLog("cannot resolve rendezvous server \"" + rendezvousSpec + "\"");
             return false;
         }
@@ -583,18 +438,17 @@ struct Network::Impl {
 
     bool host() {
         endSession(false); // leaving a previous session still notifies the game
-        if (!openSocket(true)) {
+        if (!transport->open(true)) {
             netLog("host(): could not bind any UDP port");
             return false;
         }
-        pinValue = uint32_t(rng() % 1000000u);
+        pinValue = transport->newPin();
         hosting = true;
         myPeer = 0;
         st = NetState::Hosting;
         lastRegister = -1e9; // register with the rendezvous server right away
         rendezvousTried = false;
-        netLog("hosting on UDP port " + std::to_string(boundPort ? boundPort : 0) +
-               ", PIN " + pinString());
+        netLog("hosting, PIN " + pinString());
         return true;
     }
 
@@ -611,12 +465,12 @@ struct Network::Impl {
             setFailed("nothing to join: enter a PIN or host:port");
             return;
         }
-        if (!openSocket(false)) {
+        if (!transport->open(false)) {
             setFailed("could not open a UDP socket");
             return;
         }
 
-        searchStart = connectStart = nowSec();
+        searchStart = connectStart = transport->now();
         lastDiscover = lastLookup = lastJoin = 0;
         lookupFailed = false;
         haveHost = false;
@@ -625,8 +479,8 @@ struct Network::Impl {
             joinPin = uint32_t(std::strtoul(target.c_str(), nullptr, 10));
             st = NetState::Searching;
         } else {
-            Endpoint ep;
-            if (!resolve(target, kGamePortFirst, ep)) {
+            NetAddress ep;
+            if (!transport->resolve(target, kGamePortFirst, ep)) {
                 setFailed("cannot resolve \"" + target + "\"");
                 return;
             }
@@ -635,13 +489,13 @@ struct Network::Impl {
         }
     }
 
-    void hostFound(const Endpoint& ep) {
+    void hostFound(const NetAddress& ep) {
         haveHost = true;
         hostLink = Link{};
         hostLink.addr = ep;
         hostLink.peer = 0;
-        hostLink.lastRecv = nowSec();
-        connectStart = nowSec();
+        hostLink.lastRecv = transport->now();
+        connectStart = transport->now();
         st = NetState::Connecting;
         sendJoin();
     }
@@ -651,11 +505,11 @@ struct Network::Impl {
         w.u32(joinPin);
         w.str8("");
         sendTo(hostLink.addr, w.buf);
-        lastJoin = nowSec();
+        lastJoin = transport->now();
     }
 
     void setFailed(const std::string& why) {
-        closeSocket();
+        transport->close();
         haveHost = false;
         st = NetState::Failed;
         fail = why;
@@ -663,7 +517,7 @@ struct Network::Impl {
     }
 
     void sayBye() {
-        if (fd < 0) return;
+        if (!transport->isOpen()) return;
         Writer w = packet(Bye);
         if (hosting)
             for (auto& [k, l] : links) sendTo(l.addr, w.buf);
@@ -676,7 +530,7 @@ struct Network::Impl {
     void endSession(bool quiet) {
         sayBye();
         const bool wasInSession = st == NetState::Hosting || st == NetState::Connected;
-        closeSocket();
+        transport->close();
         links.clear();
         punchTargets.clear();
         haveHost = false;
@@ -713,26 +567,18 @@ struct Network::Impl {
     // ------------------------------------------------------------------ pump
 
     void pump(Scene& scene, Renderer3D& renderer) {
-        if (fd < 0) return;
-        uint8_t buf[2048];
-        for (;;) {
-            sockaddr_in sa{};
-            socklen_t sl = sizeof(sa);
-            const ssize_t k =
-                recvfrom(fd, buf, sizeof(buf), 0, reinterpret_cast<sockaddr*>(&sa), &sl);
-            if (k <= 0) break;
-
-            Reader r(buf, size_t(k));
-            const int type = parseHeader(r);
-            if (type < 0) continue;
-            const Endpoint from = Endpoint::of(sa);
-            handlePacket(uint8_t(type), r, from, buf, size_t(k), scene, renderer);
+        NetAddress from;
+        std::string packet;
+        while (transport->isOpen() && transport->receive(from, packet)) {
+            Reader r(packet.data(), packet.size());
+            if (const int type = parseHeader(r); type >= 0)
+                handlePacket(uint8_t(type), r, from, packet, scene, renderer);
         }
     }
 
-    void handlePacket(uint8_t type, Reader& r, const Endpoint& from, const uint8_t* raw,
-                      size_t rawLen, Scene& scene, Renderer3D& renderer) {
-        const double now = nowSec();
+    void handlePacket(uint8_t type, Reader& r, const NetAddress& from, const std::string& datagram,
+                      Scene& scene, Renderer3D& renderer) {
+        const double now = transport->now();
 
         switch (type) {
             case Discover: {
@@ -833,9 +679,8 @@ struct Network::Impl {
                 if (hosting) {
                     if (r.u8() != l->peer) return; // spoofed source, drop
                     // relay the raw datagram to the other clients
-                    const std::string pkt(reinterpret_cast<const char*>(raw), rawLen);
                     for (auto& [k, other] : links)
-                        if (&other != l) sendTo(other.addr, pkt);
+                        if (&other != l) sendTo(other.addr, datagram);
                 }
                 applyState(src, r, scene);
                 break;
@@ -851,7 +696,7 @@ struct Network::Impl {
                 if (Link* l = linkFor(from)) {
                     l->lastRecv = now;
                     const uint32_t echoed = r.u32();
-                    if (r.ok) l->rttMs = float(uint32_t(nowMs32() - echoed));
+                    if (r.ok) l->rttMs = float(uint32_t(uint32_t(now * 1000.0) - echoed));
                 }
                 break;
             }
@@ -900,7 +745,7 @@ struct Network::Impl {
             case RegisterOk: {
                 if (!hosting) return;
                 if (r.u8() == 1 && r.ok) { // PIN owned by someone else: pick another
-                    pinValue = uint32_t(rng() % 1000000u);
+                    pinValue = transport->newPin();
                     lastRegister = -1e9;
                     netLog("rendezvous PIN collision, new PIN " + pinString());
                 }
@@ -910,7 +755,7 @@ struct Network::Impl {
                 // ip/port arrive as the raw network-order values the server saw
                 const uint32_t ip = r.u32();
                 const uint16_t port = r.u16();
-                const Endpoint ep{ip, port};
+                const NetAddress ep{ip, port};
                 if (!r.ok || !ep.valid()) return;
                 if (hosting) {
                     punchTargets.push_back({ep, now + kPunchFor, 0.0});
@@ -927,7 +772,7 @@ struct Network::Impl {
         }
     }
 
-    Link* linkFor(const Endpoint& from) {
+    Link* linkFor(const NetAddress& from) {
         if (hosting) {
             auto it = links.find(from.key());
             return it == links.end() ? nullptr : &it->second;
@@ -935,11 +780,11 @@ struct Network::Impl {
         return (haveHost && from == hostLink.addr) ? &hostLink : nullptr;
     }
 
-    void acceptClient(const Endpoint& from, Scene& scene) {
+    void acceptClient(const NetAddress& from, Scene& scene) {
         Link l;
         l.addr = from;
         l.peer = nextPeerId();
-        l.lastRecv = nowSec();
+        l.lastRecv = transport->now();
         Link& stored = links.emplace(from.key(), std::move(l)).first->second;
 
         Writer w = packet(Welcome);
@@ -972,7 +817,7 @@ struct Network::Impl {
     // ---------------------------------------------------------------- ticking
 
     void tick(Scene& scene, Renderer3D& renderer) {
-        const double now = nowSec();
+        const double now = transport->now();
 
         if (st == NetState::Searching) {
             if (now - searchStart > kSearchTimeout) {
@@ -986,7 +831,7 @@ struct Network::Impl {
             if (now - lastDiscover > kDiscoverEvery) {
                 Writer w = packet(Discover);
                 w.u32(joinPin);
-                broadcastLan(w.buf);
+                transport->broadcast(w.buf);
                 lastDiscover = now;
             }
             if (now - searchStart > kLookupAfter && ensureRendezvous() &&
@@ -1030,7 +875,7 @@ struct Network::Impl {
                 pumpReliable(l, now);
                 if (now - l.lastPing > kPingEvery) {
                     Writer w = packet(Ping);
-                    w.u32(nowMs32());
+                    w.u32(uint32_t(now * 1000.0));
                     sendTo(l.addr, w.buf);
                     l.lastPing = now;
                 }
@@ -1045,7 +890,7 @@ struct Network::Impl {
             pumpReliable(hostLink, now);
             if (now - hostLink.lastPing > kPingEvery) {
                 Writer w = packet(Ping);
-                w.u32(nowMs32());
+                w.u32(uint32_t(now * 1000.0));
                 sendTo(hostLink.addr, w.buf);
                 hostLink.lastPing = now;
             }
@@ -1217,7 +1062,7 @@ struct Network::Impl {
 
     void update(Scene& scene, Renderer3D& renderer, float dt) {
         if (pendingTeardown) doTeardown(scene);
-        if (fd >= 0) {
+        if (transport->isOpen()) {
             pump(scene, renderer);
             tick(scene, renderer);
         }
@@ -1270,13 +1115,18 @@ struct Network::Impl {
 Network::Network() : impl_(std::make_unique<Impl>(this)) {}
 Network::~Network() = default;
 
+void Network::setTransport(std::unique_ptr<NetTransport> transport) {
+    impl_->endSession(false);
+    impl_->transport = std::move(transport);
+}
+
 bool Network::host() { return impl_->host(); }
 void Network::join(const std::string& pinOrAddress) { impl_->join(pinOrAddress); }
 void Network::disconnect() { impl_->endSession(false); }
 
 void Network::setRendezvous(const std::string& address) {
     impl_->rendezvousSpec = address;
-    impl_->rendezvousEp = Endpoint{};
+    impl_->rendezvousEp = NetAddress{};
     impl_->rendezvousTried = false;
 }
 std::string Network::rendezvous() const { return impl_->rendezvousSpec; }
