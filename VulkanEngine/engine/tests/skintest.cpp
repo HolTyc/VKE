@@ -32,15 +32,8 @@
 
 using namespace vke;
 
-// ---- Vulkan + VulkanContext stubs (only what uploadDeviceLocal touches) ---
+// ---- Vulkan + VulkanContext stubs (only what the loaders touch) ---
 extern "C" {
-VKAPI_ATTR VkResult VKAPI_CALL vkMapMemory(VkDevice, VkDeviceMemory, VkDeviceSize,
-                                           VkDeviceSize size, VkMemoryMapFlags,
-                                           void** ppData) {
-    *ppData = std::malloc(size == VK_WHOLE_SIZE ? 1 : (size_t)size);
-    return VK_SUCCESS;
-}
-VKAPI_ATTR void VKAPI_CALL vkUnmapMemory(VkDevice, VkDeviceMemory) {}
 VKAPI_ATTR void VKAPI_CALL vkDestroyBuffer(VkDevice, VkBuffer, const VkAllocationCallbacks*) {}
 VKAPI_ATTR void VKAPI_CALL vkFreeMemory(VkDevice, VkDeviceMemory, const VkAllocationCallbacks*) {}
 VKAPI_ATTR void VKAPI_CALL vkCmdBindVertexBuffers(VkCommandBuffer, uint32_t, uint32_t,
@@ -52,12 +45,11 @@ VKAPI_ATTR void VKAPI_CALL vkCmdDrawIndexed(VkCommandBuffer, uint32_t, uint32_t,
 }
 
 namespace vke {
-void VulkanContext::createBuffer(VkDeviceSize, VkBufferUsageFlags, VkMemoryPropertyFlags,
-                                 VkBuffer& buffer, VkDeviceMemory& memory) const {
+void VulkanContext::createDeviceBuffer(const void*, VkDeviceSize, VkBufferUsageFlags,
+                                       VkBuffer& buffer, VkDeviceMemory& memory) const {
     buffer = reinterpret_cast<VkBuffer>(0x1);
     memory = reinterpret_cast<VkDeviceMemory>(0x1);
 }
-void VulkanContext::copyBuffer(VkBuffer, VkBuffer, VkDeviceSize) const {}
 } // namespace vke
 
 static int failures = 0;
