@@ -398,8 +398,9 @@ void ScriptHost::update(Scene& scene, float dt) {
 }
 
 void ScriptHost::teleported(Entity& self, Entity& entry, Entity& exit) {
+    const auto alive = scene_->keepAlive(); // a script may destroy its entity
     const uint64_t id = self.uuid();
-    for (size_t i = 0;; ++i) { // a script may destroy its entity
+    for (size_t i = 0;; ++i) {
         Entity* e = scene_->findByUuid(id);
         auto* sc = e ? e->get<ScriptComponent>() : nullptr;
         if (!sc || i >= sc->slots.size()) return;
@@ -412,6 +413,7 @@ void ScriptHost::teleported(Entity& self, Entity& entry, Entity& exit) {
 
 void ScriptHost::contact(Entity& self, Entity& other, ContactEvent::Type type, const glm::vec3& normal, float speed) {
     Scene& scene = *scene_;
+    const auto alive = scene.keepAlive();
     std::vector<uint64_t> receivers{self.uuid()};
     for (const Entity* e = &self; e; e = e->parent())
         if (e->has<RigidBodyComponent>()) {

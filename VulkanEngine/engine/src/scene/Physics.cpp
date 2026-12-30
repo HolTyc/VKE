@@ -271,6 +271,13 @@ void Physics::prepare(Scene& scene) {
 }
 
 void Physics::interpolate(Scene& scene, float alpha) {
+    // A callback may have moved a body since the last step. It stays there.
+    scene.forEach<RigidBodyComponent>([](Entity& e, RigidBodyComponent& body) {
+        const glm::vec3 position = e.worldPosition();
+        if (!body.placed || close(position, body.current)) return;
+        body.previous = body.current = position;
+        body.cameOut = glm::vec4(0);
+    });
     scene.forEach<RigidBodyComponent>([alpha](Entity& e, RigidBodyComponent& body) {
         if (!body.placed) return;
         body.shown = glm::mix(body.previous, body.current, alpha);
@@ -566,6 +573,10 @@ void Physics::step(Scene& scene, float dt) {
             break;
         }
     }
+    // A body below another one has been dragged along.
+    for (const Body& body : bodies)
+        if (const glm::vec3 at = body.component->current; body.entity->parent() && body.entity->worldPosition() != at)
+            body.entity->setWorldPosition(at);
 }
 
 } // namespace vke

@@ -21,6 +21,13 @@ if(BUILD_TESTING AND TARGET vke-editor)
     target_link_libraries(gameplay-tests PRIVATE vke)
     add_test(NAME gameplay COMMAND gameplay-tests)
 
+    add_executable(world-tests tests/World.cpp)
+    target_compile_features(world-tests PRIVATE cxx_std_20)
+    target_link_libraries(world-tests PRIVATE vke-core)
+    foreach(suite IN ITEMS callbacks)
+        add_test(NAME world_${suite} COMMAND world-tests ${suite})
+    endforeach()
+
     # Drives the real editor with synthetic input, without opening a window.
     add_executable(editor-workflow-tests tests/EditorWorkflow.cpp $<TARGET_OBJECTS:vke-editor-objects>)
     set_target_properties(editor-workflow-tests PROPERTIES ENABLE_EXPORTS ON)

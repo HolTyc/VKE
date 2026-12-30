@@ -85,6 +85,10 @@ public:
         }
     }
 
+    // While the result exists, entities that are destroyed disappear at once
+    // but stay in memory. For calling scripts, which may destroy themselves.
+    [[nodiscard]] auto keepAlive() { return IterationGuard(*this); }
+
     std::vector<std::unique_ptr<Entity>>& entities() { return entities_; }
 
     static uint64_t newUuid();
@@ -95,6 +99,7 @@ private:
 
     struct IterationGuard {
         explicit IterationGuard(Scene& s) : scene(s) { ++scene.iterating_; }
+        IterationGuard(const IterationGuard&) = delete;
         ~IterationGuard() {
             if (--scene.iterating_ == 0 && scene.pendingDestroy_) scene.flushDestroyed();
         }
