@@ -2,6 +2,7 @@
 
 #include "vke/Window.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <iostream>
 #include <set>
@@ -234,6 +235,8 @@ void VulkanContext::createLogicalDevice() {
     vkGetPhysicalDeviceFeatures(physicalDevice, &supported);
     features.depthClamp = supported.depthClamp;
     depthClamp = supported.depthClamp;
+    features.samplerAnisotropy = supported.samplerAnisotropy;
+    if (supported.samplerAnisotropy) anisotropy = std::min(8.f, properties.limits.maxSamplerAnisotropy);
 
     // The spec requires VK_KHR_portability_subset to be enabled whenever the
     // driver advertises it (MoltenVK does). Compiled on macOS only — Linux
@@ -332,6 +335,23 @@ void VulkanContext::createBuffer(VkDeviceSize size, VkBufferUsageFlags usage,
     VK_CHECK(vkBindBufferMemory(device, buffer, memory, 0));
 }
 
+void VulkanContext::createDeviceBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage,
+                                       VkBuffer& buffer, VkDeviceMemory& memory) const {
+    VkBuffer staging;
+    VkDeviceMemory stagingMemory;
+    createBuffer(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                 VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, staging, stagingMemory);
+    void* mapped = nullptr;
+    VK_CHECK(vkMapMemory(device, stagingMemory, 0, size, 0, &mapped));
+    std::memcpy(mapped, data, static_cast<size_t>(size));
+    vkUnmapMemory(device, stagingMemory);
+
+    createBuffer(size, VK_BUFFER_USAGE_TRANSFER_DST_BIT | usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, buffer, memory);
+    copyBuffer(staging, buffer, size);
+    vkDestroyBuffer(device, staging, nullptr);
+    vkFreeMemory(device, stagingMemory, nullptr);
+}
+
 void VulkanContext::copyBuffer(VkBuffer src, VkBuffer dst, VkDeviceSize size) const {
     VkCommandBuffer cmd = beginSingleTimeCommands();
     VkBufferCopy region{0, 0, size};
@@ -343,18 +363,18 @@ void VulkanContext::createImage(uint32_t width, uint32_t height, VkFormat format
                                 VkImageTiling tiling, VkImageUsageFlags usage,
                                 VkMemoryPropertyFlags props,
                                 VkImage& image, VkDeviceMemory& memory,
-                                uint32_t mipLevels) const {
+                                uint32_t mipLevels, VkSampleCountFlagBits samples, uint32_t layers) const {
     VkImageCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     info.imageType = VK_IMAGE_TYPE_2D;
     info.extent = {width, height, 1};
     info.mipLevels = mipLevels;
-    info.arrayLayers = 1;
+    info.arrayLayers = layers;
     info.format = format;
     info.tiling = tiling;
     info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     info.usage = usage;
-    info.samples = VK_SAMPLE_COUNT_1_BIT;
+    info.samples = samples;
     info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     VK_CHECK(vkCreateImage(device, &info, nullptr, &image));
 

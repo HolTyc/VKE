@@ -20,7 +20,7 @@
         "rotation": [-55.0, 35.0, 0.0],
         "scale": [1.0, 1.0, 1.0]
       },
-      "light": { "type": "directional", "color": [1.0, 0.95, 0.85], "intensity": 1.0 }
+      "light": { "type": "directional", "color": [1.0, 0.95, 0.85], "intensity": 1.0, "shadows": true }
     },
     {
       "name": "Ground",

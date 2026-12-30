@@ -145,7 +145,7 @@ EditorGUI::EditorGUI(Window& window, Renderer3D& renderer)
     initInfo.RenderPass = renderer_.swapchain().renderPass();
     initInfo.MinImageCount = 2;
     initInfo.ImageCount = renderer_.swapchain().imageCount();
-    initInfo.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
+    initInfo.MSAASamples = SCENE_SAMPLES;
     ImGui_ImplVulkan_Init(&initInfo);
     ImGui_ImplVulkan_CreateFontsTexture();
 }
@@ -568,6 +568,29 @@ bool EditorGUI::drawComponentFields(Application& app, Entity& target, float labe
                         }
                     }
                     ordinary(*smr);
+                    if (ImGui::TreeNode("States")) {
+                        if (ImGui::BeginCombo(field("Start in"), smr->state.empty() ? "None" : smr->state.c_str())) {
+                            if (ImGui::Selectable("None", smr->state.empty())) smr->state.clear(), smr->current.clear(), changed = true;
+                            for (const auto& [name, _] : smr->states)
+                                if (ImGui::Selectable(name.c_str(), name == smr->state)) smr->state = name, changed = true;
+                            ImGui::EndCombo();
+                        }
+                        std::string removed;
+                        for (auto& [name, entry] : smr->states) {
+                            if (!ImGui::TreeNode(name.c_str())) continue;
+                            ordinary(entry);
+                            if (ImGui::SmallButton("Remove state")) removed = name;
+                            ImGui::TreePop();
+                        }
+                        if (!removed.empty()) smr->states.erase(removed), changed = true;
+                        static std::string added; // not a property until Enter is pressed
+                        if (ImGui::InputTextWithHint(field("Add"), "name, then Enter", &added, ImGuiInputTextFlags_EnterReturnsTrue) &&
+                            !added.empty()) {
+                            changed |= smr->states.try_emplace(added).second;
+                            added.clear();
+                        }
+                        ImGui::TreePop();
+                    }
                     materialFields(smr->material);
                 } else if constexpr (std::is_same_v<C, PortalComponent>) {
                     auto* p = c;

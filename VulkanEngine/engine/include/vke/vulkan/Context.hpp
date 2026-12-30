@@ -30,7 +30,9 @@ public:
     VkCommandPool    commandPool    = VK_NULL_HANDLE;
 
     VkPhysicalDeviceProperties properties{};
-    bool depthClamp = false; // optional feature, on when the device has it
+    // Optional features, on when the device has them.
+    bool depthClamp = false;
+    float anisotropy = 1; // for texture samplers, 1 = off
 
     void waitIdle() const;
 
@@ -44,13 +46,17 @@ public:
     void createBuffer(VkDeviceSize size, VkBufferUsageFlags usage,
                       VkMemoryPropertyFlags props,
                       VkBuffer& buffer, VkDeviceMemory& memory) const;
+    // Device-local, filled through a staging buffer.
+    void createDeviceBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage,
+                            VkBuffer& buffer, VkDeviceMemory& memory) const;
     void copyBuffer(VkBuffer src, VkBuffer dst, VkDeviceSize size) const;
 
     void createImage(uint32_t width, uint32_t height, VkFormat format,
                      VkImageTiling tiling, VkImageUsageFlags usage,
                      VkMemoryPropertyFlags props,
                      VkImage& image, VkDeviceMemory& memory,
-                     uint32_t mipLevels = 1) const;
+                     uint32_t mipLevels = 1, VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT,
+                     uint32_t layers = 1) const;
     VkImageView createImageView(VkImage image, VkFormat format,
                                 VkImageAspectFlags aspect,
                                 uint32_t mipLevels = 1) const;

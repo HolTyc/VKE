@@ -147,7 +147,8 @@ void Texture::upload(const unsigned char* rgba, VkDescriptorPool pool,
     sampler.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     sampler.maxLod = static_cast<float>(mipLevels_);
-    sampler.anisotropyEnable = VK_FALSE; // feature not enabled on the device
+    sampler.anisotropyEnable = ctx_.anisotropy > 1;
+    sampler.maxAnisotropy = ctx_.anisotropy;
     VK_CHECK(vkCreateSampler(ctx_.device, &sampler, nullptr, &sampler_));
 
     VkDescriptorSetAllocateInfo alloc{};

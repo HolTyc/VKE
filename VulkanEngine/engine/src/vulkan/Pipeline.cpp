@@ -8,15 +8,33 @@
 
 namespace vke {
 
-Pipeline::Pipeline(VulkanContext& ctx,
-                   VkRenderPass renderPass,
-                   VkPipelineLayout layout,
-                   const std::string& vertSpvPath,
-                   const std::string& fragSpvPath,
-                   bool skinned, PipelineOptions options)
+Spirv readSpirv(const std::string& path) {
+    std::ifstream file(path, std::ios::ate | std::ios::binary);
+    if (!file) throw std::runtime_error("Missing shader file " + path);
+    const auto size = static_cast<size_t>(file.tellg());
+    Spirv code(size / sizeof(uint32_t));
+    file.seekg(0);
+    file.read(reinterpret_cast<char*>(code.data()), static_cast<std::streamsize>(code.size() * sizeof(uint32_t)));
+    if (!file || size % sizeof(uint32_t) || code.size() < 5 || code[0] != 0x07230203) // the header
+        throw std::runtime_error("Not a SPIR-V file: " + path);
+    return code;
+}
+
+VkShaderModule createShaderModule(const VulkanContext& ctx, const Spirv& code) {
+    VkShaderModuleCreateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+    info.codeSize = code.size() * sizeof(uint32_t);
+    info.pCode = code.data();
+    VkShaderModule module;
+    VK_CHECK(vkCreateShaderModule(ctx.device, &info, nullptr, &module));
+    return module;
+}
+
+Pipeline::Pipeline(const VulkanContext& ctx, VkRenderPass renderPass, VkPipelineLayout layout,
+                   const Spirv& vert, const Spirv& frag, PipelineOptions options)
     : ctx_(ctx) {
-    VkShaderModule vertModule = createShaderModule(readFile(vertSpvPath));
-    VkShaderModule fragModule = createShaderModule(readFile(fragSpvPath));
+    VkShaderModule vertModule = createShaderModule(ctx_, vert);
+    VkShaderModule fragModule = frag.empty() ? VK_NULL_HANDLE : createShaderModule(ctx_, frag);
 
     VkPipelineShaderStageCreateInfo stages[2]{};
     stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -33,10 +51,15 @@ Pipeline::Pipeline(VulkanContext& ctx,
     std::vector<VkVertexInputAttributeDescription> attributes(baseAttrs.begin(),
                                                               baseAttrs.end());
     if (options.positionOnly) attributes.resize(1);
-    if (skinned) {
+    if (options.skinned) {
         bindings.push_back(SkinVertex::bindingDescription());
         for (const auto& attr : SkinVertex::attributeDescriptions())
             attributes.push_back(attr);
+    }
+    if (options.instanced) {
+        bindings.push_back({1, sizeof(Instance), VK_VERTEX_INPUT_RATE_INSTANCE});
+        for (uint32_t i = 0; i < 5; ++i) // four columns and the tint
+            attributes.push_back({4 + i, 1, VK_FORMAT_R32G32B32A32_SFLOAT, i * uint32_t(sizeof(glm::vec4))});
     }
 
     VkPipelineVertexInputStateCreateInfo vertexInput{};
@@ -68,11 +91,17 @@ Pipeline::Pipeline(VulkanContext& ctx,
         rasterizer.depthBiasEnable = VK_TRUE;
         rasterizer.depthBiasConstantFactor = -4;
         rasterizer.depthBiasSlopeFactor = -2;
+    } else if (options.shadow) {
+        // Things in front of the map's near side still cast shadows.
+        rasterizer.depthClampEnable = ctx_.depthClamp;
+        rasterizer.depthBiasEnable = VK_TRUE;
+        rasterizer.depthBiasConstantFactor = 2;
+        rasterizer.depthBiasSlopeFactor = 2;
     }
 
     VkPipelineMultisampleStateCreateInfo multisample{};
     multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    multisample.rasterizationSamples = options.shadow ? VK_SAMPLE_COUNT_1_BIT : SCENE_SAMPLES;
 
     VkPipelineDepthStencilStateCreateInfo depthStencil{};
     depthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
@@ -92,7 +121,7 @@ Pipeline::Pipeline(VulkanContext& ctx,
 
     VkPipelineColorBlendStateCreateInfo colorBlend{};
     colorBlend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    colorBlend.attachmentCount = 1;
+    colorBlend.attachmentCount = options.shadow ? 0 : 1;
     colorBlend.pAttachments = &blendAttachment;
 
     std::array<VkDynamicState, 2> dynamicStates = {VK_DYNAMIC_STATE_VIEWPORT,
@@ -104,7 +133,7 @@ Pipeline::Pipeline(VulkanContext& ctx,
 
     VkGraphicsPipelineCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    info.stageCount = 2;
+    info.stageCount = frag.empty() ? 1 : 2;
     info.pStages = stages;
     info.pVertexInputState = &vertexInput;
     info.pInputAssemblyState = &inputAssembly;
@@ -130,29 +159,6 @@ Pipeline::~Pipeline() {
 
 void Pipeline::bind(VkCommandBuffer cmd) const {
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
-}
-
-std::vector<char> Pipeline::readFile(const std::string& path) {
-    std::ifstream file(path, std::ios::ate | std::ios::binary);
-    if (!file.is_open())
-        throw std::runtime_error("Failed to open shader file: " + path);
-
-    size_t size = static_cast<size_t>(file.tellg());
-    std::vector<char> buffer(size);
-    file.seekg(0);
-    file.read(buffer.data(), static_cast<std::streamsize>(size));
-    return buffer;
-}
-
-VkShaderModule Pipeline::createShaderModule(const std::vector<char>& code) const {
-    VkShaderModuleCreateInfo info{};
-    info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    info.codeSize = code.size();
-    info.pCode = reinterpret_cast<const uint32_t*>(code.data());
-
-    VkShaderModule module;
-    VK_CHECK(vkCreateShaderModule(ctx_.device, &info, nullptr, &module));
-    return module;
 }
 
 } // namespace vke

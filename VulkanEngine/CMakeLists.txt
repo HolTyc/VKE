@@ -76,8 +76,18 @@ find_program(GLSLANG_VALIDATOR glslangValidator REQUIRED)
 file(GLOB SHADER_SOURCES CONFIGURE_DEPENDS
     ${PROJECT_SOURCE_DIR}/assets/shaders/*.vert
     ${PROJECT_SOURCE_DIR}/assets/shaders/*.frag)
+# Included by shaders, here and in projects.
+file(GLOB VKE_SHADER_INCLUDES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/assets/shaders/*.glsl)
 
 set(SPIRV_OUTPUTS)
+foreach(INCLUDED ${VKE_SHADER_INCLUDES})
+    get_filename_component(NAME ${INCLUDED} NAME)
+    add_custom_command(
+        OUTPUT ${CMAKE_BINARY_DIR}/assets/shaders/${NAME}
+        COMMAND ${CMAKE_COMMAND} -E copy ${INCLUDED} ${CMAKE_BINARY_DIR}/assets/shaders/${NAME}
+        DEPENDS ${INCLUDED})
+    list(APPEND SPIRV_OUTPUTS ${CMAKE_BINARY_DIR}/assets/shaders/${NAME})
+endforeach()
 foreach(SHADER ${SHADER_SOURCES})
     get_filename_component(SHADER_NAME ${SHADER} NAME)
     set(SPV ${CMAKE_BINARY_DIR}/assets/shaders/${SHADER_NAME}.spv)
@@ -85,7 +95,7 @@ foreach(SHADER ${SHADER_SOURCES})
         OUTPUT ${SPV}
         COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/assets/shaders
         COMMAND ${GLSLANG_VALIDATOR} -V ${SHADER} -o ${SPV}
-        DEPENDS ${SHADER}
+        DEPENDS ${SHADER} ${VKE_SHADER_INCLUDES}
         COMMENT "Compiling shader ${SHADER_NAME}")
     list(APPEND SPIRV_OUTPUTS ${SPV})
 endforeach()

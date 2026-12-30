@@ -2,13 +2,14 @@
 
 #include "vke/vulkan/Context.hpp"
 
-#include "GltfBake.hpp"
+#include "GltfGeometry.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
-#include <cstring>
+#include <limits>
+#include <type_traits>
 #include <stdexcept>
 #include <unordered_map>
 
@@ -31,52 +32,43 @@ std::array<VkVertexInputAttributeDescription, 2> SkinVertex::attributeDescriptio
 
 namespace {
 
-// Same staging-buffer upload as Mesh.cpp (file-local there too).
-void uploadDeviceLocal(VulkanContext& ctx, const void* data, VkDeviceSize size,
-                       VkBufferUsageFlags usage, VkBuffer& buffer, VkDeviceMemory& memory) {
-    VkBuffer staging;
-    VkDeviceMemory stagingMemory;
-    ctx.createBuffer(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-                     staging, stagingMemory);
-
-    void* mapped = nullptr;
-    vkMapMemory(ctx.device, stagingMemory, 0, size, 0, &mapped);
-    std::memcpy(mapped, data, static_cast<size_t>(size));
-    vkUnmapMemory(ctx.device, stagingMemory);
-
-    ctx.createBuffer(size, VK_BUFFER_USAGE_TRANSFER_DST_BIT | usage,
-                     VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, buffer, memory);
-    ctx.copyBuffer(staging, buffer, size);
-
-    vkDestroyBuffer(ctx.device, staging, nullptr);
-    vkFreeMemory(ctx.device, stagingMemory, nullptr);
-}
-
 glm::mat4 nodeLocal(const cgltf_node& node) {
     float m[16];
     cgltf_node_transform_local(&node, m);
     return glm::make_mat4(m);
 }
 
-// Interpolated lookup in a key track; `vals` may hold 3 entries per key
-// (CUBICSPLINE in/value/out triplets — we read the middle one as linear).
-template <typename T, typename Mix>
-T sampleTrack(const std::vector<float>& times, const std::vector<T>& vals,
-              float t, const T& fallback, Mix mix) {
-    if (times.empty() || vals.empty()) return fallback;
-    const size_t stride = vals.size() == times.size() * 3 ? 3 : 1;
-    const size_t pick = stride == 3 ? 1 : 0; // middle of a cubic triplet
-    auto at = [&](size_t i) { return vals[std::min(i * stride + pick, vals.size() - 1)]; };
+glm::vec3 blend(const glm::vec3& a, const glm::vec3& b, float f) { return glm::mix(a, b, f); }
+glm::quat blend(const glm::quat& a, const glm::quat& b, float f) { return glm::slerp(a, b, f); }
+
+template <class T>
+T sample(const Track<T>& track, float t, const T& fallback) {
+    const auto& times = track.times;
+    if (times.empty() || track.values.empty()) return fallback;
+    // Cubic keys are in-tangent, value, out-tangent.
+    const bool cubic = track.values.size() == times.size() * 3;
+    auto at = [&](size_t i) { return track.values[std::min(cubic ? i * 3 + 1 : i, track.values.size() - 1)]; };
 
     if (t <= times.front()) return at(0);
     if (t >= times.back()) return at(times.size() - 1);
-    size_t hi = static_cast<size_t>(
-        std::upper_bound(times.begin(), times.end(), t) - times.begin());
-    size_t lo = hi - 1;
-    const float span = times[hi] - times[lo];
-    const float f = span > 1e-8f ? (t - times[lo]) / span : 0.0f;
-    return mix(at(lo), at(hi), f);
+    const size_t hi = static_cast<size_t>(std::upper_bound(times.begin(), times.end(), t) - times.begin());
+    if (track.step) return at(hi - 1);
+    const float span = times[hi] - times[hi - 1];
+    return blend(at(hi - 1), at(hi), span > 1e-8f ? (t - times[hi - 1]) / span : 0.f);
+}
+
+template <class T>
+void readTrack(const cgltf_animation_sampler& sampler, Track<T>& track) {
+    track.step = sampler.interpolation == cgltf_interpolation_type_step;
+    track.times.resize(sampler.input->count);
+    for (cgltf_size i = 0; i < track.times.size(); ++i) cgltf_accessor_read_float(sampler.input, i, &track.times[i], 1);
+    track.values.resize(sampler.output->count);
+    for (cgltf_size i = 0; i < track.values.size(); ++i) {
+        float v[4] = {};
+        cgltf_accessor_read_float(sampler.output, i, v, 4);
+        if constexpr (std::is_same_v<T, glm::quat>) track.values[i] = glm::quat(v[3], v[0], v[1], v[2]);
+        else track.values[i] = {v[0], v[1], v[2]};
+    }
 }
 
 } // namespace
@@ -92,19 +84,9 @@ bool SkinnedModel::isRigged(const std::string& path) {
 }
 
 SkinnedModel::SkinnedModel(VulkanContext& ctx, const std::string& path,
-                           const std::function<bool(const std::string&)>& nodeFilter)
+                           const std::function<bool(const std::string&)>& nodeFilter, const TextureFactory& textures)
     : ctx_(ctx) {
-    cgltf_options options{};
-    cgltf_data* data = nullptr;
-    if (cgltf_parse_file(&options, path.c_str(), &data) != cgltf_result_success ||
-        cgltf_load_buffers(&options, data, path.c_str()) != cgltf_result_success)
-        throw std::runtime_error("Failed to load skinned GLB '" + path + "'");
-
-    struct DataGuard {
-        cgltf_data* d;
-        ~DataGuard() { cgltf_free(d); }
-    } guard{data};
-
+    const GltfFile data(path);
     if (data->skins_count == 0)
         throw std::runtime_error("Skinned GLB '" + path + "' has no skin");
     const cgltf_skin& skin = data->skins[0];
@@ -182,10 +164,8 @@ SkinnedModel::SkinnedModel(VulkanContext& ctx, const std::string& path,
     }
 
     // ---- geometry --------------------------------------------------------
-    std::vector<Vertex> vertices;
+    GltfGeometry geometry(path, textures);
     std::vector<SkinVertex> skinVerts;
-    std::vector<uint32_t> indices;
-    const std::filesystem::path modelDir = std::filesystem::path(path).parent_path();
 
     // Nearest joint ancestor of a rigid node, plus the transform of the node
     // relative to it. Returns -1 when nothing above it is a joint.
@@ -223,100 +203,29 @@ SkinnedModel::SkinnedModel(VulkanContext& ctx, const std::string& path,
                 world = glm::make_mat4(m);
             }
         }
-        const glm::mat3 normalMat = glm::mat3(glm::transpose(glm::inverse(world)));
 
         for (cgltf_size p = 0; p < node.mesh->primitives_count; ++p) {
             const cgltf_primitive& prim = node.mesh->primitives[p];
-            if (prim.type != cgltf_primitive_type_triangles) continue;
-
-            const cgltf_accessor* pos = nullptr;
-            const cgltf_accessor* nrm = nullptr;
-            const cgltf_accessor* uv = nullptr;
-            const cgltf_accessor* col = nullptr;
-            const cgltf_accessor* jts = nullptr;
-            const cgltf_accessor* wts = nullptr;
-            for (cgltf_size a = 0; a < prim.attributes_count; ++a) {
-                const cgltf_attribute& attr = prim.attributes[a];
-                if (attr.index != 0) continue;
-                switch (attr.type) {
-                case cgltf_attribute_type_position: pos = attr.data; break;
-                case cgltf_attribute_type_normal:   nrm = attr.data; break;
-                case cgltf_attribute_type_texcoord: uv  = attr.data; break;
-                case cgltf_attribute_type_color:    col = attr.data; break;
-                case cgltf_attribute_type_joints:   jts = attr.data; break;
-                case cgltf_attribute_type_weights:  wts = attr.data; break;
-                default: break;
-                }
-            }
-            if (!pos) continue;
-
-            const gltfbake::DecodedImage baseColorTexture =
-                gltfbake::loadBaseColorTexture(prim, modelDir);
-            const float defaultBaseColor[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-            const float* baseColorFactor = prim.material
-                ? prim.material->pbr_metallic_roughness.base_color_factor
-                : defaultBaseColor;
-
-            const uint32_t base = static_cast<uint32_t>(vertices.size());
-            for (cgltf_size i = 0; i < pos->count; ++i) {
-                Vertex v{};
-                SkinVertex sv{};
-                float f[4] = {0, 0, 0, 1};
-                cgltf_accessor_read_float(pos, i, f, 3);
-                glm::vec3 p3{f[0], f[1], f[2]};
-                v.position = skinned ? p3 : glm::vec3(world * glm::vec4(p3, 1.0f));
-                if (nrm) {
-                    cgltf_accessor_read_float(nrm, i, f, 3);
-                    glm::vec3 n3{f[0], f[1], f[2]};
-                    v.normal = glm::normalize(skinned ? n3 : normalMat * n3);
-                }
-                if (uv) {
-                    cgltf_accessor_read_float(uv, i, f, 2);
-                    v.uv = {f[0], f[1]};
-                }
-                if (col) {
-                    cgltf_accessor_read_float(col, i, f, 4);
-                    v.color = {f[0], f[1], f[2]};
-                }
-                v.color *= gltfbake::sampleBaseColor(baseColorTexture, v.uv, baseColorFactor);
-
-                if (skinned && jts && wts) {
+            const cgltf_accessor* jts = skinned ? find(prim, cgltf_attribute_type_joints, 0) : nullptr;
+            const cgltf_accessor* wts = skinned ? find(prim, cgltf_attribute_type_weights, 0) : nullptr;
+            for (size_t i = 0, count = geometry.add(prim, world); i < count; ++i) {
+                // Whatever has no weights follows its joint, or stays in place.
+                SkinVertex sv{{rigidJoint >= 0 ? rigidJoint : jointCount, 0, 0, 0}, {1, 0, 0, 0}};
+                glm::vec4 w(0);
+                if (jts && wts) cgltf_accessor_read_float(wts, i, glm::value_ptr(w), 4);
+                if (const float sum = w.x + w.y + w.z + w.w; sum > 1e-6f) {
                     cgltf_uint ji[4] = {0, 0, 0, 0};
                     cgltf_accessor_read_uint(jts, i, ji, 4);
-                    float w[4] = {0, 0, 0, 0};
-                    cgltf_accessor_read_float(wts, i, w, 4);
-                    const float sum = w[0] + w[1] + w[2] + w[3];
-                    if (sum > 1e-6f) {
-                        for (int k = 0; k < 4; ++k) {
-                            sv.joints[k] = std::min<uint32_t>(ji[k], jointCount - 1);
-                            sv.weights[k] = w[k] / sum;
-                        }
-                    } else {
-                        sv.joints = {static_cast<uint32_t>(jointCount), 0, 0, 0};
-                        sv.weights = {1.0f, 0.0f, 0.0f, 0.0f};
-                    }
-                } else {
-                    const uint32_t j = rigidJoint >= 0 ? static_cast<uint32_t>(rigidJoint)
-                                                       : static_cast<uint32_t>(jointCount);
-                    sv.joints = {j, 0, 0, 0};
-                    sv.weights = {1.0f, 0.0f, 0.0f, 0.0f};
+                    for (int k = 0; k < 4; ++k) sv.joints[k] = std::min<uint32_t>(ji[k], jointCount - 1);
+                    sv.weights = w / sum;
                 }
-
-                vertices.push_back(v);
                 skinVerts.push_back(sv);
-            }
-
-            if (prim.indices) {
-                for (cgltf_size i = 0; i < prim.indices->count; ++i)
-                    indices.push_back(base + static_cast<uint32_t>(
-                                                 cgltf_accessor_read_index(prim.indices, i)));
-            } else {
-                for (cgltf_size i = 0; i < pos->count; ++i)
-                    indices.push_back(base + static_cast<uint32_t>(i));
             }
         }
     }
 
+    auto& vertices = geometry.vertices;
+    const std::vector<uint32_t> indices = geometry.indices(submeshes_);
     if (vertices.empty() || indices.empty())
         throw std::runtime_error("Skinned GLB '" + path + "' has no triangles left to draw");
 
@@ -325,6 +234,21 @@ SkinnedModel::SkinnedModel(VulkanContext& ctx, const std::string& path,
         boundsMin_ = glm::min(boundsMin_, v.position);
         boundsMax_ = glm::max(boundsMax_, v.position);
     }
+
+    std::vector<int> slot(jointCount + 1, -1);
+    for (size_t i = 0; i < vertices.size(); ++i)
+        for (int k = 0; k < 4; ++k) {
+            const int j = static_cast<int>(skinVerts[i].joints[k]);
+            const glm::vec3& p = vertices[i].position;
+            if (skinVerts[i].weights[k] <= 0) continue;
+            if (slot[j] < 0) {
+                slot[j] = static_cast<int>(jointBounds_.size());
+                jointBounds_.push_back({j, p, p});
+            }
+            auto& box = jointBounds_[slot[j]];
+            box.min = glm::min(box.min, p);
+            box.max = glm::max(box.max, p);
+        }
 
     // ---- animations --------------------------------------------------------
     clips_.reserve(data->animations_count);
@@ -341,47 +265,27 @@ SkinnedModel::SkinnedModel(VulkanContext& ctx, const std::string& path,
             if (it == jointOf.end()) continue; // ignores non-joint targets
             AnimationClip::JointTrack& track = clip.tracks[it->second];
 
-            const cgltf_accessor* input = ch.sampler->input;
-            const cgltf_accessor* output = ch.sampler->output;
-            if (!input || !output) continue;
-
-            std::vector<float> times(input->count);
-            for (cgltf_size i = 0; i < input->count; ++i)
-                cgltf_accessor_read_float(input, i, &times[i], 1);
-            if (!times.empty())
-                clip.duration = std::max(clip.duration, times.back());
-
-            if (ch.target_path == cgltf_animation_path_type_translation) {
-                track.tTimes = std::move(times);
-                track.tVals.resize(output->count);
-                for (cgltf_size i = 0; i < output->count; ++i)
-                    cgltf_accessor_read_float(output, i, glm::value_ptr(track.tVals[i]), 3);
-            } else if (ch.target_path == cgltf_animation_path_type_rotation) {
-                track.rTimes = std::move(times);
-                track.rVals.resize(output->count);
-                for (cgltf_size i = 0; i < output->count; ++i) {
-                    float q[4];
-                    cgltf_accessor_read_float(output, i, q, 4);
-                    track.rVals[i] = glm::quat(q[3], q[0], q[1], q[2]);
-                }
-            } else if (ch.target_path == cgltf_animation_path_type_scale) {
-                track.sTimes = std::move(times);
-                track.sVals.resize(output->count);
-                for (cgltf_size i = 0; i < output->count; ++i)
-                    cgltf_accessor_read_float(output, i, glm::value_ptr(track.sVals[i]), 3);
-            }
+            if (!ch.sampler->input || !ch.sampler->output) continue;
+            if (ch.target_path == cgltf_animation_path_type_translation) readTrack(*ch.sampler, track.t);
+            else if (ch.target_path == cgltf_animation_path_type_rotation) readTrack(*ch.sampler, track.r);
+            else if (ch.target_path == cgltf_animation_path_type_scale) readTrack(*ch.sampler, track.s);
+            for (const auto* times : {&track.t.times, &track.r.times, &track.s.times})
+                if (!times->empty()) clip.duration = std::max(clip.duration, times->back());
         }
         clips_.push_back(std::move(clip));
     }
 
     // ---- GPU upload --------------------------------------------------------
-    indexCount_ = static_cast<uint32_t>(indices.size());
-    uploadDeviceLocal(ctx_, vertices.data(), sizeof(Vertex) * vertices.size(),
-                      VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, vertexBuffer_, vertexMemory_);
-    uploadDeviceLocal(ctx_, skinVerts.data(), sizeof(SkinVertex) * skinVerts.size(),
-                      VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, skinBuffer_, skinMemory_);
-    uploadDeviceLocal(ctx_, indices.data(), sizeof(uint32_t) * indices.size(),
-                      VK_BUFFER_USAGE_INDEX_BUFFER_BIT, indexBuffer_, indexMemory_);
+    auto upload = [&](const auto& data, VkBufferUsageFlags usage, VkBuffer& buffer, VkDeviceMemory& memory) {
+        ctx_.createDeviceBuffer(data.data(), sizeof(data[0]) * data.size(), usage, buffer, memory);
+    };
+    upload(vertices, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, vertexBuffer_, vertexMemory_);
+    upload(skinVerts, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, skinBuffer_, skinMemory_);
+    upload(indices, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, indexBuffer_, indexMemory_);
+    if (geometry.textured()) {
+        for (size_t i = 0; i < vertices.size(); ++i) vertices[i].color = geometry.flatColors[i];
+        upload(vertices, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, flatBuffer_, flatMemory_);
+    }
 }
 
 SkinnedModel::~SkinnedModel() {
@@ -389,19 +293,17 @@ SkinnedModel::~SkinnedModel() {
     vkFreeMemory(ctx_.device, indexMemory_, nullptr);
     vkDestroyBuffer(ctx_.device, skinBuffer_, nullptr);
     vkFreeMemory(ctx_.device, skinMemory_, nullptr);
+    vkDestroyBuffer(ctx_.device, flatBuffer_, nullptr);
+    vkFreeMemory(ctx_.device, flatMemory_, nullptr);
     vkDestroyBuffer(ctx_.device, vertexBuffer_, nullptr);
     vkFreeMemory(ctx_.device, vertexMemory_, nullptr);
 }
 
-void SkinnedModel::bind(VkCommandBuffer cmd) const {
-    const VkBuffer buffers[2] = {vertexBuffer_, skinBuffer_};
+void SkinnedModel::bind(VkCommandBuffer cmd, bool flatColors) const {
+    const VkBuffer buffers[2] = {flatColors && flatBuffer_ ? flatBuffer_ : vertexBuffer_, skinBuffer_};
     const VkDeviceSize offsets[2] = {0, 0};
     vkCmdBindVertexBuffers(cmd, 0, 2, buffers, offsets);
     vkCmdBindIndexBuffer(cmd, indexBuffer_, 0, VK_INDEX_TYPE_UINT32);
-}
-
-void SkinnedModel::draw(VkCommandBuffer cmd) const {
-    vkCmdDrawIndexed(cmd, indexCount_, 1, 0, 0, 0);
 }
 
 int SkinnedModel::jointIndex(const std::string& name) const {
@@ -421,49 +323,75 @@ float SkinnedModel::clipDuration(int clip) const {
     return clips_[clip].duration;
 }
 
-void SkinnedModel::sampleGlobals(int clip, float time, glm::mat4* globals) const {
-    const AnimationClip* c =
-        clip >= 0 && clip < static_cast<int>(clips_.size()) ? &clips_[clip] : nullptr;
-    if (c) time = glm::clamp(time, 0.0f, c->duration);
-
-    for (int j : evalOrder_) {
-        glm::vec3 t = baseT_[j];
-        glm::quat r = baseR_[j];
-        glm::vec3 s = baseS_[j];
-        if (c) {
-            const AnimationClip::JointTrack& track = c->tracks[j];
-            t = sampleTrack(track.tTimes, track.tVals, time, t,
-                            [](const glm::vec3& a, const glm::vec3& b, float f) {
-                                return glm::mix(a, b, f);
-                            });
-            r = sampleTrack(track.rTimes, track.rVals, time, r,
-                            [](const glm::quat& a, const glm::quat& b, float f) {
-                                return glm::slerp(a, b, f);
-                            });
-            s = sampleTrack(track.sTimes, track.sVals, time, s,
-                            [](const glm::vec3& a, const glm::vec3& b, float f) {
-                                return glm::mix(a, b, f);
-                            });
-        }
-        const glm::mat4 local = glm::translate(glm::mat4{1.0f}, t) * glm::mat4_cast(r) *
-                                glm::scale(glm::mat4{1.0f}, s);
-        globals[j] = (parents_[j] < 0 ? rootPre_[j] : globals[parents_[j]]) * local;
+void SkeletonPose::blend(const SkeletonPose& over, float weight) {
+    for (int j = 0; j < MAX_JOINTS; ++j) {
+        t[j] = glm::mix(t[j], over.t[j], weight);
+        r[j] = glm::slerp(r[j], over.r[j], weight);
+        s[j] = glm::mix(s[j], over.s[j], weight);
     }
 }
 
-void SkinnedModel::computePalette(int clip, float time, glm::mat4* palette) const {
-    glm::mat4 globals[MAX_JOINTS];
-    sampleGlobals(clip, time, globals);
+SkeletonPose SkinnedModel::pose(int clip, float time) const {
+    SkeletonPose out;
+    out.r.fill(glm::quat(1, 0, 0, 0));
+    std::copy(baseT_.begin(), baseT_.end(), out.t.begin());
+    std::copy(baseR_.begin(), baseR_.end(), out.r.begin());
+    std::copy(baseS_.begin(), baseS_.end(), out.s.begin());
+    if (clip < 0 || clip >= static_cast<int>(clips_.size())) return out;
+    const AnimationClip& c = clips_[clip];
+    time = glm::clamp(time, 0.0f, c.duration);
+    for (int j = 0; j < jointCount(); ++j) {
+        out.t[j] = sample(c.tracks[j].t, time, out.t[j]);
+        out.r[j] = sample(c.tracks[j].r, time, out.r[j]);
+        out.s[j] = sample(c.tracks[j].s, time, out.s[j]);
+    }
+    return out;
+}
+
+void SkinnedModel::globals(const SkeletonPose& pose, glm::mat4* out) const {
+    for (int j : evalOrder_) {
+        const glm::mat4 local = glm::translate(glm::mat4{1.0f}, pose.t[j]) * glm::mat4_cast(pose.r[j]) *
+                                glm::scale(glm::mat4{1.0f}, pose.s[j]);
+        out[j] = (parents_[j] < 0 ? rootPre_[j] : out[parents_[j]]) * local;
+    }
+}
+
+void SkinnedModel::computePalette(const SkeletonPose& pose, glm::mat4* palette) const {
+    glm::mat4 joints[MAX_JOINTS];
+    globals(pose, joints);
     const int count = jointCount();
-    for (int j = 0; j < count; ++j) palette[j] = globals[j] * inverseBind_[j];
+    for (int j = 0; j < count; ++j) palette[j] = joints[j] * inverseBind_[j];
     for (int j = count; j < MAX_JOINTS; ++j) palette[j] = glm::mat4{1.0f};
 }
 
-glm::mat4 SkinnedModel::jointGlobal(int clip, float time, int joint) const {
+void SkinnedModel::computePalette(int clip, float time, glm::mat4* palette) const {
+    computePalette(pose(clip, time), palette);
+}
+
+// A vertex is a mix of where its joints would put it, so it lies within the
+// boxes of all of them.
+void SkinnedModel::poseBounds(const glm::mat4* palette, glm::vec3& min, glm::vec3& max) const {
+    min = glm::vec3(std::numeric_limits<float>::max());
+    max = -min;
+    for (const auto& box : jointBounds_) {
+        const glm::mat4& m = palette[box.joint];
+        const glm::vec3 center = m * glm::vec4((box.min + box.max) * .5f, 1), size = (box.max - box.min) * .5f;
+        const glm::vec3 half = glm::abs(glm::vec3(m[0])) * size.x + glm::abs(glm::vec3(m[1])) * size.y +
+                               glm::abs(glm::vec3(m[2])) * size.z;
+        min = glm::min(min, center - half);
+        max = glm::max(max, center + half);
+    }
+}
+
+glm::mat4 SkinnedModel::jointGlobal(const SkeletonPose& pose, int joint) const {
     if (joint < 0 || joint >= jointCount()) return glm::mat4{1.0f};
-    glm::mat4 globals[MAX_JOINTS];
-    sampleGlobals(clip, time, globals);
-    return globals[joint];
+    glm::mat4 joints[MAX_JOINTS];
+    globals(pose, joints);
+    return joints[joint];
+}
+
+glm::mat4 SkinnedModel::jointGlobal(int clip, float time, int joint) const {
+    return jointGlobal(pose(clip, time), joint);
 }
 
 } // namespace vke

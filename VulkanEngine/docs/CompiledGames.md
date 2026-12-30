@@ -86,8 +86,9 @@ The built-in components (`Components.hpp`):
 - `LightComponent` — `Directional` (direction = transform's `forward()`,
   position ignored), `Point` (position used, `range` = falloff radius) or
   `Spot` (position + direction + `range`, cone via `innerAngle`/`outerAngle`
-  degrees — e.g. a flashlight), with `color` and `intensity`. **Max 8 lights
-  are uploaded per frame**; extras are silently dropped.
+  degrees — e.g. a flashlight), with `color` and `intensity`. Each object is
+  lit by the 8 lights that matter most to it. `shadows` turns on shadow maps for
+  the first directional and the four nearest spot lights.
 - `SkinnedMeshRendererComponent` — rigged glTF model + animation playback
   (below). Not replicated by NetworkComponent. Scenes store `modelPath` and the
   clip's name.
@@ -118,9 +119,8 @@ smr.speed = 1.3f; smr.loop = true;           // time auto-advances each frame
   pose. LINEAR/STEP keys supported (CUBICSPLINE read as linear).
 - The optional `nodeFilter` drops mesh nodes by name at load (bundled weapon
   variants etc.). Rigid child meshes parented to bones (helmets, props) are
-  baked to follow their joint; base-color textures are baked to vertex colors
-  (same as static .glb loads — flat-colored low-poly assets look right,
-  detailed textures won't).
+  baked to follow their joint; textures and materials of the file are used
+  as they are.
 - Rig limit: 63 joints (`MAX_JOINTS` = 64 palette slots, one reserved).
   `boundsMin()/boundsMax()` give the bind-pose AABB (scale characters by
   height). `jointGlobal(clip, t, jointIndex(name))` returns a joint's
@@ -144,7 +144,7 @@ albedo x vertex color; materials without a texture bind a 1x1 white, so
 untextured content renders exactly as before. Custom shaders opt in by
 declaring `layout(set = 2, binding = 0) uniform sampler2D albedoTex;`. For
 world-space tiling on scaled cube maps see the box-mapped
-`projects/shooter/shaders/level.frag`. Budget: 64 textures in use at a time;
+`projects/shooter/shaders/level.frag`. Budget: 1024 textures in use at a time;
 texture and uvScale are not replicated. Scenes store `texturePath` and uvScale, so
 set `texturePath` along with `texture` if the scene will be saved.
 
@@ -208,8 +208,8 @@ the reference use is `editor/templates/portal/`.
 ## Custom shaders
 
 1. Create `assets/shaders/foo.vert` + `foo.frag`. **Copy the UBO/push-constant
-   declarations from `basic.vert` verbatim** — the engine binds exactly one
-   descriptor set (set 0, binding 0: view/proj/camPos/ambient/lights[8]/lightCount)
+   declarations from `basic.vert` verbatim** — the engine binds
+   set 0 (binding 0: view/proj/camPos/ambient/lights[8]/lightCount)
    plus 96 bytes of push constants (model mat4, albedo vec4, params vec4 where
    x = shininess, y = specular, z = uv scale). Vertex inputs: location 0 pos,
    1 normal, 2 color, 3 uv. Declare `set = 2, binding = 0` as a sampler2D to
@@ -242,11 +242,8 @@ the swapchain; ImGui draws on top, unfiltered. The vertex shader must emit a
 fullscreen triangle from `gl_VertexIndex` (no vertex buffers — copy
 `projects/backrooms/shaders/vhs.vert`); the fragment shader gets
 `sampler2D set 0 binding 0` (the scene) and a push block of two vec4s:
-`timeRes` (time, strength, width, height) + `params`. Gotcha: the offscreen
-scene pass must stay render-pass *compatible* with the swapchain pass —
-identical attachment formats/sample counts **and identical subpass
-dependencies** (see the NOTE in Swapchain::createRenderPass) — because all
-scene pipelines are built against the swapchain pass but recorded in it.
+`timeRes` (time, strength, width, height) + `params`. All scene passes come from
+`createScenePass`, so that their pipelines are interchangeable.
 
 ## Multiplayer
 
@@ -324,8 +321,8 @@ use `vke::SceneSerializer` to save or load a scene yourself.
   `GpuLight` (Renderer3D.hpp) in **every** shader, same as `GlobalUBO`.
 - Same for `GlobalUBO` — it is std140; vec4-align any new fields and mirror the
   GLSL struct in all shaders (`basic.*` and `toon.*` included).
-- Rendering is forward, opaque-only: no alpha blending pipeline, no shadows.
-  Albedo alpha < 1 will not blend.
+- Alpha only counts with `material.transparent`. Transparent objects are drawn
+  from far to near by their centers.
 - Back-face culling is OFF (`Pipeline.cpp`, `VK_CULL_MODE_NONE`) so any OBJ
   renders; enable `VK_CULL_MODE_BACK_BIT` for perf on closed meshes.
 - One light type quirk: a directional light's transform position is irrelevant

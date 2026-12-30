@@ -68,7 +68,7 @@ ctest --test-dir build -j4 --output-on-failure
 - Script libraries are loaded with `dlopen`. A `std::function` or pointer that a script leaves in the engine is invalid after unloading. `GameRuntime::stop` clears the known places.
 - Anything run by `Scene::forEach` or a collision callback may destroy entities. Look them up again by id.
 - Call `renderer().waitIdle()` before freeing something drawn in the last two frames. `SceneSerializer::deserialize` does.
-- The passes for the window, post-process and portal views must stay compatible: same formats, sample counts and subpass dependencies. Pipelines are shared between them.
+- Window, post-process and portal views use passes from `createScenePass`. Pipelines are shared between them, so change all or none.
 - The swapchain is UNORM, so shaders convert to sRGB themselves.
 - Editor and player resolve engine symbols for scripts from their own executable: `ENABLE_EXPORTS` and whole-archive linking.
 - `vke-player` defines its own `vke::buildPaths()`, so that no path of the build machine ends up in games.

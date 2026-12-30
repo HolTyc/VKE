@@ -2,6 +2,7 @@
 
 #include "vke/vulkan/Context.hpp"
 #include "vke/vulkan/Pipeline.hpp"
+#include "vke/vulkan/Swapchain.hpp"
 
 #include <glm/glm.hpp>
 
@@ -10,41 +11,26 @@
 
 namespace vke {
 
-struct GlobalUBO;
-
-// The GPU side of portals: textures that hold what is seen through them, one
-// set of globals (camera, lights) per view, and the pipeline that draws the
-// openings. Renderer3D decides what to draw.
+// The GPU side of portals: textures that hold what is seen through them and
+// the pipeline that draws the openings. Renderer3D decides what to draw.
 //
-// Views are recorded into a command buffer of their own that runs before the
-// frame's, so textures can be reused as soon as the view that needed them has
-// been recorded. Everything runs on one queue, with a barrier in between.
+// Views are drawn before the frame itself, one after another. A texture can be
+// reused as soon as the view that needed it has been recorded.
 class PortalViews {
 public:
-    static constexpr int maxViews = 16; // per frame
-
-    PortalViews(VulkanContext& ctx, VkRenderPass scenePass, VkPipelineLayout layout, VkDescriptorSetLayout globals,
-                VkDescriptorSetLayout texture, VkFormat colorFormat, VkExtent2D extent);
+    PortalViews(VulkanContext& ctx, const Swapchain& swapchain, VkPipelineLayout layout, VkDescriptorSetLayout texture);
     ~PortalViews();
     PortalViews(const PortalViews&) = delete;
     PortalViews& operator=(const PortalViews&) = delete;
 
-    void resize(VkExtent2D extent); // the device must be idle
-
-    // Starts a frame. All textures are free again.
-    void begin(uint32_t frame);
-    // Ends recording. Null when no view was drawn.
-    VkCommandBuffer end();
-
-    // The next view's globals, or null when the budget is used up.
-    VkDescriptorSet globals(const GlobalUBO& ubo);
-    int acquire(); // a texture to draw into
+    void clear();       // forgets all textures, the device must be idle
+    void begin();       // a new frame: all textures are free again
+    int acquire();      // a texture to draw into
     void release(int target) { free_.push_back(target); }
     VkDescriptorSet texture(int target) const { return targets_[target].set; }
 
-    // Between these, draw the view into the returned command buffer.
-    VkCommandBuffer beginView(int target, const VkRect2D& area, const glm::vec4& clear);
-    void endView();
+    // Starts the pass that draws into a texture. The caller ends it.
+    void beginView(VkCommandBuffer cmd, int target, const VkRect2D& area, const glm::vec4& clear);
 
     const Pipeline& pipeline() const { return *pipeline_; }
 
@@ -58,35 +44,15 @@ private:
     };
     static constexpr int maxTargets = 32;
 
-    void createPass();
-    void createDepth();
-    void destroyTargets();
-
     VulkanContext& ctx_;
-    VkFormat colorFormat_, depthFormat_;
-    VkExtent2D extent_;
+    const Swapchain& swapchain_;
     VkRenderPass pass_ = VK_NULL_HANDLE;
     VkSampler sampler_ = VK_NULL_HANDLE;
     VkDescriptorPool pool_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout textureLayout_;
     std::unique_ptr<Pipeline> pipeline_;
-
-    VkImage depth_ = VK_NULL_HANDLE; // shared: views are drawn one after another
-    VkDeviceMemory depthMemory_ = VK_NULL_HANDLE;
-    VkImageView depthView_ = VK_NULL_HANDLE;
     std::vector<Target> targets_;
     std::vector<int> free_;
-
-    VkBuffer buffer_ = VK_NULL_HANDLE; // maxViews blocks for each frame in flight
-    VkDeviceMemory bufferMemory_ = VK_NULL_HANDLE;
-    char* mapped_ = nullptr;
-    VkDeviceSize block_ = 0;
-    std::vector<VkDescriptorSet> sets_;
-    std::vector<VkCommandBuffer> commands_;
-
-    uint32_t frame_ = 0;
-    int views_ = 0;
-    bool recording_ = false;
 };
 
 } // namespace vke

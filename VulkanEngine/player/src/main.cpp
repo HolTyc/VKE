@@ -2,7 +2,7 @@
 // lib/ and the project in game/ (see editor/src/Package.cpp). Another project
 // folder can be given as the only argument.
 
-#include "Project.hpp"
+#include "ProjectShaders.hpp"
 
 #include <vke/GameUI.hpp>
 #include <vke/ScriptHost.hpp>
@@ -44,13 +44,7 @@ private:
     void onStart() override {
         vke::loadGameFont(vke::assetPath("fonts/Roboto-Medium.ttf"));
         renderer().setAssetRoot(project_.dir.string());
-        for (const auto& s : project_.shaders)
-            if (!s.name.empty()) renderer().registerShader(s.name, s.vert, s.frag);
-        if (project_.hasPostProcess) {
-            renderer().setPostProcessShader(project_.postVert, project_.postFrag);
-            renderer().postProcessStrength = project_.postStrength;
-            renderer().postProcessParams = project_.postParams;
-        }
+        registerShaders(renderer(), project_, [](const std::string& message) { std::fprintf(stderr, "%s\n", message.c_str()); });
         std::string message;
         if (const auto library = project_.dir / "scripts.so"; fs::exists(library) && !scripts_.loadLibrary(library, message))
             throw std::runtime_error(message);

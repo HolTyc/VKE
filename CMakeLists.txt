@@ -21,6 +21,14 @@ if(BUILD_TESTING AND TARGET vke-editor)
     target_link_libraries(gameplay-tests PRIVATE vke)
     add_test(NAME gameplay COMMAND gameplay-tests)
 
+    # Renders small scenes without a window and checks the pixels.
+    add_executable(rendering-tests tests/Rendering.cpp)
+    target_compile_features(rendering-tests PRIVATE cxx_std_20)
+    target_include_directories(rendering-tests PRIVATE VulkanEngine/editor/src)
+    target_link_libraries(rendering-tests PRIVATE vke nlohmann_json::nlohmann_json)
+    add_test(NAME rendering COMMAND rendering-tests)
+    set_tests_properties(rendering PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
     # Drives the real editor with synthetic input, without opening a window.
     add_executable(editor-workflow-tests tests/EditorWorkflow.cpp $<TARGET_OBJECTS:vke-editor-objects>)
     set_target_properties(editor-workflow-tests PROPERTIES ENABLE_EXPORTS ON)

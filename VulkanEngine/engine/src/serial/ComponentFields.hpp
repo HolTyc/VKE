@@ -93,6 +93,8 @@ inline void each(LightComponent& c, auto visit) {
                 {.unit = "degrees", .min = 0, .max = 89.9f, .step = .5f, .visible = c.type == Type::Spot}}, c.innerAngle);
     visit(Field{"outerAngle", "Outer Angle", "Half-angle where light ends.",
                 {.unit = "degrees", .min = 0, .max = 89.9f, .step = .5f, .visible = c.type == Type::Spot}}, c.outerAngle);
+    visit(Field{"shadows", "Shadows", "Cast shadows. Works for the first directional light and up to four spot lights.",
+                {.omitDefault = true, .visible = c.type != Type::Point}}, c.shadows);
 }
 
 inline void each(Material& c, auto visit) {
@@ -101,6 +103,8 @@ inline void each(Material& c, auto visit) {
                 {.widget = Widget::Custom, .asset = "image", .omitDefault = true}}, c.texturePath);
     visit(Field{"uvScale", "Tiling", "Texture coordinate multiplier.",
                 {.min = .001f, .omitDefault = true, .visible = !c.texturePath.empty()}}, c.uvScale);
+    visit(Field{"transparent", "Transparent", "Show what is behind, by the alpha of albedo and texture.",
+                {.omitDefault = true}}, c.transparent);
     visit(Field{"shininess", "Shininess", "Blinn-Phong exponent or shader parameter.", {"", 0, unlimited, 1}}, c.shininess);
     visit(Field{"specular", "Specular", "Highlight strength or shader parameter.", {"", 0, unlimited, .01f}}, c.specular);
     visit(Field{"shader", "Shader", "Built-in or registered shader name.", {.widget = Widget::Custom}}, c.shader);
@@ -113,6 +117,8 @@ inline void each(MeshRendererComponent& c, auto visit) {
     visit(Field{"material", "Material", "Surface appearance.", {.widget = Widget::Custom}}, c.material);
     visit(Field{"visibility", "Visible", "Views in which the mesh is drawn.",
                 {.choices = views, .omitDefault = true}}, c.visibility);
+    visit(Field{"castShadows", "Casts shadows", "Turn off for skies and things that surround a light.",
+                {.omitDefault = true}}, c.castShadows);
 }
 
 inline void each(SkinnedMeshRendererComponent& c, auto visit) {
@@ -121,7 +127,19 @@ inline void each(SkinnedMeshRendererComponent& c, auto visit) {
     visit(Field{"speed", "Speed", "Playback speed multiplier.", {"", -unlimited, unlimited, .01f}}, c.speed);
     visit(Field{"playing", "Playing", "Advance the animation with time."}, c.playing);
     visit(Field{"loop", "Loop", "Restart at the end of the clip."}, c.loop);
+    visit(Field{"states", "States", "Animations by the name of what the character does, such as idle, run and jump. "
+                "Scripts switch with setState(name).", {.widget = Widget::Custom, .omitDefault = true}}, c.states);
+    visit(Field{"state", "State", "State to start in. Replaces clip, speed counts on top.",
+                {.widget = Widget::Custom, .omitDefault = true}}, c.state);
     visit(Field{"material", "Material", "Surface appearance.", {.widget = Widget::Custom}}, c.material);
+}
+
+inline void each(AnimationState& c, auto visit) {
+    visit(Field{"clip", "Clip", "Animation name in the model."}, c.clip);
+    visit(Field{"speed", "Speed", "Playback speed multiplier.", {"", -unlimited, unlimited, .01f}}, c.speed);
+    visit(Field{"fade", "Fade", "Time to blend into this state.", {"s", 0, unlimited, .01f}}, c.fade);
+    visit(Field{"loop", "Loop", "Restart at the end of the clip."}, c.loop);
+    visit(Field{"next", "Next", "State that follows when a clip without loop has ended."}, c.next);
 }
 
 inline void each(PortalComponent& c, auto visit) {

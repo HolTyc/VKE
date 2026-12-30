@@ -24,6 +24,7 @@ class SpritePipeline;
 namespace vke {
 
 class PortalViews;
+class ShadowMaps;
 class Window;
 
 // GPU-side light, std140-compatible with the GLSL Light struct.
@@ -31,7 +32,8 @@ struct GpuLight {
     glm::vec4 position{0.0f};            // xyz = position, w = type (0 dir, 1 point, 2 spot)
     glm::vec4 color{1.0f};               // rgb = color, w = intensity
     glm::vec4 direction{0, -1, 0, 10};   // xyz = forward, w = range
-    glm::vec4 cone{0.0f};                // x = cos(innerAngle), y = cos(outerAngle) (spot only)
+    glm::vec4 cone{0.0f};                // x = cos(innerAngle), y = cos(outerAngle) (spot only),
+                                         // z = first shadow map + 1 (0 = none), w = number of maps
 };
 
 struct GlobalUBO {
@@ -41,19 +43,20 @@ struct GlobalUBO {
     glm::vec4 ambient{0.05f, 0.05f, 0.07f, 1.0f};
     GpuLight  lights[MAX_LIGHTS];
     alignas(16) int lightCount = 0;
+    alignas(16) glm::mat4 shadows[MAX_SHADOW_LAYERS]; // world to shadow map
 };
 
 struct PushData {
     glm::mat4 model{1.0f};
     glm::vec4 albedo{1.0f};
-    glm::vec4 params{32.0f, 0.5f, 1.0f, 0.0f}; // x = shininess, y = specular, z = uv scale
+    glm::vec4 params{32.0f, 0.5f, 1.0f, 0.0f}; // x = shininess, y = specular, z = uv scale, w = alpha cutoff
 };
 
 enum class Primitive { Cube, Sphere, Plane };
 
-// Forward renderer with depth buffering. Hides the swapchain, command buffers
-// and pipelines; exposes beginFrame / renderScene / endFrame plus resource
-// creation (meshes, custom shaders).
+// Forward renderer with shadow maps and 4x MSAA. Hides the swapchain, command
+// buffers and pipelines; exposes beginFrame / renderScene / endFrame plus
+// resource creation (meshes, custom shaders).
 class Renderer3D {
 public:
     explicit Renderer3D(Window& window);
@@ -121,6 +124,9 @@ public:
 
     // Registers a custom shader pair (compiled SPIR-V). Paths are relative to the
     // asset directory unless absolute. Materials reference the shader by name.
+    // With "shaders/instanced.vert.spv" as the vertex shader, copies of a mesh
+    // are drawn together; tints then arrive in the vertex color. Throws when a
+    // file is missing or is not SPIR-V, and keeps what was registered before.
     void registerShader(const std::string& name,
                         const std::string& vertSpvPath,
                         const std::string& fragSpvPath);
@@ -133,6 +139,16 @@ public:
     void registerSkinnedShader(const std::string& name,
                                const std::string& vertSpvPath,
                                const std::string& fragSpvPath);
+
+    // What the last 3D frame took, over all views and shadow maps.
+    struct Stats {
+        uint32_t objects = 0; // drawn, one for each view they are in
+        uint32_t draws = 0;   // sent to the GPU, copies of a mesh together
+    };
+    const Stats& stats() const { return stats_; }
+
+    // Seconds, for effects such as the rims of portals. Moved on by Application.
+    float time = 0;
 
     // How many portals deep a view through portals goes. Deeper ones look closed.
     int portalDepth = 5;
@@ -167,16 +183,29 @@ public:
     VkPipelineLayout pipelineLayout() const { return pipelineLayout_; }
 
 private:
-    struct DrawList; // everything visible in a scene, in Renderer3D.cpp
+    struct Shader; // Shader.hpp
+    std::unique_ptr<Shader> makeShader(const std::string& vertSpvPath, const std::string& fragSpvPath,
+                                       PipelineOptions options);
+    const Pipeline& pipeline(Shader& shader, int pass);
+    TextureFactory modelTextures();
+
+    // Drawing a 3D scene, in Scene3D.cpp.
+    struct DrawList; // everything in the scene
     struct View;
+    struct Visible;
     struct SeenPortal {
         const Entity* portal;
         int target; // texture with the view through it, -1 = closed
     };
     DrawList collect(Scene& scene);
-    void drawList(VkCommandBuffer cmd, VkDescriptorSet globals, const DrawList& list, const View& view);
-    std::vector<SeenPortal> drawPortalViews(Scene& scene, const DrawList& list, const View& view, int depth);
-    void drawPortals(VkCommandBuffer cmd, const std::vector<SeenPortal>& portals);
+    void drawShadows(DrawList& list, View& main, float nearClip, float farClip);
+    std::vector<SeenPortal> drawPortalViews(Scene& scene, DrawList& list, const View& view, int depth);
+    void drawView(VkCommandBuffer cmd, const DrawList& list, View& view, const std::vector<SeenPortal>& portals);
+    void draw(VkCommandBuffer cmd, const DrawList& list, const View& view, const std::vector<Visible>& order, int pass);
+    void drawPortals(VkCommandBuffer cmd, const DrawList& list, View& view, const std::vector<SeenPortal>& portals);
+    uint32_t globalsFor(const DrawList& list, View& view, int item);
+    Instance* allocateInstances(uint32_t count, VkBuffer& buffer, VkDeviceSize& offset);
+    VkCommandBuffer earlyCommands(); // run before the frame's own
     void renderSprites(Scene& scene, Entity* camera);
     std::shared_ptr<Texture> cachedTexture(const std::string& path, bool srgb);
     void createDescriptorResources();
@@ -191,21 +220,37 @@ private:
     VkDescriptorSetLayout globalSetLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool      descriptorPool_  = VK_NULL_HANDLE;
     // One layout for every pipeline: set 0 globals, set 1 bone palette
-    // (skinned shaders only), set 2 albedo texture — identical layouts keep
-    // all sets bound across pipeline switches.
+    // (skinned shaders only), set 2 albedo texture, set 3 shadow maps, set 4
+    // normal texture — identical layouts keep all sets bound across pipeline
+    // switches.
     VkPipelineLayout      pipelineLayout_  = VK_NULL_HANDLE;
 
     std::vector<VkBuffer>        uboBuffers_;
     std::vector<VkDeviceMemory>  uboMemory_;
     std::vector<void*>           uboMapped_;
     std::vector<VkDescriptorSet> globalSets_;
-    std::vector<VkCommandBuffer> commandBuffers_;
+    static constexpr uint32_t kMaxGlobals = 1024; // blocks per frame, one for each view and set of lights
+    uint32_t globalBlockSize_ = 0;
+    uint32_t globalsUsed_ = 0;
+    std::vector<VkCommandBuffer> commandBuffers_; // the frames' own, then those that run before them
+    bool earlyStarted_ = false;
+
+    // Poses for instanced draws. A frame that needs more gets another chunk.
+    struct InstanceChunk {
+        VkBuffer buffer = VK_NULL_HANDLE;
+        VkDeviceMemory memory = VK_NULL_HANDLE;
+        Instance* mapped = nullptr;
+    };
+    static constexpr uint32_t kChunkInstances = 8192;
+    std::vector<InstanceChunk> instances_[MAX_FRAMES_IN_FLIGHT];
+    Stats stats_;
+    uint32_t instancesUsed_ = 0; // in this frame, over all chunks
 
     // Skinned rendering: set 1 is one dynamic-offset UBO holding a bone
     // palette (mat4[MAX_JOINTS]) per skinned draw, sub-allocated from a
     // per-frame buffer of kMaxSkinnedDraws aligned blocks.
     static constexpr uint32_t kMaxSkinnedDraws = 256;
-    static constexpr uint32_t kMaxTextures = 64;
+    static constexpr uint32_t kMaxTextures = 1024;
     VkDescriptorSetLayout boneSetLayout_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout textureSetLayout_ = VK_NULL_HANDLE;
     VkDeviceSize boneBlockSize_ = 0;
@@ -214,8 +259,12 @@ private:
     std::vector<void*>           boneMapped_;
     std::vector<VkDescriptorSet> boneSets_;
 
-    std::unordered_map<std::string, std::unique_ptr<Pipeline>> pipelines_;
-    std::unordered_map<std::string, std::unique_ptr<Pipeline>> skinnedPipelines_;
+    std::unordered_map<std::string, std::unique_ptr<Shader>> shaders_;
+    std::unordered_map<std::string, std::unique_ptr<Shader>> skinnedShaders_;
+    std::unique_ptr<Shader> particles_;
+    Spirv cutout_; // fragment shader for the shadows of cut-out textures
+    VkRenderPass shadowPass_ = VK_NULL_HANDLE;
+    std::unique_ptr<ShadowMaps> shadows_;
     std::unordered_map<int, std::shared_ptr<Mesh>> primitives_;
     std::unordered_map<std::string, std::shared_ptr<Mesh>> models_; // keyed by resolved path
     std::unordered_map<std::string, std::shared_ptr<SkinnedModel>> skinnedModels_;
@@ -232,8 +281,6 @@ private:
     std::unique_ptr<PostProcess> post_;
     std::unique_ptr<PortalViews> portals_; // made for the first scene that has any
     VkRect2D sceneRect_{};
-    VkCommandBuffer portalCommands_ = VK_NULL_HANDLE;
-    GlobalUBO globals_; // this frame's lights and main camera
     bool postEnabled_    = false;
     bool postPassActive_ = false; // this frame's scene pass renders offscreen
 

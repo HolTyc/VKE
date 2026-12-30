@@ -1,10 +1,11 @@
 #pragma once
 
 #include "Context.hpp"
+#include "Pipeline.hpp"
+#include "Swapchain.hpp"
 
 #include <glm/glm.hpp>
 
-#include <string>
 #include <vector>
 
 namespace vke {
@@ -17,27 +18,19 @@ struct PostFXPush {
 
 // Offscreen scene target + fullscreen composite pipeline.
 //
-// While enabled, Renderer3D records the 3D scene into a private color/depth
-// target (one per frame in flight) via scenePass(), then samples the color
-// image with a fullscreen pipeline inside the swapchain's present pass. The
-// scene pass uses the same attachment formats / sample counts as the
-// swapchain pass, so it is render-pass compatible and every existing scene
-// pipeline works in it unchanged.
+// While enabled, Renderer3D draws the scene into a texture (one per frame in
+// flight) via scenePass(), then samples it with a fullscreen pipeline inside
+// the swapchain's pass.
 class PostProcess {
 public:
-    PostProcess(VulkanContext& ctx,
-                VkRenderPass presentPass, // swapchain pass the fullscreen quad draws in
-                VkFormat colorFormat,     // = swapchain image format
-                VkExtent2D extent,
-                const std::string& vertSpvPath,
-                const std::string& fragSpvPath);
+    PostProcess(VulkanContext& ctx, const Swapchain& swapchain, const Spirv& vert, const Spirv& frag);
     ~PostProcess();
 
     PostProcess(const PostProcess&) = delete;
     PostProcess& operator=(const PostProcess&) = delete;
 
-    // Device must be idle (Renderer3D::recreateSwapchain guarantees this).
-    void resize(VkExtent2D extent);
+    // Follows a recreated swapchain. The device must be idle.
+    void resize();
 
     VkRenderPass  scenePass() const { return scenePass_; }
     VkFramebuffer framebuffer(uint32_t frame) const { return framebuffers_[frame]; }
@@ -46,19 +39,14 @@ public:
     void draw(VkCommandBuffer cmd, uint32_t frame, const PostFXPush& push) const;
 
 private:
-    void createScenePass();
     void createTargets();
     void destroyTargets();
     void createDescriptors();
     void updateDescriptors();
-    void createPipeline(VkRenderPass presentPass,
-                        const std::string& vertSpvPath,
-                        const std::string& fragSpvPath);
+    void createPipeline(const Spirv& vert, const Spirv& frag);
 
     VulkanContext& ctx_;
-    VkExtent2D extent_{};
-    VkFormat colorFormat_ = VK_FORMAT_UNDEFINED;
-    VkFormat depthFormat_ = VK_FORMAT_UNDEFINED;
+    const Swapchain& swapchain_;
 
     VkRenderPass scenePass_ = VK_NULL_HANDLE;
 
@@ -67,9 +55,6 @@ private:
     std::vector<VkImage>        colorImages_;
     std::vector<VkDeviceMemory> colorMemory_;
     std::vector<VkImageView>    colorViews_;
-    std::vector<VkImage>        depthImages_;
-    std::vector<VkDeviceMemory> depthMemory_;
-    std::vector<VkImageView>    depthViews_;
     std::vector<VkFramebuffer>  framebuffers_;
 
     VkSampler             sampler_   = VK_NULL_HANDLE;

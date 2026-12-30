@@ -14,6 +14,7 @@
 struct SpritePipelineConfig {
     VkPrimitiveTopology Topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
     bool AlphaBlend = true;
+    VkSampleCountFlagBits Samples = VK_SAMPLE_COUNT_1_BIT; // as in the render pass
 };
 
 class SpritePipeline {

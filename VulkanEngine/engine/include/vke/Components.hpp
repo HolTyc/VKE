@@ -13,6 +13,7 @@ namespace vke {
 
 class Mesh;
 class SkinnedModel;
+struct SkeletonPose;
 class Texture;
 struct PrefabSource;
 
@@ -171,6 +172,8 @@ struct LightComponent : Component {
     // Spot lights only: cone half-angles in degrees (direction = transform forward).
     float     innerAngle = 12.0f; // full brightness inside this
     float     outerAngle = 25.0f; // fades to zero at this
+    // For the first directional light and up to four spot lights.
+    bool      shadows    = false;
 };
 
 // Simple material: a tint, Blinn-Phong parameters and the name of a registered shader.
@@ -182,12 +185,14 @@ struct Material {
     std::string shader    = "basic";
     // Albedo texture (Renderer3D::loadTexture), multiplied with albedo and
     // vertex color by shaders that sample set 2 ("basic"/"skinned" do); null
-    // = the renderer's 1x1 white. uvScale multiplies the UVs (push params.z)
+    // = the model's own textures, if it has any. uvScale multiplies the UVs (push params.z)
     // for tiling. Neither is replicated by NetworkComponent. Scenes store
     // texturePath, which stays set when the image is missing.
     std::shared_ptr<Texture> texture;
     std::string texturePath;
     float       uvScale   = 1.0f;
+    // Lets what is behind show through, by the alpha of albedo and texture.
+    bool        transparent = false;
 };
 
 // Lets first-person games show a gun only to the player's own eyes, and the
@@ -199,6 +204,16 @@ struct MeshRendererComponent : Component {
     std::string meshSource; // Mesh::source of a mesh that could not be loaded
     Material material;
     Visibility visibility = Visibility::Everywhere;
+    bool castShadows = true;
+};
+
+// One entry of a character's state table: what to play, and how to get there.
+struct AnimationState {
+    std::string clip;
+    float speed = 1;
+    float fade = .2f;      // seconds to blend into it from the state before
+    bool loop = true;
+    std::string next;      // state that follows once a clip without loop has ended
 };
 
 // Rigged model + animation playback state. `time` advances automatically
@@ -216,15 +231,49 @@ struct SkinnedMeshRendererComponent : Component {
     float speed   = 1.0f;
     bool  loop    = true;
     bool  playing = true;
+    std::map<std::string, AnimationState> states; // such as idle, run and jump
+    std::string state;     // the one to start with, empty = just play the clip
 
-    // Switches to a clip, restarting only when it actually changes.
+    // Switches to a clip at once, restarting only when it actually changes.
     void play(int newClip, bool restart = false) {
-        if (clip != newClip || restart) {
-            clip = newClip;
-            time = 0.0f;
-        }
+        if (clip != newClip || restart) fadeTo(newClip, 0);
+        current.clear();
     }
+    // Blends into a clip by name. False when the model has none like that.
+    bool play(const std::string& name, float fade = .2f);
+    // Blends into an entry of `states`. Nothing happens if it is already
+    // playing, so this can be called every frame. False for unknown names.
+    bool setState(const std::string& name);
+
+    // Runtime only.
+    std::string current; // the state being played
+    std::string entered; // the value of `state` that was last acted upon
+    struct Layer {       // an older clip that is still fading out
+        int clip;
+        float time, speed;
+        bool loop;
+        float weight, fade;
+    };
+    std::vector<Layer> fading; // oldest first, each blended over the one before
+    float weight = 1, fade = 0; // the same for the current clip
+    void fadeTo(int newClip, float seconds);
+    void advance(float dt);
+    SkeletonPose pose() const; // everything blended
+    glm::mat4 joint(const std::string& name) const; // of that pose, in model space
 };
+
+inline void SkinnedMeshRendererComponent::fadeTo(int newClip, float seconds) {
+    const auto it = states.find(current);
+    const AnimationState* now = it == states.end() ? nullptr : &it->second;
+    if (seconds > 0) {
+        if (fading.size() == 4) fading.erase(fading.begin()); // hardly visible any more
+        fading.push_back({clip, time, speed * (now ? now->speed : 1), now ? now->loop : loop, weight, fade});
+    } else fading.clear();
+    clip = newClip;
+    time = 0;
+    weight = seconds > 0 ? 0.f : 1.f;
+    fade = seconds;
+}
 
 // What a collider touches with. Without a RigidBodyComponent on the entity or
 // above it, the collider is part of the static level. Colliders on children

@@ -73,10 +73,15 @@ agent's own sandbox and permission settings.
 
 ### 3D rendering
 
-- Forward Blinn-Phong shading with directional, point and spot lights (up to 8).
+- Forward Blinn-Phong shading with any number of directional, point and spot
+  lights, soft shadows from the sun and spot lights, and 4x anti-aliasing.
 - Built-in cube, sphere and plane, Wavefront OBJ models and binary glTF (`.glb`).
 - Textures loaded with stb_image (sRGB and mipmapped).
-- GPU-skinned glTF characters with animation clip playback.
+- Base color and normal textures from `.glb` files, with several materials per
+  model. Transparent materials and particles.
+- GPU-skinned glTF characters with blending between clips and a table of states
+  such as idle, run and jump.
+- Objects out of view are skipped, and copies of a mesh are drawn together.
 - Custom GLSL shaders per material. Toon, matcap, rim, normal and checker
   examples are included.
 - An optional fullscreen post-process pass, such as the VHS filter in the

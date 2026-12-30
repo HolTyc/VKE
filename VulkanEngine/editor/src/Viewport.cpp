@@ -511,7 +511,7 @@ void Viewport::drawGrid(Renderer3D& renderer, Entity& camera, bool is2D) {
     if (!gridPipeline_) {
         gridPipeline_ = std::make_unique<Pipeline>(
             renderer.context(), renderer.swapchain().renderPass(), renderer.pipelineLayout(),
-            assetPath("shaders/editor_grid.vert.spv"), assetPath("shaders/editor_grid.frag.spv"), false,
+            readSpirv(assetPath("shaders/editor_grid.vert.spv")), readSpirv(assetPath("shaders/editor_grid.frag.spv")),
             PipelineOptions{.positionOnly = true, .transparent = true});
     }
     auto cmd = renderer.currentCommandBuffer();
