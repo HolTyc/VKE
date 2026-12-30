@@ -1,3961 +1,2224 @@
 {
- "version": 2,
- "entities": [
-  {
-   "id": "0000000000009001",
-   "name": "Key Light",
-   "transform": {
-    "position": [
-     0.0,
-     20.0,
-     0.0
-    ],
-    "rotation": [
-     -58.0,
-     28.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
-   "light": {
-    "type": "directional",
-    "color": [
-     1.0,
-     0.97,
-     0.92
-    ],
-    "intensity": 0.62
-   }
-  },
-  {
-   "id": "0000000000009002",
-   "name": "Fill Light",
-   "transform": {
-    "position": [
-     0.0,
-     20.0,
-     0.0
-    ],
-    "rotation": [
-     -25.0,
-     205.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
-   "light": {
-    "type": "directional",
-    "color": [
-     0.75,
-     0.85,
-     1.0
-    ],
-    "intensity": 0.3
-   }
-  },
-  {
-   "id": "0000000000009003",
-   "name": "Lamp",
-   "transform": {
-    "position": [
-     0.0,
-     5.0,
-     -3.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
-   "light": {
-    "type": "point",
-    "color": [
-     1.0,
-     0.96,
-     0.88
-    ],
-    "intensity": 0.8,
-    "range": 15.0
-   }
-  },
-  {
-   "id": "0000000000009004",
-   "name": "Lamp",
-   "transform": {
-    "position": [
-     0.0,
-     5.0,
-     -16.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
-   "light": {
-    "type": "point",
-    "color": [
-     1.0,
-     0.96,
-     0.88
-    ],
-    "intensity": 0.8,
-    "range": 15.0
-   }
-  },
-  {
-   "id": "0000000000009005",
-   "name": "Lamp",
-   "transform": {
-    "position": [
-     0.0,
-     7.0,
-     -31.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
-   "light": {
-    "type": "point",
-    "color": [
-     1.0,
-     0.96,
-     0.88
-    ],
-    "intensity": 1.2,
-    "range": 26.0
-   }
-  },
-  {
-   "id": "0000000000009006",
-   "name": "Lamp",
-   "transform": {
-    "position": [
-     0.0,
-     5.0,
-     -45.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
-   "light": {
-    "type": "point",
-    "color": [
-     1.0,
-     0.96,
-     0.88
-    ],
-    "intensity": 1.1,
-    "range": 20.0
-   }
-  },
-  {
-   "id": "0000000000009007",
-   "name": "Player",
-   "transform": {
-    "position": [
-     0.0,
-     1.6,
-     -2.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
-   "collider": {
-    "shape": "box",
-    "size": [
-     0.6,
-     1.7,
-     0.6
-    ],
-    "offset": [
-     0.0,
-     -0.75,
-     0.0
-    ],
-    "friction": 0.0
-   },
-   "rigidBody": {
-    "mass": 4.0,
-    "keepUpright": true
-   },
-   "scripts": [
+  "version": 2,
+  "entities": [
     {
-     "type": "Player",
-     "props": {
-      "speed": 5.5,
-      "jump": 5.5,
-      "lookSensitivity": 0.1,
-      "camera": {
-       "entity": "0000000000009008"
+      "id": "0000000000009001",
+      "name": "Key Light",
+      "transform": {
+        "position": [0.0, 20.0, 0.0],
+        "rotation": [-58.0, 28.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
       },
-      "avatar": {
-       "entity": "0000000000009009"
+      "light": {
+        "type": "directional",
+        "color": [1.0, 0.97, 0.92],
+        "intensity": 0.62
       }
-     }
-    }
-   ]
-  },
-  {
-   "id": "0000000000009008",
-   "name": "Camera",
-   "transform": {
-    "position": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
-   "parent": "0000000000009007",
-   "camera": {
-    "fov": 75.0,
-    "near": 0.04,
-    "far": 300.0,
-    "primary": true
-   }
-  },
-  {
-   "id": "0000000000009009",
-   "name": "Avatar",
-   "transform": {
-    "position": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
-   "parent": "0000000000009007"
-  },
-  {
-   "id": "000000000000900a",
-   "name": "Body",
-   "transform": {
-    "position": [
-     0.0,
-     -0.02,
-     0.05
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.26,
-     0.3,
-     0.28
-    ]
-   },
-   "parent": "0000000000009009",
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      0.85,
-      0.65,
-      0.52,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "basic"
     },
-    "visibility": "portalViews"
-   }
-  },
-  {
-   "id": "000000000000900b",
-   "name": "Body",
-   "transform": {
-    "position": [
-     0.0,
-     0.06,
-     0.08
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.28,
-     0.22,
-     0.3
-    ]
-   },
-   "parent": "0000000000009009",
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      0.2,
-      0.12,
-      0.07,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "basic"
-    },
-    "visibility": "portalViews"
-   }
-  },
-  {
-   "id": "000000000000900c",
-   "name": "Body",
-   "transform": {
-    "position": [
-     0.0,
-     -0.05,
-     0.22
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.1,
-     0.3,
-     0.1
-    ]
-   },
-   "parent": "0000000000009009",
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      0.2,
-      0.12,
-      0.07,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "basic"
-    },
-    "visibility": "portalViews"
-   }
-  },
-  {
-   "id": "000000000000900d",
-   "name": "Body",
-   "transform": {
-    "position": [
-     0.0,
-     -0.42,
-     0.06
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.4,
-     0.52,
-     0.22
-    ]
-   },
-   "parent": "0000000000009009",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.95,
-      0.45,
-      0.1,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "basic"
-    },
-    "visibility": "portalViews"
-   }
-  },
-  {
-   "id": "000000000000900e",
-   "name": "Body",
-   "transform": {
-    "position": [
-     0.0,
-     -0.36,
-     0.06
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.41,
-     0.14,
-     0.23
-    ]
-   },
-   "parent": "0000000000009009",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.92,
-      0.92,
-      0.92,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "basic"
-    },
-    "visibility": "portalViews"
-   }
-  },
-  {
-   "id": "000000000000900f",
-   "name": "Body",
-   "transform": {
-    "position": [
-     -0.11,
-     -1.02,
-     0.06
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.15,
-     0.7,
-     0.17
-    ]
-   },
-   "parent": "0000000000009009",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.95,
-      0.45,
-      0.1,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "basic"
-    },
-    "visibility": "portalViews"
-   }
-  },
-  {
-   "id": "0000000000009010",
-   "name": "Body",
-   "transform": {
-    "position": [
-     -0.11,
-     -1.48,
-     0.02
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.14,
-     0.22,
-     0.28
-    ]
-   },
-   "parent": "0000000000009009",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.15,
-      0.16,
-      0.18,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "basic"
-    },
-    "visibility": "portalViews"
-   }
-  },
-  {
-   "id": "0000000000009011",
-   "name": "Body",
-   "transform": {
-    "position": [
-     0.11,
-     -1.02,
-     0.06
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.15,
-     0.7,
-     0.17
-    ]
-   },
-   "parent": "0000000000009009",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.95,
-      0.45,
-      0.1,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "basic"
-    },
-    "visibility": "portalViews"
-   }
-  },
-  {
-   "id": "0000000000009012",
-   "name": "Body",
-   "transform": {
-    "position": [
-     0.11,
-     -1.48,
-     0.02
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.14,
-     0.22,
-     0.28
-    ]
-   },
-   "parent": "0000000000009009",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.15,
-      0.16,
-      0.18,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "basic"
-    },
-    "visibility": "portalViews"
-   }
-  },
-  {
-   "id": "0000000000009013",
-   "name": "Body",
-   "transform": {
-    "position": [
-     0.25,
-     -0.42,
-     -0.08
-    ],
-    "rotation": [
-     18.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.11,
-     0.13,
-     0.44
-    ]
-   },
-   "parent": "0000000000009009",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.95,
-      0.45,
-      0.1,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "basic"
-    },
-    "visibility": "portalViews"
-   }
-  },
-  {
-   "id": "0000000000009014",
-   "name": "Body",
-   "transform": {
-    "position": [
-     -0.22,
-     -0.45,
-     -0.1
-    ],
-    "rotation": [
-     18.0,
-     -28.0,
-     0.0
-    ],
-    "scale": [
-     0.11,
-     0.13,
-     0.46
-    ]
-   },
-   "parent": "0000000000009009",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.95,
-      0.45,
-      0.1,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "basic"
-    },
-    "visibility": "portalViews"
-   }
-  },
-  {
-   "id": "0000000000009015",
-   "name": "Body",
-   "transform": {
-    "position": [
-     0.16,
-     -0.32,
-     -0.42
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.17,
-     0.17,
-     0.42
-    ]
-   },
-   "parent": "0000000000009009",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.93,
-      0.93,
-      0.95,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "basic"
-    },
-    "visibility": "portalViews"
-   }
-  },
-  {
-   "id": "0000000000009016",
-   "name": "Body",
-   "transform": {
-    "position": [
-     0.16,
-     -0.32,
-     -0.66
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.1,
-     0.1,
-     0.1
-    ]
-   },
-   "parent": "0000000000009009",
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      0.2,
-      0.6,
-      1.0,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "basic"
-    },
-    "visibility": "portalViews"
-   }
-  },
-  {
-   "id": "0000000000009017",
-   "name": "Portal Gun",
-   "transform": {
-    "position": [
-     0.15,
-     -0.135,
-     -0.3
-    ],
-    "rotation": [
-     0.0,
-     2.0,
-     0.0
-    ],
-    "scale": [
-     0.62,
-     0.62,
-     0.62
-    ]
-   },
-   "parent": "0000000000009008",
-   "scripts": [
     {
-     "type": "PortalGun",
-     "props": {
-      "player": {
-       "entity": "0000000000009007"
+      "id": "0000000000009002",
+      "name": "Fill Light",
+      "transform": {
+        "position": [0.0, 20.0, 0.0],
+        "rotation": [-25.0, 205.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
       },
-      "blue": {
-       "entity": "0000000000009020"
+      "light": {
+        "type": "directional",
+        "color": [0.75, 0.85, 1.0],
+        "intensity": 0.3
+      }
+    },
+    {
+      "id": "0000000000009003",
+      "name": "Lamp",
+      "transform": {
+        "position": [0.0, 5.0, -3.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
       },
-      "orange": {
-       "entity": "0000000000009022"
+      "light": {
+        "type": "point",
+        "color": [1.0, 0.96, 0.88],
+        "intensity": 0.8,
+        "range": 15.0
+      }
+    },
+    {
+      "id": "0000000000009004",
+      "name": "Lamp",
+      "transform": {
+        "position": [0.0, 5.0, -16.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
       },
-      "blueShot": {
-       "entity": "0000000000009024"
+      "light": {
+        "type": "point",
+        "color": [1.0, 0.96, 0.88],
+        "intensity": 0.8,
+        "range": 15.0
+      }
+    },
+    {
+      "id": "0000000000009005",
+      "name": "Lamp",
+      "transform": {
+        "position": [0.0, 7.0, -31.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
       },
-      "orangeShot": {
-       "entity": "0000000000009025"
+      "light": {
+        "type": "point",
+        "color": [1.0, 0.96, 0.88],
+        "intensity": 1.2,
+        "range": 26.0
+      }
+    },
+    {
+      "id": "0000000000009006",
+      "name": "Lamp",
+      "transform": {
+        "position": [0.0, 5.0, -45.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
       },
-      "shotSpeed": 70.0
-     }
-    }
-   ]
-  },
-  {
-   "id": "0000000000009018",
-   "name": "Gun Part",
-   "transform": {
-    "position": [
-     0.0,
-     0.0,
-     0.04
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.105,
-     0.1,
-     0.22
-    ]
-   },
-   "parent": "0000000000009017",
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      0.62,
-      0.64,
-      0.68,
-      1.0
-     ],
-     "shininess": 70.0,
-     "specular": 0.25,
-     "shader": "basic"
+      "light": {
+        "type": "point",
+        "color": [1.0, 0.96, 0.88],
+        "intensity": 1.1,
+        "range": 20.0
+      }
     },
-    "visibility": "mainView"
-   }
-  },
-  {
-   "id": "0000000000009019",
-   "name": "Gun Part",
-   "transform": {
-    "position": [
-     0.0,
-     0.0,
-     -0.02
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.085,
-     0.085,
-     0.2
-    ]
-   },
-   "parent": "0000000000009017",
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      0.56,
-      0.58,
-      0.62,
-      1.0
-     ],
-     "shininess": 70.0,
-     "specular": 0.25,
-     "shader": "basic"
-    },
-    "visibility": "mainView"
-   }
-  },
-  {
-   "id": "000000000000901a",
-   "name": "Gun Part",
-   "transform": {
-    "position": [
-     0.0,
-     -0.028,
-     0.02
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.07,
-     0.05,
-     0.24
-    ]
-   },
-   "parent": "0000000000009017",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.15,
-      0.16,
-      0.18,
-      1.0
-     ],
-     "shininess": 70.0,
-     "specular": 0.25,
-     "shader": "basic"
-    },
-    "visibility": "mainView"
-   }
-  },
-  {
-   "id": "000000000000901b",
-   "name": "Gun Part",
-   "transform": {
-    "position": [
-     0.0,
-     0.0,
-     -0.135
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.042,
-     0.042,
-     0.1
-    ]
-   },
-   "parent": "0000000000009017",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.12,
-      0.13,
-      0.15,
-      1.0
-     ],
-     "shininess": 70.0,
-     "specular": 0.25,
-     "shader": "basic"
-    },
-    "visibility": "mainView"
-   }
-  },
-  {
-   "id": "000000000000901c",
-   "name": "Gun Part",
-   "transform": {
-    "position": [
-     0.0,
-     0.0,
-     -0.19
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.034,
-     0.034,
-     0.034
-    ]
-   },
-   "parent": "0000000000009017",
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      0.35,
-      0.8,
-      1.0,
-      1.0
-     ],
-     "shininess": 70.0,
-     "specular": 0.25,
-     "shader": "basic"
-    },
-    "visibility": "mainView"
-   }
-  },
-  {
-   "id": "000000000000901d",
-   "name": "Gun Part",
-   "transform": {
-    "position": [
-     2.571758278209442e-18,
-     0.042,
-     -0.165
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     90.0
-    ],
-    "scale": [
-     0.012,
-     0.012,
-     0.12
-    ]
-   },
-   "parent": "0000000000009017",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.1,
-      0.1,
-      0.12,
-      1.0
-     ],
-     "shininess": 70.0,
-     "specular": 0.25,
-     "shader": "basic"
-    },
-    "visibility": "mainView"
-   }
-  },
-  {
-   "id": "000000000000901e",
-   "name": "Gun Part",
-   "transform": {
-    "position": [
-     -0.036373066958946425,
-     -0.021000000000000005,
-     -0.165
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     210.0
-    ],
-    "scale": [
-     0.012,
-     0.012,
-     0.12
-    ]
-   },
-   "parent": "0000000000009017",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.1,
-      0.1,
-      0.12,
-      1.0
-     ],
-     "shininess": 70.0,
-     "specular": 0.25,
-     "shader": "basic"
-    },
-    "visibility": "mainView"
-   }
-  },
-  {
-   "id": "000000000000901f",
-   "name": "Gun Part",
-   "transform": {
-    "position": [
-     0.03637306695894641,
-     -0.02100000000000002,
-     -0.165
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     330.0
-    ],
-    "scale": [
-     0.012,
-     0.012,
-     0.12
-    ]
-   },
-   "parent": "0000000000009017",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.1,
-      0.1,
-      0.12,
-      1.0
-     ],
-     "shininess": 70.0,
-     "specular": 0.25,
-     "shader": "basic"
-    },
-    "visibility": "mainView"
-   }
-  },
-  {
-   "id": "0000000000009020",
-   "name": "Blue Portal",
-   "transform": {
-    "position": [
-     0.0,
-     -60.0,
-     0.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
-   "portal": {
-    "target": {
-     "entity": "0000000000009022"
-    },
-    "size": [
-     1.4,
-     2.3
-    ],
-    "color": [
-     0.1,
-     0.46,
-     1.0
-    ],
-    "open": 0.0
-   }
-  },
-  {
-   "id": "0000000000009021",
-   "name": "Glow",
-   "transform": {
-    "position": [
-     0.0,
-     0.0,
-     0.6
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
-   "parent": "0000000000009020",
-   "light": {
-    "type": "point",
-    "color": [
-     0.15,
-     0.5,
-     1.0
-    ],
-    "intensity": 0.0,
-    "range": 4.5
-   }
-  },
-  {
-   "id": "0000000000009022",
-   "name": "Orange Portal",
-   "transform": {
-    "position": [
-     0.0,
-     -60.0,
-     0.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
-   "portal": {
-    "target": {
-     "entity": "0000000000009020"
-    },
-    "size": [
-     1.4,
-     2.3
-    ],
-    "color": [
-     1.0,
-     0.46,
-     0.06
-    ],
-    "open": 0.0
-   }
-  },
-  {
-   "id": "0000000000009023",
-   "name": "Glow",
-   "transform": {
-    "position": [
-     0.0,
-     0.0,
-     0.6
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
-   "parent": "0000000000009022",
-   "light": {
-    "type": "point",
-    "color": [
-     1.0,
-     0.5,
-     0.12
-    ],
-    "intensity": 0.0,
-    "range": 4.5
-   }
-  },
-  {
-   "id": "0000000000009024",
-   "name": "Blue Shot",
-   "transform": {
-    "position": [
-     0.0,
-     -60.0,
-     0.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.0,
-     0.0,
-     0.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      0.3,
-      0.75,
-      1.0,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 1.0,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "0000000000009025",
-   "name": "Orange Shot",
-   "transform": {
-    "position": [
-     0.0,
-     -60.0,
-     0.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.0,
-     0.0,
-     0.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      1.0,
-      0.6,
-      0.15,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 1.0,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "0000000000009026",
-   "name": "Floor",
-   "transform": {
-    "position": [
-     0.0,
-     -2.0,
-     -3.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     12.0,
-     4.0,
-     7.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "0000000000009027",
-   "name": "Floor",
-   "transform": {
-    "position": [
-     0.0,
-     -2.0,
-     -16.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     12.0,
-     4.0,
-     7.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "0000000000009028",
-   "name": "Pit",
-   "transform": {
-    "position": [
-     0.0,
-     -4.05,
-     -10.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     12.0,
-     0.8999999999999999,
-     6.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "0000000000009029",
-   "name": "Goo",
-   "transform": {
-    "position": [
-     0.0,
-     -3.25,
-     -10.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     12.0,
-     0.7000000000000002,
-     6.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.3,
-      0.42,
-      0.08,
-      1.0
-     ],
-     "shininess": 90.0,
-     "specular": 0.9,
-     "shader": "basic"
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "trigger": true
-   }
-  },
-  {
-   "id": "000000000000902a",
-   "name": "White Wall",
-   "transform": {
-    "position": [
-     0.0,
-     3.0,
-     0.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     12.0,
-     6.0,
-     1.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.93,
-      0.94,
-      0.95,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/panel.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   },
-   "scripts": [
     {
-     "type": "PortalSurface",
-     "props": {}
-    }
-   ]
-  },
-  {
-   "id": "000000000000902b",
-   "name": "White Wall",
-   "transform": {
-    "position": [
-     -6.5,
-     3.0,
-     -3.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     6.0,
-     7.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.93,
-      0.94,
-      0.95,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/panel.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   },
-   "scripts": [
-    {
-     "type": "PortalSurface",
-     "props": {}
-    }
-   ]
-  },
-  {
-   "id": "000000000000902c",
-   "name": "Dark Wall",
-   "transform": {
-    "position": [
-     -6.5,
-     1.0,
-     -10.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     10.0,
-     6.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "000000000000902d",
-   "name": "White Wall",
-   "transform": {
-    "position": [
-     -6.5,
-     3.0,
-     -16.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     6.0,
-     7.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.93,
-      0.94,
-      0.95,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/panel.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   },
-   "scripts": [
-    {
-     "type": "PortalSurface",
-     "props": {}
-    }
-   ]
-  },
-  {
-   "id": "000000000000902e",
-   "name": "White Wall",
-   "transform": {
-    "position": [
-     6.5,
-     3.0,
-     -3.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     6.0,
-     7.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.93,
-      0.94,
-      0.95,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/panel.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   },
-   "scripts": [
-    {
-     "type": "PortalSurface",
-     "props": {}
-    }
-   ]
-  },
-  {
-   "id": "000000000000902f",
-   "name": "Dark Wall",
-   "transform": {
-    "position": [
-     6.5,
-     1.0,
-     -10.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     10.0,
-     6.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "0000000000009030",
-   "name": "White Wall",
-   "transform": {
-    "position": [
-     6.5,
-     3.0,
-     -16.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     6.0,
-     7.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.93,
-      0.94,
-      0.95,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/panel.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   },
-   "scripts": [
-    {
-     "type": "PortalSurface",
-     "props": {}
-    }
-   ]
-  },
-  {
-   "id": "0000000000009031",
-   "name": "White Wall",
-   "transform": {
-    "position": [
-     -3.5,
-     3.0,
-     -20.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     5.0,
-     6.0,
-     1.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.93,
-      0.94,
-      0.95,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/panel.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   },
-   "scripts": [
-    {
-     "type": "PortalSurface",
-     "props": {}
-    }
-   ]
-  },
-  {
-   "id": "0000000000009032",
-   "name": "White Wall",
-   "transform": {
-    "position": [
-     3.5,
-     3.0,
-     -20.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     5.0,
-     6.0,
-     1.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.93,
-      0.94,
-      0.95,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/panel.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   },
-   "scripts": [
-    {
-     "type": "PortalSurface",
-     "props": {}
-    }
-   ]
-  },
-  {
-   "id": "0000000000009033",
-   "name": "Lintel",
-   "transform": {
-    "position": [
-     0.0,
-     4.5,
-     -20.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     2.0,
-     3.0,
-     1.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "0000000000009034",
-   "name": "Ceiling",
-   "transform": {
-    "position": [
-     0.0,
-     6.5,
-     -10.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     14.0,
-     1.0,
-     22.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "0000000000009035",
-   "name": "Door",
-   "transform": {
-    "position": [
-     0.0,
-     1.5,
-     -20.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     2.0,
-     3.0,
-     0.3
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.82,
-      0.55,
-      0.12,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.5,
-     "shader": "basic"
-    }
-   },
-   "collider": {
-    "shape": "box"
-   },
-   "rigidBody": {
-    "kinematic": true
-   }
-  },
-  {
-   "id": "0000000000009036",
-   "name": "Button Base",
-   "transform": {
-    "position": [
-     3.5,
-     0.04,
-     -16.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.5,
-     0.08,
-     1.5
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.22,
-      0.23,
-      0.25,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "basic"
-    }
-   },
-   "collider": {
-    "shape": "box"
-   }
-  },
-  {
-   "id": "0000000000009037",
-   "name": "Button Plate",
-   "transform": {
-    "position": [
-     3.5,
-     0.12,
-     -16.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.15,
-     0.1,
-     1.15
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.62,
-      0.05,
-      0.04,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.3,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "0000000000009038",
-   "name": "Button",
-   "transform": {
-    "position": [
-     3.5,
-     0.45,
-     -16.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.1,
-     0.7,
-     1.1
-    ]
-   },
-   "collider": {
-    "shape": "box",
-    "trigger": true
-   },
-   "scripts": [
-    {
-     "type": "Button",
-     "props": {
-      "door": {
-       "entity": "0000000000009035"
+      "id": "0000000000009007",
+      "name": "Player",
+      "transform": {
+        "position": [0.0, 1.6, -2.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
       },
-      "plate": {
-       "entity": "0000000000009037"
+      "collider": {
+        "friction": 0.0,
+        "offset": [0.0, -0.75, 0.0],
+        "shape": "box",
+        "size": [0.6, 1.7, 0.6]
       },
-      "travel": [
-       0.0,
-       3.0,
-       0.0
-      ],
-      "seconds": 0.8
-     }
-    }
-   ]
-  },
-  {
-   "id": "0000000000009039",
-   "name": "Cube",
-   "transform": {
-    "position": [
-     3.5,
-     0.36,
-     -3.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
-   "collider": {
-    "shape": "box",
-    "size": [
-     0.7,
-     0.7,
-     0.7
-    ],
-    "friction": 0.7
-   },
-   "rigidBody": {
-    "mass": 1.0
-   },
-   "scripts": [
+      "rigidBody": {
+        "keepUpright": true,
+        "mass": 4.0
+      },
+      "scripts": [
+        {
+          "type": "Player",
+          "props": {
+            "avatar": {
+              "entity": "0000000000009009"
+            },
+            "camera": {
+              "entity": "0000000000009008"
+            },
+            "jump": 5.5,
+            "lookSensitivity": 0.1,
+            "speed": 5.5
+          }
+        }
+      ]
+    },
     {
-     "type": "Cube",
-     "props": {}
-    }
-   ]
-  },
-  {
-   "id": "000000000000903a",
-   "name": "Cube Core",
-   "transform": {
-    "position": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.64,
-     0.64,
-     0.64
-    ]
-   },
-   "parent": "0000000000009039",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.42,
-      0.45,
-      0.5,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.3,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "000000000000903b",
-   "name": "Cube Corner",
-   "transform": {
-    "position": [
-     -0.24,
-     -0.24,
-     -0.24
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.22,
-     0.22,
-     0.22
-    ]
-   },
-   "parent": "0000000000009039",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.66,
-      0.68,
-      0.72,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.3,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "000000000000903c",
-   "name": "Cube Corner",
-   "transform": {
-    "position": [
-     -0.24,
-     -0.24,
-     0.24
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.22,
-     0.22,
-     0.22
-    ]
-   },
-   "parent": "0000000000009039",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.66,
-      0.68,
-      0.72,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.3,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "000000000000903d",
-   "name": "Cube Corner",
-   "transform": {
-    "position": [
-     -0.24,
-     0.24,
-     -0.24
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.22,
-     0.22,
-     0.22
-    ]
-   },
-   "parent": "0000000000009039",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.66,
-      0.68,
-      0.72,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.3,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "000000000000903e",
-   "name": "Cube Corner",
-   "transform": {
-    "position": [
-     -0.24,
-     0.24,
-     0.24
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.22,
-     0.22,
-     0.22
-    ]
-   },
-   "parent": "0000000000009039",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.66,
-      0.68,
-      0.72,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.3,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "000000000000903f",
-   "name": "Cube Corner",
-   "transform": {
-    "position": [
-     0.24,
-     -0.24,
-     -0.24
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.22,
-     0.22,
-     0.22
-    ]
-   },
-   "parent": "0000000000009039",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.66,
-      0.68,
-      0.72,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.3,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "0000000000009040",
-   "name": "Cube Corner",
-   "transform": {
-    "position": [
-     0.24,
-     -0.24,
-     0.24
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.22,
-     0.22,
-     0.22
-    ]
-   },
-   "parent": "0000000000009039",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.66,
-      0.68,
-      0.72,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.3,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "0000000000009041",
-   "name": "Cube Corner",
-   "transform": {
-    "position": [
-     0.24,
-     0.24,
-     -0.24
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.22,
-     0.22,
-     0.22
-    ]
-   },
-   "parent": "0000000000009039",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.66,
-      0.68,
-      0.72,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.3,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "0000000000009042",
-   "name": "Cube Corner",
-   "transform": {
-    "position": [
-     0.24,
-     0.24,
-     0.24
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.22,
-     0.22,
-     0.22
-    ]
-   },
-   "parent": "0000000000009039",
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.66,
-      0.68,
-      0.72,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.3,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "0000000000009043",
-   "name": "Cube Heart",
-   "transform": {
-    "position": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.7,
-     0.3,
-     0.3
-    ]
-   },
-   "parent": "0000000000009039",
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      0.95,
-      0.25,
-      0.45,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.3,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "0000000000009044",
-   "name": "Cube Heart",
-   "transform": {
-    "position": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.3,
-     0.7,
-     0.3
-    ]
-   },
-   "parent": "0000000000009039",
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      0.95,
-      0.25,
-      0.45,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.3,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "0000000000009045",
-   "name": "Cube Heart",
-   "transform": {
-    "position": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.3,
-     0.3,
-     0.7
-    ]
-   },
-   "parent": "0000000000009039",
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      0.95,
-      0.25,
-      0.45,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.3,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "0000000000009046",
-   "name": "Sign",
-   "transform": {
-    "position": [
-     0.0,
-     1.5,
-     -3.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     12.0,
-     3.0,
-     7.0
-    ]
-   },
-   "collider": {
-    "shape": "box",
-    "trigger": true
-   },
-   "scripts": [
+      "id": "0000000000009008",
+      "name": "Camera",
+      "parent": "0000000000009007",
+      "transform": {
+        "position": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "camera": {
+        "far": 300.0,
+        "fov": 75.0,
+        "near": 0.04,
+        "primary": true
+      }
+    },
     {
-     "type": "Sign",
-     "props": {
-      "text": "Left click: blue portal     Right click: orange portal\nPortals stick to white walls. Press E to pick up the cube.",
-      "size": 26.0,
-      "height": 0.85
-     }
-    }
-   ]
-  },
-  {
-   "id": "0000000000009047",
-   "name": "Sign",
-   "transform": {
-    "position": [
-     0.0,
-     1.5,
-     -16.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     12.0,
-     3.0,
-     7.0
-    ]
-   },
-   "collider": {
-    "shape": "box",
-    "trigger": true
-   },
-   "scripts": [
+      "id": "0000000000009009",
+      "name": "Avatar",
+      "parent": "0000000000009007",
+      "transform": {
+        "position": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
+      }
+    },
     {
-     "type": "Sign",
-     "props": {
-      "text": "Put something heavy on the button.",
-      "size": 26.0,
-      "height": 0.85
-     }
-    }
-   ]
-  },
-  {
-   "id": "0000000000009048",
-   "name": "Floor",
-   "transform": {
-    "position": [
-     0.0,
-     -0.5,
-     -22.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     2.0,
-     1.0,
-     5.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "0000000000009049",
-   "name": "Dark Wall",
-   "transform": {
-    "position": [
-     -1.5,
-     1.0,
-     -22.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     4.0,
-     3.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "000000000000904a",
-   "name": "Dark Wall",
-   "transform": {
-    "position": [
-     1.5,
-     1.0,
-     -22.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     4.0,
-     3.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "000000000000904b",
-   "name": "Ceiling",
-   "transform": {
-    "position": [
-     0.0,
-     3.5,
-     -22.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     4.0,
-     1.0,
-     3.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "000000000000904c",
-   "name": "Checkpoint",
-   "transform": {
-    "position": [
-     0.0,
-     1.65,
-     -23.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     2.0,
-     3.0,
-     1.5
-    ]
-   },
-   "collider": {
-    "shape": "box",
-    "trigger": true
-   }
-  },
-  {
-   "id": "000000000000904d",
-   "name": "Ledge",
-   "transform": {
-    "position": [
-     0.0,
-     -6.5,
-     -27.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     12.0,
-     13.0,
-     4.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "000000000000904e",
-   "name": "White Floor",
-   "transform": {
-    "position": [
-     0.0,
-     -12.5,
-     -33.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     12.0,
-     1.0,
-     8.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.93,
-      0.94,
-      0.95,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/panel.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   },
-   "scripts": [
+      "id": "000000000000900a",
+      "name": "Body",
+      "parent": "0000000000009009",
+      "transform": {
+        "position": [0.0, -0.02, 0.05],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.26, 0.3, 0.28]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.85, 0.65, 0.52, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.15
+        },
+        "mesh": "primitive:sphere",
+        "visibility": "portalViews"
+      }
+    },
     {
-     "type": "PortalSurface",
-     "props": {}
-    }
-   ]
-  },
-  {
-   "id": "000000000000904f",
-   "name": "Pit",
-   "transform": {
-    "position": [
-     0.0,
-     -13.05,
-     -38.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     12.0,
-     0.9000000000000004,
-     2.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "0000000000009050",
-   "name": "Goo",
-   "transform": {
-    "position": [
-     0.0,
-     -12.25,
-     -38.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     12.0,
-     0.6999999999999993,
-     2.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.3,
-      0.42,
-      0.08,
-      1.0
-     ],
-     "shininess": 90.0,
-     "specular": 0.9,
-     "shader": "basic"
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "trigger": true
-   }
-  },
-  {
-   "id": "0000000000009051",
-   "name": "Far Ledge",
-   "transform": {
-    "position": [
-     0.0,
-     -7.0,
-     -44.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     12.0,
-     12.0,
-     11.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "0000000000009052",
-   "name": "Dark Wall",
-   "transform": {
-    "position": [
-     -3.5,
-     2.0,
-     -24.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     5.0,
-     4.0,
-     1.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "0000000000009053",
-   "name": "Dark Wall",
-   "transform": {
-    "position": [
-     3.5,
-     2.0,
-     -24.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     5.0,
-     4.0,
-     1.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "0000000000009054",
-   "name": "Lintel",
-   "transform": {
-    "position": [
-     0.0,
-     3.5,
-     -24.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     2.0,
-     1.0,
-     1.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "0000000000009055",
-   "name": "High White Wall",
-   "transform": {
-    "position": [
-     0.0,
-     6.5,
-     -24.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     12.0,
-     5.0,
-     1.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.93,
-      0.94,
-      0.95,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/panel.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   },
-   "scripts": [
+      "id": "000000000000900b",
+      "name": "Body",
+      "parent": "0000000000009009",
+      "transform": {
+        "position": [0.0, 0.06, 0.08],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.28, 0.22, 0.3]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.2, 0.12, 0.07, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.15
+        },
+        "mesh": "primitive:sphere",
+        "visibility": "portalViews"
+      }
+    },
     {
-     "type": "PortalSurface",
-     "props": {}
-    }
-   ]
-  },
-  {
-   "id": "0000000000009056",
-   "name": "Dark Wall",
-   "transform": {
-    "position": [
-     -6.5,
-     -1.5,
-     -37.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     23.0,
-     25.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "0000000000009057",
-   "name": "Dark Wall",
-   "transform": {
-    "position": [
-     6.5,
-     -1.5,
-     -37.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.0,
-     23.0,
-     25.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "0000000000009058",
-   "name": "Ceiling",
-   "transform": {
-    "position": [
-     0.0,
-     9.5,
-     -37.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     14.0,
-     1.0,
-     27.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "0000000000009059",
-   "name": "Dark Wall",
-   "transform": {
-    "position": [
-     0.0,
-     4.5,
-     -50.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     12.0,
-     11.0,
-     1.0
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.4,
-      0.42,
-      0.46,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "tiled",
-     "texture": "assets/metal.png",
-     "uvScale": 0.5
-    }
-   },
-   "collider": {
-    "shape": "box",
-    "friction": 0.6
-   }
-  },
-  {
-   "id": "000000000000905a",
-   "name": "Sign",
-   "transform": {
-    "position": [
-     0.0,
-     1.5,
-     -27.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     12.0,
-     3.0,
-     4.0
-    ]
-   },
-   "collider": {
-    "shape": "box",
-    "trigger": true
-   },
-   "scripts": [
+      "id": "000000000000900c",
+      "name": "Body",
+      "parent": "0000000000009009",
+      "transform": {
+        "position": [0.0, -0.05, 0.22],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.1, 0.3, 0.1]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.2, 0.12, 0.07, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.15
+        },
+        "mesh": "primitive:sphere",
+        "visibility": "portalViews"
+      }
+    },
     {
-     "type": "Sign",
-     "props": {
-      "text": "Speedy thing goes in, speedy thing comes out.\nLook down, look up behind you, then jump.",
-      "size": 26.0,
-      "height": 0.85
-     }
-    }
-   ]
-  },
-  {
-   "id": "000000000000905b",
-   "name": "Checkpoint",
-   "transform": {
-    "position": [
-     0.0,
-     1.65,
-     -26.5
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     8.0,
-     3.0,
-     2.0
-    ]
-   },
-   "collider": {
-    "shape": "box",
-    "trigger": true
-   }
-  },
-  {
-   "id": "000000000000905c",
-   "name": "Table",
-   "transform": {
-    "position": [
-     0.0,
-     -0.6,
-     -47.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     1.6,
-     0.8,
-     1.6
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.75,
-      0.76,
-      0.78,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "basic"
-    }
-   },
-   "collider": {
-    "shape": "box"
-   }
-  },
-  {
-   "id": "000000000000905d",
-   "name": "Cake",
-   "transform": {
-    "position": [
-     0.0,
-     -0.02,
-     -47.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.75,
-     0.32,
-     0.75
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.24,
-      0.12,
-      0.07,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.3,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "000000000000905e",
-   "name": "Icing",
-   "transform": {
-    "position": [
-     0.0,
-     0.16,
-     -47.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.79,
-     0.06,
-     0.79
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.96,
-      0.95,
-      0.92,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.3,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "000000000000905f",
-   "name": "Cherry",
-   "transform": {
-    "position": [
-     0.27,
-     0.23,
-     -47.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.1,
-     0.1,
-     0.1
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      0.85,
-      0.05,
-      0.08,
-      1.0
-     ],
-     "shininess": 120.0,
-     "specular": 1.0,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "0000000000009060",
-   "name": "Cherry",
-   "transform": {
-    "position": [
-     0.19091883092036785,
-     0.23,
-     -46.80908116907963
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.1,
-     0.1,
-     0.1
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      0.85,
-      0.05,
-      0.08,
-      1.0
-     ],
-     "shininess": 120.0,
-     "specular": 1.0,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "0000000000009061",
-   "name": "Cherry",
-   "transform": {
-    "position": [
-     1.653273178848927e-17,
-     0.23,
-     -46.73
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.1,
-     0.1,
-     0.1
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      0.85,
-      0.05,
-      0.08,
-      1.0
-     ],
-     "shininess": 120.0,
-     "specular": 1.0,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "0000000000009062",
-   "name": "Cherry",
-   "transform": {
-    "position": [
-     -0.19091883092036782,
-     0.23,
-     -46.80908116907963
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.1,
-     0.1,
-     0.1
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      0.85,
-      0.05,
-      0.08,
-      1.0
-     ],
-     "shininess": 120.0,
-     "specular": 1.0,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "0000000000009063",
-   "name": "Cherry",
-   "transform": {
-    "position": [
-     -0.27,
-     0.23,
-     -47.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.1,
-     0.1,
-     0.1
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      0.85,
-      0.05,
-      0.08,
-      1.0
-     ],
-     "shininess": 120.0,
-     "specular": 1.0,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "0000000000009064",
-   "name": "Cherry",
-   "transform": {
-    "position": [
-     -0.19091883092036788,
-     0.23,
-     -47.19091883092037
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.1,
-     0.1,
-     0.1
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      0.85,
-      0.05,
-      0.08,
-      1.0
-     ],
-     "shininess": 120.0,
-     "specular": 1.0,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "0000000000009065",
-   "name": "Cherry",
-   "transform": {
-    "position": [
-     -4.9598195365467806e-17,
-     0.23,
-     -47.27
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.1,
-     0.1,
-     0.1
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      0.85,
-      0.05,
-      0.08,
-      1.0
-     ],
-     "shininess": 120.0,
-     "specular": 1.0,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "0000000000009066",
-   "name": "Cherry",
-   "transform": {
-    "position": [
-     0.1909188309203678,
-     0.23,
-     -47.19091883092037
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.1,
-     0.1,
-     0.1
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      0.85,
-      0.05,
-      0.08,
-      1.0
-     ],
-     "shininess": 120.0,
-     "specular": 1.0,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "0000000000009067",
-   "name": "Candle",
-   "transform": {
-    "position": [
-     0.0,
-     0.32,
-     -47.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.035,
-     0.26,
-     0.035
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:cube",
-    "material": {
-     "albedo": [
-      0.95,
-      0.9,
-      0.6,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 0.15,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "0000000000009068",
-   "name": "Flame",
-   "transform": {
-    "position": [
-     0.0,
-     0.48,
-     -47.0
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     0.05,
-     0.09,
-     0.05
-    ]
-   },
-   "meshRenderer": {
-    "mesh": "primitive:sphere",
-    "material": {
-     "albedo": [
-      1.0,
-      0.75,
-      0.2,
-      1.0
-     ],
-     "shininess": 24.0,
-     "specular": 1.0,
-     "shader": "basic"
-    }
-   }
-  },
-  {
-   "id": "0000000000009069",
-   "name": "Sign",
-   "transform": {
-    "position": [
-     0.0,
-     0.5,
-     -44.75
-    ],
-    "rotation": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "scale": [
-     12.0,
-     3.0,
-     10.5
-    ]
-   },
-   "collider": {
-    "shape": "box",
-    "trigger": true
-   },
-   "scripts": [
+      "id": "000000000000900d",
+      "name": "Body",
+      "parent": "0000000000009009",
+      "transform": {
+        "position": [0.0, -0.42, 0.06],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.4, 0.52, 0.22]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.95, 0.45, 0.1, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.15
+        },
+        "mesh": "primitive:cube",
+        "visibility": "portalViews"
+      }
+    },
     {
-     "type": "Sign",
-     "props": {
-      "text": "You made it. The cake was real after all.",
-      "size": 38.0,
-      "height": 0.3
-     }
+      "id": "000000000000900e",
+      "name": "Body",
+      "parent": "0000000000009009",
+      "transform": {
+        "position": [0.0, -0.36, 0.06],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.41, 0.14, 0.23]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.92, 0.92, 0.92, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.15
+        },
+        "mesh": "primitive:cube",
+        "visibility": "portalViews"
+      }
+    },
+    {
+      "id": "000000000000900f",
+      "name": "Body",
+      "parent": "0000000000009009",
+      "transform": {
+        "position": [-0.11, -1.02, 0.06],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.15, 0.7, 0.17]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.95, 0.45, 0.1, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.15
+        },
+        "mesh": "primitive:cube",
+        "visibility": "portalViews"
+      }
+    },
+    {
+      "id": "0000000000009010",
+      "name": "Body",
+      "parent": "0000000000009009",
+      "transform": {
+        "position": [-0.11, -1.48, 0.02],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.14, 0.22, 0.28]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.15, 0.16, 0.18, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.15
+        },
+        "mesh": "primitive:cube",
+        "visibility": "portalViews"
+      }
+    },
+    {
+      "id": "0000000000009011",
+      "name": "Body",
+      "parent": "0000000000009009",
+      "transform": {
+        "position": [0.11, -1.02, 0.06],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.15, 0.7, 0.17]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.95, 0.45, 0.1, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.15
+        },
+        "mesh": "primitive:cube",
+        "visibility": "portalViews"
+      }
+    },
+    {
+      "id": "0000000000009012",
+      "name": "Body",
+      "parent": "0000000000009009",
+      "transform": {
+        "position": [0.11, -1.48, 0.02],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.14, 0.22, 0.28]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.15, 0.16, 0.18, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.15
+        },
+        "mesh": "primitive:cube",
+        "visibility": "portalViews"
+      }
+    },
+    {
+      "id": "0000000000009013",
+      "name": "Body",
+      "parent": "0000000000009009",
+      "transform": {
+        "position": [0.25, -0.42, -0.08],
+        "rotation": [18.0, 0.0, 0.0],
+        "scale": [0.11, 0.13, 0.44]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.95, 0.45, 0.1, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.15
+        },
+        "mesh": "primitive:cube",
+        "visibility": "portalViews"
+      }
+    },
+    {
+      "id": "0000000000009014",
+      "name": "Body",
+      "parent": "0000000000009009",
+      "transform": {
+        "position": [-0.22, -0.45, -0.1],
+        "rotation": [18.0, -28.0, 0.0],
+        "scale": [0.11, 0.13, 0.46]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.95, 0.45, 0.1, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.15
+        },
+        "mesh": "primitive:cube",
+        "visibility": "portalViews"
+      }
+    },
+    {
+      "id": "0000000000009015",
+      "name": "Body",
+      "parent": "0000000000009009",
+      "transform": {
+        "position": [0.16, -0.32, -0.42],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.17, 0.17, 0.42]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.93, 0.93, 0.95, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.15
+        },
+        "mesh": "primitive:cube",
+        "visibility": "portalViews"
+      }
+    },
+    {
+      "id": "0000000000009016",
+      "name": "Body",
+      "parent": "0000000000009009",
+      "transform": {
+        "position": [0.16, -0.32, -0.66],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.1, 0.1, 0.1]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.2, 0.6, 1.0, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.15
+        },
+        "mesh": "primitive:sphere",
+        "visibility": "portalViews"
+      }
+    },
+    {
+      "id": "0000000000009017",
+      "name": "Portal Gun",
+      "parent": "0000000000009008",
+      "transform": {
+        "position": [0.15, -0.135, -0.3],
+        "rotation": [0.0, 2.0, 0.0],
+        "scale": [0.62, 0.62, 0.62]
+      },
+      "scripts": [
+        {
+          "type": "PortalGun",
+          "props": {
+            "blue": {
+              "entity": "0000000000009020"
+            },
+            "blueShot": {
+              "entity": "0000000000009024"
+            },
+            "orange": {
+              "entity": "0000000000009022"
+            },
+            "orangeShot": {
+              "entity": "0000000000009025"
+            },
+            "player": {
+              "entity": "0000000000009007"
+            },
+            "shotSpeed": 70.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "0000000000009018",
+      "name": "Gun Part",
+      "parent": "0000000000009017",
+      "transform": {
+        "position": [0.0, 0.0, 0.04],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.105, 0.1, 0.22]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.62, 0.64, 0.68, 1.0],
+          "shader": "basic",
+          "shininess": 70.0,
+          "specular": 0.25
+        },
+        "mesh": "primitive:sphere",
+        "visibility": "mainView"
+      }
+    },
+    {
+      "id": "0000000000009019",
+      "name": "Gun Part",
+      "parent": "0000000000009017",
+      "transform": {
+        "position": [0.0, 0.0, -0.02],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.085, 0.085, 0.2]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.56, 0.58, 0.62, 1.0],
+          "shader": "basic",
+          "shininess": 70.0,
+          "specular": 0.25
+        },
+        "mesh": "primitive:sphere",
+        "visibility": "mainView"
+      }
+    },
+    {
+      "id": "000000000000901a",
+      "name": "Gun Part",
+      "parent": "0000000000009017",
+      "transform": {
+        "position": [0.0, -0.028, 0.02],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.07, 0.05, 0.24]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.15, 0.16, 0.18, 1.0],
+          "shader": "basic",
+          "shininess": 70.0,
+          "specular": 0.25
+        },
+        "mesh": "primitive:cube",
+        "visibility": "mainView"
+      }
+    },
+    {
+      "id": "000000000000901b",
+      "name": "Gun Part",
+      "parent": "0000000000009017",
+      "transform": {
+        "position": [0.0, 0.0, -0.135],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.042, 0.042, 0.1]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.12, 0.13, 0.15, 1.0],
+          "shader": "basic",
+          "shininess": 70.0,
+          "specular": 0.25
+        },
+        "mesh": "primitive:cube",
+        "visibility": "mainView"
+      }
+    },
+    {
+      "id": "000000000000901c",
+      "name": "Gun Part",
+      "parent": "0000000000009017",
+      "transform": {
+        "position": [0.0, 0.0, -0.19],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.034, 0.034, 0.034]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.35, 0.8, 1.0, 1.0],
+          "shader": "basic",
+          "shininess": 70.0,
+          "specular": 0.25
+        },
+        "mesh": "primitive:sphere",
+        "visibility": "mainView"
+      }
+    },
+    {
+      "id": "000000000000901d",
+      "name": "Gun Part",
+      "parent": "0000000000009017",
+      "transform": {
+        "position": [2.571758278209442e-18, 0.042, -0.165],
+        "rotation": [0.0, 0.0, 90.0],
+        "scale": [0.012, 0.012, 0.12]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.1, 0.1, 0.12, 1.0],
+          "shader": "basic",
+          "shininess": 70.0,
+          "specular": 0.25
+        },
+        "mesh": "primitive:cube",
+        "visibility": "mainView"
+      }
+    },
+    {
+      "id": "000000000000901e",
+      "name": "Gun Part",
+      "parent": "0000000000009017",
+      "transform": {
+        "position": [-0.036373066958946425, -0.021000000000000005, -0.165],
+        "rotation": [0.0, 0.0, 210.0],
+        "scale": [0.012, 0.012, 0.12]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.1, 0.1, 0.12, 1.0],
+          "shader": "basic",
+          "shininess": 70.0,
+          "specular": 0.25
+        },
+        "mesh": "primitive:cube",
+        "visibility": "mainView"
+      }
+    },
+    {
+      "id": "000000000000901f",
+      "name": "Gun Part",
+      "parent": "0000000000009017",
+      "transform": {
+        "position": [0.03637306695894641, -0.02100000000000002, -0.165],
+        "rotation": [0.0, 0.0, 330.0],
+        "scale": [0.012, 0.012, 0.12]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.1, 0.1, 0.12, 1.0],
+          "shader": "basic",
+          "shininess": 70.0,
+          "specular": 0.25
+        },
+        "mesh": "primitive:cube",
+        "visibility": "mainView"
+      }
+    },
+    {
+      "id": "0000000000009020",
+      "name": "Blue Portal",
+      "transform": {
+        "position": [0.0, -60.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "portal": {
+        "color": [0.1, 0.46, 1.0],
+        "open": 0.0,
+        "size": [1.4, 2.3],
+        "target": {
+          "entity": "0000000000009022"
+        }
+      }
+    },
+    {
+      "id": "0000000000009021",
+      "name": "Glow",
+      "parent": "0000000000009020",
+      "transform": {
+        "position": [0.0, 0.0, 0.6],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "light": {
+        "type": "point",
+        "color": [0.15, 0.5, 1.0],
+        "intensity": 0.0,
+        "range": 4.5
+      }
+    },
+    {
+      "id": "0000000000009022",
+      "name": "Orange Portal",
+      "transform": {
+        "position": [0.0, -60.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "portal": {
+        "color": [1.0, 0.46, 0.06],
+        "open": 0.0,
+        "size": [1.4, 2.3],
+        "target": {
+          "entity": "0000000000009020"
+        }
+      }
+    },
+    {
+      "id": "0000000000009023",
+      "name": "Glow",
+      "parent": "0000000000009022",
+      "transform": {
+        "position": [0.0, 0.0, 0.6],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "light": {
+        "type": "point",
+        "color": [1.0, 0.5, 0.12],
+        "intensity": 0.0,
+        "range": 4.5
+      }
+    },
+    {
+      "id": "0000000000009024",
+      "name": "Blue Shot",
+      "transform": {
+        "position": [0.0, -60.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.0, 0.0, 0.0]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.3, 0.75, 1.0, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 1.0
+        },
+        "mesh": "primitive:sphere"
+      }
+    },
+    {
+      "id": "0000000000009025",
+      "name": "Orange Shot",
+      "transform": {
+        "position": [0.0, -60.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.0, 0.0, 0.0]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [1.0, 0.6, 0.15, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 1.0
+        },
+        "mesh": "primitive:sphere"
+      }
+    },
+    {
+      "id": "0000000000009026",
+      "name": "Floor",
+      "transform": {
+        "position": [0.0, -2.0, -3.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [12.0, 4.0, 7.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009027",
+      "name": "Floor",
+      "transform": {
+        "position": [0.0, -2.0, -16.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [12.0, 4.0, 7.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009028",
+      "name": "Pit",
+      "transform": {
+        "position": [0.0, -4.05, -10.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [12.0, 0.8999999999999999, 6.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009029",
+      "name": "Goo",
+      "transform": {
+        "position": [0.0, -3.25, -10.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [12.0, 0.7000000000000002, 6.0]
+      },
+      "collider": {
+        "shape": "box",
+        "trigger": true
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.3, 0.42, 0.08, 1.0],
+          "shader": "basic",
+          "shininess": 90.0,
+          "specular": 0.9
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000902a",
+      "name": "White Wall",
+      "transform": {
+        "position": [0.0, 3.0, 0.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [12.0, 6.0, 1.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.93, 0.94, 0.95, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/panel.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      },
+      "scripts": [
+        {
+          "type": "PortalSurface",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "id": "000000000000902b",
+      "name": "White Wall",
+      "transform": {
+        "position": [-6.5, 3.0, -3.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 6.0, 7.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.93, 0.94, 0.95, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/panel.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      },
+      "scripts": [
+        {
+          "type": "PortalSurface",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "id": "000000000000902c",
+      "name": "Dark Wall",
+      "transform": {
+        "position": [-6.5, 1.0, -10.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 10.0, 6.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000902d",
+      "name": "White Wall",
+      "transform": {
+        "position": [-6.5, 3.0, -16.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 6.0, 7.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.93, 0.94, 0.95, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/panel.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      },
+      "scripts": [
+        {
+          "type": "PortalSurface",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "id": "000000000000902e",
+      "name": "White Wall",
+      "transform": {
+        "position": [6.5, 3.0, -3.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 6.0, 7.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.93, 0.94, 0.95, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/panel.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      },
+      "scripts": [
+        {
+          "type": "PortalSurface",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "id": "000000000000902f",
+      "name": "Dark Wall",
+      "transform": {
+        "position": [6.5, 1.0, -10.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 10.0, 6.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009030",
+      "name": "White Wall",
+      "transform": {
+        "position": [6.5, 3.0, -16.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 6.0, 7.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.93, 0.94, 0.95, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/panel.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      },
+      "scripts": [
+        {
+          "type": "PortalSurface",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "id": "0000000000009031",
+      "name": "White Wall",
+      "transform": {
+        "position": [-3.5, 3.0, -20.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [5.0, 6.0, 1.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.93, 0.94, 0.95, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/panel.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      },
+      "scripts": [
+        {
+          "type": "PortalSurface",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "id": "0000000000009032",
+      "name": "White Wall",
+      "transform": {
+        "position": [3.5, 3.0, -20.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [5.0, 6.0, 1.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.93, 0.94, 0.95, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/panel.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      },
+      "scripts": [
+        {
+          "type": "PortalSurface",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "id": "0000000000009033",
+      "name": "Lintel",
+      "transform": {
+        "position": [0.0, 4.5, -20.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [2.0, 3.0, 1.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009034",
+      "name": "Ceiling",
+      "transform": {
+        "position": [0.0, 6.5, -10.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [14.0, 1.0, 22.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009035",
+      "name": "Door",
+      "transform": {
+        "position": [0.0, 1.5, -20.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [2.0, 3.0, 0.3]
+      },
+      "collider": {
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.82, 0.55, 0.12, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.5
+        },
+        "mesh": "primitive:cube"
+      },
+      "rigidBody": {
+        "kinematic": true
+      }
+    },
+    {
+      "id": "0000000000009036",
+      "name": "Button Base",
+      "transform": {
+        "position": [3.5, 0.04, -16.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.5, 0.08, 1.5]
+      },
+      "collider": {
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.22, 0.23, 0.25, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.15
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009037",
+      "name": "Button Plate",
+      "transform": {
+        "position": [3.5, 0.12, -16.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.15, 0.1, 1.15]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.62, 0.05, 0.04, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.3
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009038",
+      "name": "Button",
+      "transform": {
+        "position": [3.5, 0.45, -16.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.1, 0.7, 1.1]
+      },
+      "collider": {
+        "shape": "box",
+        "trigger": true
+      },
+      "scripts": [
+        {
+          "type": "Button",
+          "props": {
+            "door": {
+              "entity": "0000000000009035"
+            },
+            "plate": {
+              "entity": "0000000000009037"
+            },
+            "seconds": 0.8,
+            "travel": [0.0, 3.0, 0.0]
+          }
+        }
+      ]
+    },
+    {
+      "id": "0000000000009039",
+      "name": "Cube",
+      "transform": {
+        "position": [3.5, 0.36, -3.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "collider": {
+        "friction": 0.7,
+        "shape": "box",
+        "size": [0.7, 0.7, 0.7]
+      },
+      "rigidBody": {
+        "mass": 1.0
+      },
+      "scripts": [
+        {
+          "type": "Cube",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "id": "000000000000903a",
+      "name": "Cube Core",
+      "parent": "0000000000009039",
+      "transform": {
+        "position": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.64, 0.64, 0.64]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.42, 0.45, 0.5, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.3
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000903b",
+      "name": "Cube Corner",
+      "parent": "0000000000009039",
+      "transform": {
+        "position": [-0.24, -0.24, -0.24],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.22, 0.22, 0.22]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.66, 0.68, 0.72, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.3
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000903c",
+      "name": "Cube Corner",
+      "parent": "0000000000009039",
+      "transform": {
+        "position": [-0.24, -0.24, 0.24],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.22, 0.22, 0.22]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.66, 0.68, 0.72, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.3
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000903d",
+      "name": "Cube Corner",
+      "parent": "0000000000009039",
+      "transform": {
+        "position": [-0.24, 0.24, -0.24],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.22, 0.22, 0.22]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.66, 0.68, 0.72, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.3
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000903e",
+      "name": "Cube Corner",
+      "parent": "0000000000009039",
+      "transform": {
+        "position": [-0.24, 0.24, 0.24],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.22, 0.22, 0.22]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.66, 0.68, 0.72, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.3
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000903f",
+      "name": "Cube Corner",
+      "parent": "0000000000009039",
+      "transform": {
+        "position": [0.24, -0.24, -0.24],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.22, 0.22, 0.22]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.66, 0.68, 0.72, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.3
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009040",
+      "name": "Cube Corner",
+      "parent": "0000000000009039",
+      "transform": {
+        "position": [0.24, -0.24, 0.24],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.22, 0.22, 0.22]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.66, 0.68, 0.72, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.3
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009041",
+      "name": "Cube Corner",
+      "parent": "0000000000009039",
+      "transform": {
+        "position": [0.24, 0.24, -0.24],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.22, 0.22, 0.22]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.66, 0.68, 0.72, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.3
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009042",
+      "name": "Cube Corner",
+      "parent": "0000000000009039",
+      "transform": {
+        "position": [0.24, 0.24, 0.24],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.22, 0.22, 0.22]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.66, 0.68, 0.72, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.3
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009043",
+      "name": "Cube Heart",
+      "parent": "0000000000009039",
+      "transform": {
+        "position": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.7, 0.3, 0.3]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.95, 0.25, 0.45, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.3
+        },
+        "mesh": "primitive:sphere"
+      }
+    },
+    {
+      "id": "0000000000009044",
+      "name": "Cube Heart",
+      "parent": "0000000000009039",
+      "transform": {
+        "position": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.3, 0.7, 0.3]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.95, 0.25, 0.45, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.3
+        },
+        "mesh": "primitive:sphere"
+      }
+    },
+    {
+      "id": "0000000000009045",
+      "name": "Cube Heart",
+      "parent": "0000000000009039",
+      "transform": {
+        "position": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.3, 0.3, 0.7]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.95, 0.25, 0.45, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.3
+        },
+        "mesh": "primitive:sphere"
+      }
+    },
+    {
+      "id": "0000000000009046",
+      "name": "Sign",
+      "transform": {
+        "position": [0.0, 1.5, -3.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [12.0, 3.0, 7.0]
+      },
+      "collider": {
+        "shape": "box",
+        "trigger": true
+      },
+      "scripts": [
+        {
+          "type": "Sign",
+          "props": {
+            "height": 0.85,
+            "size": 26.0,
+            "text": "Left click: blue portal     Right click: orange portal\nPortals stick to white walls. Press E to pick up the cube."
+          }
+        }
+      ]
+    },
+    {
+      "id": "0000000000009047",
+      "name": "Sign",
+      "transform": {
+        "position": [0.0, 1.5, -16.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [12.0, 3.0, 7.0]
+      },
+      "collider": {
+        "shape": "box",
+        "trigger": true
+      },
+      "scripts": [
+        {
+          "type": "Sign",
+          "props": {
+            "height": 0.85,
+            "size": 26.0,
+            "text": "Put something heavy on the button."
+          }
+        }
+      ]
+    },
+    {
+      "id": "0000000000009048",
+      "name": "Floor",
+      "transform": {
+        "position": [0.0, -0.5, -22.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [2.0, 1.0, 5.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009049",
+      "name": "Dark Wall",
+      "transform": {
+        "position": [-1.5, 1.0, -22.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 4.0, 3.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000904a",
+      "name": "Dark Wall",
+      "transform": {
+        "position": [1.5, 1.0, -22.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 4.0, 3.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000904b",
+      "name": "Ceiling",
+      "transform": {
+        "position": [0.0, 3.5, -22.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [4.0, 1.0, 3.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000904c",
+      "name": "Checkpoint",
+      "transform": {
+        "position": [0.0, 1.65, -23.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [2.0, 3.0, 1.5]
+      },
+      "collider": {
+        "shape": "box",
+        "trigger": true
+      }
+    },
+    {
+      "id": "000000000000904d",
+      "name": "Ledge",
+      "transform": {
+        "position": [0.0, -6.5, -27.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [12.0, 13.0, 4.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000904e",
+      "name": "White Floor",
+      "transform": {
+        "position": [0.0, -12.5, -33.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [12.0, 1.0, 8.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.93, 0.94, 0.95, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/panel.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      },
+      "scripts": [
+        {
+          "type": "PortalSurface",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "id": "000000000000904f",
+      "name": "Pit",
+      "transform": {
+        "position": [0.0, -13.05, -38.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [12.0, 0.9000000000000004, 2.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009050",
+      "name": "Goo",
+      "transform": {
+        "position": [0.0, -12.25, -38.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [12.0, 0.6999999999999993, 2.0]
+      },
+      "collider": {
+        "shape": "box",
+        "trigger": true
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.3, 0.42, 0.08, 1.0],
+          "shader": "basic",
+          "shininess": 90.0,
+          "specular": 0.9
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009051",
+      "name": "Far Ledge",
+      "transform": {
+        "position": [0.0, -7.0, -44.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [12.0, 12.0, 11.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009052",
+      "name": "Dark Wall",
+      "transform": {
+        "position": [-3.5, 2.0, -24.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [5.0, 4.0, 1.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009053",
+      "name": "Dark Wall",
+      "transform": {
+        "position": [3.5, 2.0, -24.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [5.0, 4.0, 1.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009054",
+      "name": "Lintel",
+      "transform": {
+        "position": [0.0, 3.5, -24.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [2.0, 1.0, 1.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009055",
+      "name": "High White Wall",
+      "transform": {
+        "position": [0.0, 6.5, -24.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [12.0, 5.0, 1.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.93, 0.94, 0.95, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/panel.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      },
+      "scripts": [
+        {
+          "type": "PortalSurface",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "id": "0000000000009056",
+      "name": "Dark Wall",
+      "transform": {
+        "position": [-6.5, -1.5, -37.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 23.0, 25.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009057",
+      "name": "Dark Wall",
+      "transform": {
+        "position": [6.5, -1.5, -37.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 23.0, 25.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009058",
+      "name": "Ceiling",
+      "transform": {
+        "position": [0.0, 9.5, -37.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [14.0, 1.0, 27.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009059",
+      "name": "Dark Wall",
+      "transform": {
+        "position": [0.0, 4.5, -50.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [12.0, 11.0, 1.0]
+      },
+      "collider": {
+        "friction": 0.6,
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.46, 1.0],
+          "shader": "tiled",
+          "shininess": 24.0,
+          "specular": 0.15,
+          "texture": "assets/metal.png",
+          "uvScale": 0.5
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000905a",
+      "name": "Sign",
+      "transform": {
+        "position": [0.0, 1.5, -27.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [12.0, 3.0, 4.0]
+      },
+      "collider": {
+        "shape": "box",
+        "trigger": true
+      },
+      "scripts": [
+        {
+          "type": "Sign",
+          "props": {
+            "height": 0.85,
+            "size": 26.0,
+            "text": "Speedy thing goes in, speedy thing comes out.\nLook down, look up behind you, then jump."
+          }
+        }
+      ]
+    },
+    {
+      "id": "000000000000905b",
+      "name": "Checkpoint",
+      "transform": {
+        "position": [0.0, 1.65, -26.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [8.0, 3.0, 2.0]
+      },
+      "collider": {
+        "shape": "box",
+        "trigger": true
+      }
+    },
+    {
+      "id": "000000000000905c",
+      "name": "Table",
+      "transform": {
+        "position": [0.0, -0.6, -47.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.6, 0.8, 1.6]
+      },
+      "collider": {
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.75, 0.76, 0.78, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.15
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000905d",
+      "name": "Cake",
+      "transform": {
+        "position": [0.0, -0.02, -47.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.75, 0.32, 0.75]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.24, 0.12, 0.07, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.3
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000905e",
+      "name": "Icing",
+      "transform": {
+        "position": [0.0, 0.16, -47.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.79, 0.06, 0.79]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.96, 0.95, 0.92, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.3
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000905f",
+      "name": "Cherry",
+      "transform": {
+        "position": [0.27, 0.23, -47.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.1, 0.1, 0.1]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.85, 0.05, 0.08, 1.0],
+          "shader": "basic",
+          "shininess": 120.0,
+          "specular": 1.0
+        },
+        "mesh": "primitive:sphere"
+      }
+    },
+    {
+      "id": "0000000000009060",
+      "name": "Cherry",
+      "transform": {
+        "position": [0.19091883092036785, 0.23, -46.80908116907963],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.1, 0.1, 0.1]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.85, 0.05, 0.08, 1.0],
+          "shader": "basic",
+          "shininess": 120.0,
+          "specular": 1.0
+        },
+        "mesh": "primitive:sphere"
+      }
+    },
+    {
+      "id": "0000000000009061",
+      "name": "Cherry",
+      "transform": {
+        "position": [1.653273178848927e-17, 0.23, -46.73],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.1, 0.1, 0.1]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.85, 0.05, 0.08, 1.0],
+          "shader": "basic",
+          "shininess": 120.0,
+          "specular": 1.0
+        },
+        "mesh": "primitive:sphere"
+      }
+    },
+    {
+      "id": "0000000000009062",
+      "name": "Cherry",
+      "transform": {
+        "position": [-0.19091883092036782, 0.23, -46.80908116907963],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.1, 0.1, 0.1]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.85, 0.05, 0.08, 1.0],
+          "shader": "basic",
+          "shininess": 120.0,
+          "specular": 1.0
+        },
+        "mesh": "primitive:sphere"
+      }
+    },
+    {
+      "id": "0000000000009063",
+      "name": "Cherry",
+      "transform": {
+        "position": [-0.27, 0.23, -47.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.1, 0.1, 0.1]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.85, 0.05, 0.08, 1.0],
+          "shader": "basic",
+          "shininess": 120.0,
+          "specular": 1.0
+        },
+        "mesh": "primitive:sphere"
+      }
+    },
+    {
+      "id": "0000000000009064",
+      "name": "Cherry",
+      "transform": {
+        "position": [-0.19091883092036788, 0.23, -47.19091883092037],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.1, 0.1, 0.1]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.85, 0.05, 0.08, 1.0],
+          "shader": "basic",
+          "shininess": 120.0,
+          "specular": 1.0
+        },
+        "mesh": "primitive:sphere"
+      }
+    },
+    {
+      "id": "0000000000009065",
+      "name": "Cherry",
+      "transform": {
+        "position": [-4.9598195365467806e-17, 0.23, -47.27],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.1, 0.1, 0.1]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.85, 0.05, 0.08, 1.0],
+          "shader": "basic",
+          "shininess": 120.0,
+          "specular": 1.0
+        },
+        "mesh": "primitive:sphere"
+      }
+    },
+    {
+      "id": "0000000000009066",
+      "name": "Cherry",
+      "transform": {
+        "position": [0.1909188309203678, 0.23, -47.19091883092037],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.1, 0.1, 0.1]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.85, 0.05, 0.08, 1.0],
+          "shader": "basic",
+          "shininess": 120.0,
+          "specular": 1.0
+        },
+        "mesh": "primitive:sphere"
+      }
+    },
+    {
+      "id": "0000000000009067",
+      "name": "Candle",
+      "transform": {
+        "position": [0.0, 0.32, -47.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.035, 0.26, 0.035]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.95, 0.9, 0.6, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 0.15
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "0000000000009068",
+      "name": "Flame",
+      "transform": {
+        "position": [0.0, 0.48, -47.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.05, 0.09, 0.05]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [1.0, 0.75, 0.2, 1.0],
+          "shader": "basic",
+          "shininess": 24.0,
+          "specular": 1.0
+        },
+        "mesh": "primitive:sphere"
+      }
+    },
+    {
+      "id": "0000000000009069",
+      "name": "Sign",
+      "transform": {
+        "position": [0.0, 0.5, -44.75],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [12.0, 3.0, 10.5]
+      },
+      "collider": {
+        "shape": "box",
+        "trigger": true
+      },
+      "scripts": [
+        {
+          "type": "Sign",
+          "props": {
+            "height": 0.3,
+            "size": 38.0,
+            "text": "You made it. The cake was real after all."
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

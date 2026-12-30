@@ -33,6 +33,8 @@ def prepare(engine, root, name, cli=None):
     scene = root / 'scenes/main.scene'
     data = json.loads(scene.read_text())
     for entity in data['entities']:
+        if name == 'walls' and entity['name'].startswith('Wall '):
+            del entity['collider']
         if name == 'repair-lift' and entity.get('name') == 'Lift':
             entity['rigidBody']['kinematic'] = False
             entity['collider']['trigger'] = True
@@ -40,7 +42,7 @@ def prepare(engine, root, name, cli=None):
             entity['scripts'][0]['type'] = 'Playerr'
             player = root / 'scripts/Player.cpp'
             player.write_text(player.read_text().replace('speed;', 'speeed;', 1))
-    if name.startswith('repair-'):
+    if name == 'walls' or name.startswith('repair-'):
         scene.write_text(json.dumps(data, indent=2))
     return data
 

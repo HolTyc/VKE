@@ -1,178 +1,451 @@
 {
-  "version": 1,
+  "version": 2,
   "entities": [
     {
-      "name": "Player Camera",
+      "id": "000000000000a001",
+      "name": "Player",
       "transform": {
-        "position": [0.0, 1.7, 8.0],
-        "rotation": [0.0, 0.0, 0.0],
-        "scale": [1.0, 1.0, 1.0]
+        "position": [0, 0.9, 8]
       },
-      "camera": { "fov": 70.0, "near": 0.1, "far": 500.0, "primary": true },
+      "character": {
+        "maxSlope": 45,
+        "stepHeight": 0.35
+      },
+      "collider": {
+        "friction": 0,
+        "height": 1.8,
+        "radius": 0.35,
+        "shape": "capsule"
+      },
+      "rigidBody": {
+        "keepUpright": true
+      },
       "scripts": [
-        { "type": "PlayerController", "props": {} }
+        {
+          "type": "PlayerController",
+          "props": {}
+        }
       ]
     },
     {
+      "id": "000000000000a002",
+      "name": "Player Camera",
+      "parent": "000000000000a001",
+      "transform": {
+        "position": [0, 0.8, 0]
+      },
+      "camera": {
+        "far": 500,
+        "fov": 70,
+        "near": 0.1,
+        "primary": true
+      }
+    },
+    {
+      "id": "000000000000a00a",
       "name": "Sun",
       "transform": {
         "position": [0.0, 10.0, 0.0],
         "rotation": [-55.0, 35.0, 0.0],
         "scale": [1.0, 1.0, 1.0]
       },
-      "light": { "type": "directional", "color": [1.0, 0.95, 0.85], "intensity": 1.0, "shadows": true }
-    },
-    {
-      "name": "Ground",
-      "transform": {
-        "position": [0.0, 0.0, 0.0],
-        "rotation": [0.0, 0.0, 0.0],
-        "scale": [30.0, 1.0, 30.0]
-      },
-      "meshRenderer": {
-        "mesh": "primitive:plane",
-        "material": {
-          "albedo": [0.4, 0.42, 0.45, 1.0],
-          "shininess": 16.0,
-          "specular": 0.15,
-          "shader": "basic"
-        }
+      "light": {
+        "type": "directional",
+        "color": [1.0, 0.95, 0.85],
+        "intensity": 1.0,
+        "shadows": true
       }
     },
     {
+      "id": "000000000000a00b",
+      "name": "Ground",
+      "transform": {
+        "position": [0, -0.25, 0],
+        "rotation": [0, 0, 0],
+        "scale": [30, 0.5, 30]
+      },
+      "collider": {
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.4, 0.42, 0.45, 1],
+          "shader": "basic",
+          "shininess": 16,
+          "specular": 0.2
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000a00c",
       "name": "Pillar A",
       "transform": {
         "position": [-4.0, 1.5, -2.0],
         "rotation": [0.0, 0.0, 0.0],
         "scale": [1.0, 3.0, 1.0]
       },
+      "collider": {
+        "shape": "box"
+      },
       "meshRenderer": {
-        "mesh": "primitive:cube",
         "material": {
           "albedo": [0.85, 0.45, 0.25, 1.0],
+          "shader": "basic",
           "shininess": 32.0,
-          "specular": 0.4,
-          "shader": "basic"
-        }
+          "specular": 0.4
+        },
+        "mesh": "primitive:cube"
       }
     },
     {
+      "id": "000000000000a00d",
       "name": "Pillar B",
       "transform": {
         "position": [3.5, 1.0, -4.0],
         "rotation": [0.0, 25.0, 0.0],
         "scale": [1.2, 2.0, 1.2]
       },
+      "collider": {
+        "shape": "box"
+      },
       "meshRenderer": {
-        "mesh": "primitive:cube",
         "material": {
           "albedo": [0.3, 0.55, 0.85, 1.0],
+          "shader": "basic",
           "shininess": 32.0,
-          "specular": 0.4,
-          "shader": "basic"
-        }
+          "specular": 0.4
+        },
+        "mesh": "primitive:cube"
       }
     },
     {
+      "id": "000000000000a00e",
       "name": "Block",
       "transform": {
         "position": [0.5, 0.5, -1.0],
         "rotation": [0.0, -15.0, 0.0],
         "scale": [2.0, 1.0, 1.0]
       },
+      "collider": {
+        "shape": "box"
+      },
       "meshRenderer": {
-        "mesh": "primitive:cube",
         "material": {
           "albedo": [0.4, 0.75, 0.45, 1.0],
+          "shader": "basic",
           "shininess": 48.0,
-          "specular": 0.5,
-          "shader": "basic"
-        }
+          "specular": 0.5
+        },
+        "mesh": "primitive:cube"
       }
     },
     {
+      "id": "000000000000a00f",
       "name": "Sphere",
       "transform": {
         "position": [-1.5, 0.5, 3.0],
         "rotation": [0.0, 0.0, 0.0],
         "scale": [1.0, 1.0, 1.0]
       },
+      "collider": {
+        "shape": "sphere"
+      },
       "meshRenderer": {
-        "mesh": "primitive:sphere",
         "material": {
           "albedo": [0.9, 0.8, 0.3, 1.0],
+          "shader": "basic",
           "shininess": 96.0,
-          "specular": 0.7,
-          "shader": "basic"
-        }
+          "specular": 0.7
+        },
+        "mesh": "primitive:sphere"
       }
     },
     {
+      "id": "000000000000a010",
       "name": "Wall North",
       "transform": {
         "position": [0.0, 1.25, -15.0],
         "rotation": [0.0, 0.0, 0.0],
         "scale": [30.0, 2.5, 0.5]
       },
+      "collider": {
+        "shape": "box"
+      },
       "meshRenderer": {
-        "mesh": "primitive:cube",
         "material": {
           "albedo": [0.55, 0.5, 0.48, 1.0],
+          "shader": "basic",
           "shininess": 16.0,
-          "specular": 0.2,
-          "shader": "basic"
-        }
+          "specular": 0.2
+        },
+        "mesh": "primitive:cube"
       }
     },
     {
+      "id": "000000000000a011",
       "name": "Wall South",
       "transform": {
         "position": [0.0, 1.25, 15.0],
         "rotation": [0.0, 0.0, 0.0],
         "scale": [30.0, 2.5, 0.5]
       },
+      "collider": {
+        "shape": "box"
+      },
       "meshRenderer": {
-        "mesh": "primitive:cube",
         "material": {
           "albedo": [0.55, 0.5, 0.48, 1.0],
+          "shader": "basic",
           "shininess": 16.0,
-          "specular": 0.2,
-          "shader": "basic"
-        }
+          "specular": 0.2
+        },
+        "mesh": "primitive:cube"
       }
     },
     {
+      "id": "000000000000a012",
       "name": "Wall East",
       "transform": {
         "position": [15.0, 1.25, 0.0],
         "rotation": [0.0, 90.0, 0.0],
         "scale": [30.0, 2.5, 0.5]
       },
+      "collider": {
+        "shape": "box"
+      },
       "meshRenderer": {
-        "mesh": "primitive:cube",
         "material": {
           "albedo": [0.55, 0.5, 0.48, 1.0],
+          "shader": "basic",
           "shininess": 16.0,
-          "specular": 0.2,
-          "shader": "basic"
-        }
+          "specular": 0.2
+        },
+        "mesh": "primitive:cube"
       }
     },
     {
+      "id": "000000000000a013",
       "name": "Wall West",
       "transform": {
         "position": [-15.0, 1.25, 0.0],
         "rotation": [0.0, 90.0, 0.0],
         "scale": [30.0, 2.5, 0.5]
       },
+      "collider": {
+        "shape": "box"
+      },
       "meshRenderer": {
-        "mesh": "primitive:cube",
         "material": {
           "albedo": [0.55, 0.5, 0.48, 1.0],
+          "shader": "basic",
           "shininess": 16.0,
-          "specular": 0.2,
-          "shader": "basic"
+          "specular": 0.2
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000a014",
+      "name": "Stair 1",
+      "transform": {
+        "position": [-9, 0.15, -4.2],
+        "rotation": [0, 0, 0],
+        "scale": [3, 0.3, 0.4]
+      },
+      "collider": {
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.55, 0.5, 0.48, 1],
+          "shader": "basic",
+          "shininess": 16,
+          "specular": 0.2
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000a015",
+      "name": "Stair 2",
+      "transform": {
+        "position": [-9, 0.3, -4.6],
+        "rotation": [0, 0, 0],
+        "scale": [3, 0.6, 0.4]
+      },
+      "collider": {
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.55, 0.5, 0.48, 1],
+          "shader": "basic",
+          "shininess": 16,
+          "specular": 0.2
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000a016",
+      "name": "Stair 3",
+      "transform": {
+        "position": [-9, 0.44999999999999996, -5.0],
+        "rotation": [0, 0, 0],
+        "scale": [3, 0.8999999999999999, 0.4]
+      },
+      "collider": {
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.55, 0.5, 0.48, 1],
+          "shader": "basic",
+          "shininess": 16,
+          "specular": 0.2
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000a017",
+      "name": "Stair 4",
+      "transform": {
+        "position": [-9, 0.6, -5.4],
+        "rotation": [0, 0, 0],
+        "scale": [3, 1.2, 0.4]
+      },
+      "collider": {
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.55, 0.5, 0.48, 1],
+          "shader": "basic",
+          "shininess": 16,
+          "specular": 0.2
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000a018",
+      "name": "Stair 5",
+      "transform": {
+        "position": [-9, 0.75, -5.8],
+        "rotation": [0, 0, 0],
+        "scale": [3, 1.5, 0.4]
+      },
+      "collider": {
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.55, 0.5, 0.48, 1],
+          "shader": "basic",
+          "shininess": 16,
+          "specular": 0.2
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000a019",
+      "name": "Terrace",
+      "transform": {
+        "position": [-8, 0.75, -10],
+        "rotation": [0, 0, 0],
+        "scale": [9, 1.5, 8]
+      },
+      "collider": {
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.5, 0.46, 0.44, 1],
+          "shader": "basic",
+          "shininess": 16,
+          "specular": 0.2
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000a01a",
+      "name": "Ramp",
+      "transform": {
+        "position": [-1.24, 0.607, -10],
+        "rotation": [0, 0, -18],
+        "scale": [4.8, 0.3, 3]
+      },
+      "collider": {
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.55, 0.5, 0.48, 1],
+          "shader": "basic",
+          "shininess": 16,
+          "specular": 0.2
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000a003",
+      "name": "Follower",
+      "transform": {
+        "position": [-8, 2.2, -11]
+      },
+      "character": {},
+      "collider": {
+        "height": 1.4,
+        "radius": 0.35,
+        "shape": "capsule"
+      },
+      "navAgent": {
+        "speed": 2.5,
+        "stopDistance": 2,
+        "target": {
+          "entity": "000000000000a001"
         }
+      },
+      "rigidBody": {}
+    },
+    {
+      "id": "000000000000a01b",
+      "name": "Body",
+      "parent": "000000000000a003",
+      "transform": {
+        "scale": [0.7, 1.4, 0.7]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.9, 0.4, 0.55, 1],
+          "shader": "basic",
+          "shininess": 64,
+          "specular": 0.5
+        },
+        "mesh": "primitive:sphere"
+      }
+    },
+    {
+      "id": "000000000000a01c",
+      "name": "Nose",
+      "parent": "000000000000a003",
+      "transform": {
+        "position": [0, 0.3, -0.33],
+        "scale": [0.18, 0.18, 0.18]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [1, 0.95, 0.85, 1],
+          "shader": "basic",
+          "shininess": 64,
+          "specular": 0.5
+        },
+        "mesh": "primitive:sphere"
       }
     }
   ]

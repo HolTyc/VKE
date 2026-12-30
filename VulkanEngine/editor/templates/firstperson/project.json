@@ -1,5 +1,13 @@
 {
   "version": 1,
   "name": "{{NAME}}",
-  "mainScene": "scenes/main.scene"
+  "mainScene": "scenes/main.scene",
+  "input": {
+    "move_x": {"positive": ["D", "Right", "LeftStickRight"], "negative": ["A", "Left", "LeftStickLeft"]},
+    "move_y": {"positive": ["W", "Up", "LeftStickUp"], "negative": ["S", "Down", "LeftStickDown"]},
+    "look_x": {"positive": ["RightStickRight"], "negative": ["RightStickLeft"]},
+    "look_y": {"positive": ["RightStickUp"], "negative": ["RightStickDown"]},
+    "sprint": ["LeftShift", "PadX"],
+    "jump": ["Space", "PadA"]
+  }
 }

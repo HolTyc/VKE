@@ -1,64 +1,50 @@
-#include <vke/Keys.hpp>
 #include <vke/Script.hpp>
 
-#include <glm/glm.hpp>
+#include <algorithm>
 
-// First-person controller — attach it to the primary camera (this template
-// already does). Runs in Play mode: WASD walks, the mouse looks around,
-// Shift sprints. The cursor is captured while playing; stopping Play (Esc)
-// releases it again. Tune the speeds live in the Inspector.
+// Walks and looks around. It sits on the player, a capsule with a Character
+// component, and turns the camera below it. WASD or the left stick walks, the
+// mouse or the right stick looks, Shift sprints and Space jumps. Play captures
+// the cursor, and stopping releases it.
 class PlayerController : public vke::Script {
 public:
     float moveSpeed = 4.5f;
-    float sprintSpeed = 8.5f;
+    float sprintSpeed = 7.5f;
+    float jump = 4.5f;
     float lookSensitivity = 0.12f; // degrees per pixel of mouse movement
-    float eyeHeight = 1.7f;
+    float stickSpeed = 160.0f;     // degrees per second
 
     void onStart() override {
         setCursorCaptured(true);
-        first_ = true;
+        last_ = mousePosition();
+    }
+
+    // Everything that moves the body happens in fixed steps.
+    void onFixedUpdate(float) override {
+        auto* walker = body();
+        if (!walker || !walker->grounded) return;
+        const float yaw = glm::radians(transform().rotation.y);
+        const glm::vec3 forward(-std::sin(yaw), 0, -std::cos(yaw)), right(-forward.z, 0, forward.x);
+        glm::vec3 way = forward * input().axis("move_y") + right * input().axis("move_x");
+        if (glm::length(way) > 1) way = glm::normalize(way);
+        walker->velocity = way * (input().held("sprint") ? sprintSpeed : moveSpeed);
+        if (input().pressed("jump")) walker->velocity.y = jump;
     }
 
     void onUpdate(float dt) override {
-        auto& t = transform();
-
-        // -------- mouse look (yaw + clamped pitch)
-        const glm::vec2 mouse = mousePosition();
-        if (first_) { // ignore the jump from capturing the cursor
-            last_ = mouse;
-            first_ = false;
-        }
-        const glm::vec2 delta = mouse - last_;
+        const glm::vec2 mouse = mousePosition(), moved = mouse - last_;
         last_ = mouse;
-        t.rotation.y -= delta.x * lookSensitivity;
-        t.rotation.x = glm::clamp(t.rotation.x - delta.y * lookSensitivity, -89.0f, 89.0f);
-
-        // -------- walking on the ground plane
-        glm::vec3 forward = t.forward();
-        forward.y = 0.0f;
-        glm::vec3 right = t.right();
-        right.y = 0.0f;
-        if (glm::length(forward) < 0.001f) forward = {0.0f, 0.0f, -1.0f};
-
-        glm::vec3 move{0.0f};
-        if (keyDown(vke::Key::W)) move += forward;
-        if (keyDown(vke::Key::S)) move -= forward;
-        if (keyDown(vke::Key::D)) move += right;
-        if (keyDown(vke::Key::A)) move -= right;
-
-        if (glm::length(move) > 0.001f) {
-            const float speed = keyDown(vke::Key::LeftShift) ? sprintSpeed : moveSpeed;
-            t.position += glm::normalize(move) * speed * dt;
-        }
-        t.position.y = eyeHeight; // no jumping/physics — stay at eye height
+        transform().rotation.y -= moved.x * lookSensitivity + input().axis("look_x") * stickSpeed * dt;
+        for (vke::Entity* child : entity().children())
+            if (child->has<vke::CameraComponent>()) {
+                float& pitch = child->transform().rotation.x;
+                pitch = std::clamp(pitch - moved.y * lookSensitivity + input().axis("look_y") * stickSpeed * dt, -89.f, 89.f);
+            }
     }
-
-    void onDestroy() override { setCursorCaptured(false); }
 
 private:
     glm::vec2 last_{0.0f};
-    bool first_ = true;
 
-    VKE_SCRIPT(PlayerController, VKE_PROPERTY(moveSpeed), VKE_PROPERTY(sprintSpeed),
-               VKE_PROPERTY(lookSensitivity), VKE_PROPERTY(eyeHeight))
+    VKE_SCRIPT(PlayerController, VKE_PROPERTY(moveSpeed), VKE_PROPERTY(sprintSpeed), VKE_PROPERTY(jump),
+               VKE_PROPERTY(lookSensitivity), VKE_PROPERTY(stickSpeed))
 };

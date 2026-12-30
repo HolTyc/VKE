@@ -1,5 +1,5 @@
 {
   "title": "First Person",
-  "description": "Walk a small arena in Play mode: WASD + mouse look, Shift sprints (PlayerController script on the camera).",
+  "description": "Walk, sprint and jump through a small arena with stairs and a ramp. Someone finds the way to you.",
   "order": 2
 }

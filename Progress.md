@@ -80,7 +80,11 @@ Acceptance checks of the plan, now automated in `tests/Cli.cpp`:
 | 6 | Fixed. A missing or broken shader is reported in the editor, player and tool, and `basic` is used. |
 | 9 | Fixed. Images in `.glb` files are decoded as sRGB, so textured models look darker than before. |
 | 10 | Fixed. STEP keys jump. |
-| 1, 4, 7 | With the physics subagent |
+| 1 | Fixed. A position written in any physics callback stays. |
+| 4 | Fixed. A script can destroy its own entity in a callback and go on, even if it then throws. |
+| 7 | Was fixed for rays already. Lines through portals had the same problem, now fixed. |
+
+All 11 bugs are done.
 
 ### Phase 5 · Multiplayer, merged at 10:52
 
@@ -105,9 +109,20 @@ Made by a subagent, reviewed and merged. All 31 tests pass. The portal template 
 - No Vulkan validation messages in the rendering tests, the portal template and a complete automatic run of Moebius.
 - Not included: shadows from point lights, metal, roughness and glow maps, turning single bones. Old custom shaders cast shadows but do not receive them.
 
+### Phase 7 · Physics, navigation and senses, merged at 11:06
+
+Made by a subagent, reviewed and merged. All 38 tests pass, and seven windowless test suites run clean under the address and undefined-behaviour sanitizers.
+
+- Capsule and level-mesh colliders. A `character` climbs steps, stands on slopes, rides platforms and works with portals. Capsules at up to 30 units per second cross stairs, ramps and a mesh level without falling through, and 20 runs end the same.
+- `navAgent` finds its way over stairs and around walls, and says why when there is none. Finding the first path in a small level takes 15 to 35 ms.
+- `vke ask` answers with numbers, `vke level` finds floating, overlapping and unreachable things, `vke shot --ids` gives every entity its own color, and views from the side are cut open.
+- The First Person template now has colliders, stairs, a ramp and a follower. Before, its player walked through walls. `vke level` found two mistakes in my own new layout.
+- Limits: paths ignore jumps, portals and other agents. Level checks skip reachability in levels with portals.
+
 ### Phase 6 · Games made by agents
 
 Fresh agents make games from one-page descriptions with nothing but a new project and the `vke` tool. They note every gap in the game's `ENGINE_REQUESTS.md`. Gaps in the documentation get fixed, wishes for features stay there for the owner to decide.
 
-- Lantern Moth (2D) and Snow Fort (2 to 4 players): in progress.
-- Fixed so far: a complete post-process example, how scripts and playtests share values, `session()` in playtests.
+- **Lantern Moth** (2D, title, three gardens, end screen): finished in 17 minutes without any engine source. 15 playtests, one of them plays the whole game. In `VulkanEngine/projects/lantern`. It adds 32 MB to the repository, mostly painted light.
+- **Snow Fort** (2 to 4 players) and **Candle Crypt** (first person, three levels): in progress.
+- Fixed because of their lists: a topic with the whole C++ API, component classes in `vke schema`, a complete post-process example, sharing values between scripts and tests, all key names, overriding one script value of a prefab, timelines in any order, choosing tests by a part of their name, editing scenes while a script does not compile.

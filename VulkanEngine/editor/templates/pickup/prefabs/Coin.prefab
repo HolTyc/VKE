@@ -5,35 +5,13 @@
       "id": "0000000000000c01",
       "name": "Coin",
       "transform": {
-        "position": [
-          0.0,
-          0.0,
-          0.0
-        ],
-        "rotation": [
-          0.0,
-          0.0,
-          0.0
-        ],
-        "scale": [
-          0.5,
-          0.5,
-          1.0
-        ]
-      },
-      "sprite": {
-        "color": [
-          1.0,
-          0.78,
-          0.2,
-          1.0
-        ],
-        "layer": 1,
-        "texture": "assets/coin.tga"
+        "position": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.5, 0.5, 1.0]
       },
       "collider": {
-        "shape": "sphere",
         "radius": 0.6,
+        "shape": "sphere",
         "trigger": true
       },
       "scripts": [
@@ -41,7 +19,12 @@
           "type": "Coin",
           "props": {}
         }
-      ]
+      ],
+      "sprite": {
+        "color": [1.0, 0.78, 0.2, 1.0],
+        "layer": 1,
+        "texture": "assets/coin.tga"
+      }
     }
   ]
 }

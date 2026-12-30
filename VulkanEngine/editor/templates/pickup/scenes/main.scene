@@ -5,25 +5,13 @@
       "id": "000000000000a001",
       "name": "Main Camera",
       "transform": {
-        "position": [
-          0.0,
-          -0.4,
-          0.0
-        ],
-        "rotation": [
-          0.0,
-          0.0,
-          0.0
-        ],
-        "scale": [
-          1.0,
-          1.0,
-          1.0
-        ]
+        "position": [0.0, -0.4, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
       },
       "camera": {
-        "primary": true,
-        "orthoSize": 5.0
+        "orthoSize": 5.0,
+        "primary": true
       },
       "scripts": [
         {
@@ -36,235 +24,111 @@
       "id": "000000000000a002",
       "name": "Ground",
       "transform": {
-        "position": [
-          0.0,
-          -3.5,
-          0.0
-        ],
-        "rotation": [
-          0.0,
-          0.0,
-          0.0
-        ],
-        "scale": [
-          18.0,
-          1.0,
-          1.0
-        ]
-      },
-      "sprite": {
-        "color": [
-          0.26,
-          0.32,
-          0.48,
-          1.0
-        ],
-        "layer": 0,
-        "texture": ""
+        "position": [0.0, -3.5, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [18.0, 1.0, 1.0]
       },
       "collider": {
         "shape": "box"
+      },
+      "sprite": {
+        "color": [0.26, 0.32, 0.48, 1.0],
+        "layer": 0,
+        "texture": ""
       }
     },
     {
       "id": "000000000000a003",
       "name": "Left Wall",
       "transform": {
-        "position": [
-          -9.25,
-          1.0,
-          0.0
-        ],
-        "rotation": [
-          0.0,
-          0.0,
-          0.0
-        ],
-        "scale": [
-          0.5,
-          10.0,
-          1.0
-        ]
-      },
-      "sprite": {
-        "color": [
-          0.26,
-          0.32,
-          0.48,
-          1.0
-        ],
-        "layer": 0,
-        "texture": ""
+        "position": [-9.25, 1.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.5, 10.0, 1.0]
       },
       "collider": {
         "shape": "box"
+      },
+      "sprite": {
+        "color": [0.26, 0.32, 0.48, 1.0],
+        "layer": 0,
+        "texture": ""
       }
     },
     {
       "id": "000000000000a004",
       "name": "Right Wall",
       "transform": {
-        "position": [
-          9.25,
-          1.0,
-          0.0
-        ],
-        "rotation": [
-          0.0,
-          0.0,
-          0.0
-        ],
-        "scale": [
-          0.5,
-          10.0,
-          1.0
-        ]
-      },
-      "sprite": {
-        "color": [
-          0.26,
-          0.32,
-          0.48,
-          1.0
-        ],
-        "layer": 0,
-        "texture": ""
+        "position": [9.25, 1.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.5, 10.0, 1.0]
       },
       "collider": {
         "shape": "box"
+      },
+      "sprite": {
+        "color": [0.26, 0.32, 0.48, 1.0],
+        "layer": 0,
+        "texture": ""
       }
     },
     {
       "id": "000000000000a005",
       "name": "Platform",
       "transform": {
-        "position": [
-          -4.5,
-          -1.3,
-          0.0
-        ],
-        "rotation": [
-          0.0,
-          0.0,
-          0.0
-        ],
-        "scale": [
-          3.0,
-          0.4,
-          1.0
-        ]
-      },
-      "sprite": {
-        "color": [
-          0.26,
-          0.32,
-          0.48,
-          1.0
-        ],
-        "layer": 0,
-        "texture": ""
+        "position": [-4.5, -1.3, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [3.0, 0.4, 1.0]
       },
       "collider": {
         "shape": "box"
+      },
+      "sprite": {
+        "color": [0.26, 0.32, 0.48, 1.0],
+        "layer": 0,
+        "texture": ""
       }
     },
     {
       "id": "000000000000a006",
       "name": "Platform",
       "transform": {
-        "position": [
-          -0.5,
-          0.3,
-          0.0
-        ],
-        "rotation": [
-          0.0,
-          0.0,
-          0.0
-        ],
-        "scale": [
-          2.6,
-          0.4,
-          1.0
-        ]
-      },
-      "sprite": {
-        "color": [
-          0.26,
-          0.32,
-          0.48,
-          1.0
-        ],
-        "layer": 0,
-        "texture": ""
+        "position": [-0.5, 0.3, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [2.6, 0.4, 1.0]
       },
       "collider": {
         "shape": "box"
+      },
+      "sprite": {
+        "color": [0.26, 0.32, 0.48, 1.0],
+        "layer": 0,
+        "texture": ""
       }
     },
     {
       "id": "000000000000a007",
       "name": "Platform",
       "transform": {
-        "position": [
-          3.2,
-          -1.3,
-          0.0
-        ],
-        "rotation": [
-          0.0,
-          0.0,
-          0.0
-        ],
-        "scale": [
-          2.4,
-          0.4,
-          1.0
-        ]
-      },
-      "sprite": {
-        "color": [
-          0.26,
-          0.32,
-          0.48,
-          1.0
-        ],
-        "layer": 0,
-        "texture": ""
+        "position": [3.2, -1.3, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [2.4, 0.4, 1.0]
       },
       "collider": {
         "shape": "box"
+      },
+      "sprite": {
+        "color": [0.26, 0.32, 0.48, 1.0],
+        "layer": 0,
+        "texture": ""
       }
     },
     {
       "id": "000000000000a008",
       "name": "Lift",
       "transform": {
-        "position": [
-          7.0,
-          -1.8,
-          0.0
-        ],
-        "rotation": [
-          0.0,
-          0.0,
-          0.0
-        ],
-        "scale": [
-          2.4,
-          0.2,
-          1.0
-        ]
-      },
-      "sprite": {
-        "color": [
-          0.68,
-          0.62,
-          1.0,
-          1.0
-        ],
-        "layer": 0,
-        "texture": ""
+        "position": [7.0, -1.8, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [2.4, 0.2, 1.0]
       },
       "collider": {
         "shape": "box"
@@ -276,60 +140,44 @@
         {
           "type": "Lift",
           "props": {
-            "travel": [
-              0.0,
-              3.0,
-              0.0
-            ],
-            "seconds": 2.5
+            "seconds": 2.5,
+            "travel": [0.0, 3.0, 0.0]
           }
         }
-      ]
+      ],
+      "sprite": {
+        "color": [0.68, 0.62, 1.0, 1.0],
+        "layer": 0,
+        "texture": ""
+      }
     },
     {
       "id": "000000000000a009",
       "name": "Player",
       "transform": {
-        "position": [
-          -7.0,
-          -2.4,
-          0.0
-        ],
-        "rotation": [
-          0.0,
-          0.0,
-          0.0
-        ],
-        "scale": [
-          0.8,
-          1.0,
-          1.0
-        ]
-      },
-      "sprite": {
-        "color": [
-          0.08,
-          0.85,
-          0.65,
-          1.0
-        ],
-        "layer": 2,
-        "texture": ""
+        "position": [-7.0, -2.4, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.8, 1.0, 1.0]
       },
       "collider": {
-        "shape": "box",
-        "friction": 0.0
+        "friction": 0.0,
+        "shape": "box"
       },
       "rigidBody": {},
       "scripts": [
         {
           "type": "Player",
           "props": {
-            "speed": 5.0,
-            "jump": 9.5
+            "jump": 9.5,
+            "speed": 5.0
           }
         }
-      ]
+      ],
+      "sprite": {
+        "color": [0.08, 0.85, 0.65, 1.0],
+        "layer": 2,
+        "texture": ""
+      }
     },
     {
       "id": "000000000000a00a",
@@ -337,11 +185,7 @@
       "overrides": {
         "0000000000000c01": {
           "transform": {
-            "position": [
-              -2.0,
-              -2.4,
-              0.0
-            ]
+            "position": [-2.0, -2.4, 0.0]
           }
         }
       }
@@ -352,11 +196,7 @@
       "overrides": {
         "0000000000000c01": {
           "transform": {
-            "position": [
-              -4.5,
-              -0.5,
-              0.0
-            ]
+            "position": [-4.5, -0.5, 0.0]
           }
         }
       }
@@ -367,11 +207,7 @@
       "overrides": {
         "0000000000000c01": {
           "transform": {
-            "position": [
-              -0.5,
-              1.1,
-              0.0
-            ]
+            "position": [-0.5, 1.1, 0.0]
           }
         }
       }
@@ -382,11 +218,7 @@
       "overrides": {
         "0000000000000c01": {
           "transform": {
-            "position": [
-              3.2,
-              -0.5,
-              0.0
-            ]
+            "position": [3.2, -0.5, 0.0]
           }
         }
       }
@@ -397,11 +229,7 @@
       "overrides": {
         "0000000000000c01": {
           "transform": {
-            "position": [
-              5.0,
-              -2.4,
-              0.0
-            ]
+            "position": [5.0, -2.4, 0.0]
           }
         }
       }
@@ -412,11 +240,7 @@
       "overrides": {
         "0000000000000c01": {
           "transform": {
-            "position": [
-              7.0,
-              2.4,
-              0.0
-            ]
+            "position": [7.0, 2.4, 0.0]
           }
         }
       }

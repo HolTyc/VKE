@@ -155,7 +155,7 @@ input().axis("move_x");            // -1..1; also held / pressed / released("jum
 input().setActions({{"dash", {"LeftShift", "PadB"}, {}}});   // Input::bindings() lists the names
 
 auto& body = e.add<vke::RigidBodyComponent>();   // velocity, mass, gravityScale, damping, kinematic, grounded
-auto& box = e.add<vke::ColliderComponent>();     // Box/Sphere, size, radius, offset, trigger, friction, bounciness
+auto& box = e.add<vke::ColliderComponent>();     // Box/Sphere/Capsule/Mesh, size, radius, height, offset, trigger, friction, bounciness
 
 audio().play("assets/hit.wav", 0.8f);            // once
 e.add<vke::AudioSourceComponent>().clip = "assets/music.mp3";  // loop, volume, pitch, spatial, range
@@ -168,7 +168,8 @@ e.add<vke::AudioSourceComponent>().clip = "assets/music.mp3";  // loop, volume, 
   `physics().step(scene(), dt)` with a constant dt and read `physics().events()`.
 - Set `velocity` in fixed steps. Writing a body's position teleports it.
 - **Bodies translate but never rotate by themselves.** Rotated colliders
-  (ramps) work. There are no mesh or capsule colliders and no joints.
+  (ramps) work. There are no joints. Characters and pathfinding:
+  see [physics](topics/physics.md) and [navigation](topics/navigation.md).
 - A collider without a body on itself or above it is static. Colliders on
   children belong to the parent's body, e.g. a trigger as a ground sensor.
 - Triggers and collisions need a body on at least one side.

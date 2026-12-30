@@ -43,7 +43,7 @@ agent's own sandbox and permission settings.
 ### One editor for 2D and 3D
 
 - **Launcher.** Start a 2D or 3D project from a template (Empty, Basic 2D,
-  Pickup Game, Courier, Basic 3D, First Person, Multiplayer or Portal Gun), open an existing one, or
+  Pickup Game, Courier, Firefly Pond, Basic 3D, First Person, Multiplayer or Portal Gun), open an existing one, or
   reopen one of the last four projects.
 - **Scene viewport.** Select one or several objects and move, rotate or scale
   them with handles, along world or local axes and with configurable snapping.
@@ -99,9 +99,14 @@ agent's own sandbox and permission settings.
 ### Gameplay
 
 - Named input actions for keyboard, mouse and gamepad, set per project.
-- Rigid bodies, box and sphere colliders, triggers and collision callbacks in 2D
-  and 3D, simulated 60 times per second whatever the frame rate. Bodies do not
+- Rigid bodies, box, sphere, capsule and level-mesh colliders, triggers and
+  collision callbacks in 2D and 3D, simulated 60 times per second whatever the
+  frame rate. Bodies do not
   tumble: rotation is up to scripts.
+- Characters that climb stairs, stand on slopes and ride platforms, and agents
+  that find their own way through a level.
+- Several scenes, menus and buttons for mouse, keyboard and gamepad, animated
+  sprites, tilemaps, particles and a camera that follows.
 - Portals you can see and move through, in the style of the game Portal. They
   keep momentum, work inside each other and show objects that are halfway
   through on both sides. The Portal Gun template has two test chambers.
@@ -113,8 +118,9 @@ agent's own sandbox and permission settings.
 - Hosts are found automatically on the same network. Over the internet, a small
   rendezvous server (`vke-rendezvous`) introduces the players, and game traffic
   still goes directly between them. You can also join a forwarded `ip:port`.
-- Adding `vke::NetworkComponent` to an entity spawns it and keeps it in sync on
-  every peer.
+- A networked prefab appears for every player, and script values marked with
+  `VKE_SYNC` follow. Playtests run several players at once, with simulated delay
+  and loss.
 
 ### Sample games
 
@@ -126,8 +132,9 @@ agent's own sandbox and permission settings.
 | `coven` | A top-down 1v1 wizard duel, against the AI or online. |
 | `netdemo` | Host or join by PIN and move one synced cube per player. |
 
-`VulkanEngine/projects/First_game/` is an editor project you can open with
-`vke-editor`.
+Editor projects to open with `vke-editor`: `VulkanEngine/projects/moebius/`, a
+3D puzzle with portals, and `VulkanEngine/projects/lantern/`, a small 2D game that
+an AI agent made from a one-page description.
 
 ## Build and launch on Linux
 
