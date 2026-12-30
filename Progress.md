@@ -77,3 +77,14 @@ Acceptance checks of the plan, now automated in `tests/Cli.cpp`:
 | 8 | Codex had fixed it. Confirmed by packaging into another folder. |
 | 11 | Fixed. Stop restores ambient light, background, post-process values and portal depth. |
 | 1, 3, 4, 6, 7, 9, 10 | With the subagents |
+
+### Phase 5 · Multiplayer, merged at 10:52
+
+Made by a subagent, reviewed and merged. All 30 tests pass on `main`.
+
+- Networked prefabs, scene entities and `VKE_SYNC` values follow for all players, also for late ones. `mine()`, `request()` and `onRequest()` make it clear who decides. The host takes everyone along to another scene.
+- `VKE_TEST(Duel, players = 2)` runs one process per player in step. 20 runs without delay and 20 at 150 ms with 5% loss each gave one identical result. Three-player tests cover a late joiner and a player who disappears.
+- Two packaged players still connect over real UDP, by address and by PIN on one computer.
+- New template **Firefly Pond**: 2D, menu, 2 players, rematch, three tests.
+- Moebius bug 3: an exception in a script stops only that script and is reported with script, entity and hook.
+- Not tested: two physical computers, the rendezvous server with the new protocol version, more than three players.
