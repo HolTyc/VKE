@@ -72,7 +72,8 @@ Renderer3D::Renderer3D(Window& window) : window_(window) {
     registerShader("basic", "shaders/instanced.vert.spv", "shaders/basic.frag.spv");
     registerShader("tiled", "shaders/instanced.vert.spv", "shaders/tiled.frag.spv");
     registerSkinnedShader("skinned", "shaders/skinned.vert.spv", "shaders/basic.frag.spv");
-    particles_ = makeShader("shaders/particle.vert.spv", "shaders/particle.frag.spv", {.instanced = true});
+    particles_ = makeShader("shaders/particle.vert.spv", "shaders/particle.frag.spv",
+                            {.positionOnly = true, .instanced = true});
     cutout_ = readSpirv(assetPath("shaders/cutout.frag.spv"));
 
     if (const char* shot = std::getenv("VKE_SCREENSHOT")) {

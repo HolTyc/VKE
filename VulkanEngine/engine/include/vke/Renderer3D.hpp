@@ -140,6 +140,16 @@ public:
                                const std::string& vertSpvPath,
                                const std::string& fragSpvPath);
 
+    // What the last 3D frame took, over all views and shadow maps.
+    struct Stats {
+        uint32_t objects = 0; // drawn, one for each view they are in
+        uint32_t draws = 0;   // sent to the GPU, copies of a mesh together
+    };
+    const Stats& stats() const { return stats_; }
+
+    // Seconds, for effects such as the rims of portals. Moved on by Application.
+    float time = 0;
+
     // How many portals deep a view through portals goes. Deeper ones look closed.
     int portalDepth = 5;
 
@@ -233,6 +243,7 @@ private:
     };
     static constexpr uint32_t kChunkInstances = 8192;
     std::vector<InstanceChunk> instances_[MAX_FRAMES_IN_FLIGHT];
+    Stats stats_;
     uint32_t instancesUsed_ = 0; // in this frame, over all chunks
 
     // Skinned rendering: set 1 is one dynamic-offset UBO holding a bone

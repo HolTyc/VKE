@@ -88,7 +88,10 @@ bool Application::step(float dt, bool render) {
 
     // Advance skinned animation clocks before onUpdate so game code can
     // still override clip/time for this frame (rendered as set).
-    if (!paused_) advanceAnimations(dt);
+    if (!paused_) {
+        advanceAnimations(dt);
+        renderer_->time += dt;
+    }
 
     input_.poll(*window_);
     texts_.clear();

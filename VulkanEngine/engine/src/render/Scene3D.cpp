@@ -9,7 +9,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -517,6 +516,8 @@ void Renderer3D::draw(VkCommandBuffer cmd, const DrawList& list, const View& vie
             vkCmdBindVertexBuffers(cmd, 1, 1, &buffer, &offset);
         }
         vkCmdDrawIndexed(cmd, part.count, copies, part.first, 0, 0);
+        ++stats_.draws;
+        stats_.objects += static_cast<uint32_t>(count);
         i += count;
     }
 }
@@ -625,8 +626,6 @@ std::vector<Renderer3D::SeenPortal> Renderer3D::drawPortalViews(Scene& scene, Dr
 
 void Renderer3D::drawPortals(VkCommandBuffer cmd, const DrawList& list, View& view, const std::vector<SeenPortal>& portals) {
     if (portals.empty()) return;
-    static const auto start = std::chrono::steady_clock::now();
-    const float time = std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
     const auto plane = primitive(Primitive::Plane);
     const uint32_t globals = globalsFor(list, view, -1);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout_, 0, 1, &globalSets_[frameIndex_], 1, &globals);
@@ -655,6 +654,7 @@ void Renderer3D::renderScene(Scene& scene) {
     if (scene.is2D) return renderSprites(scene, camEntity);
 
     globalsUsed_ = instancesUsed_ = 0;
+    stats_ = {};
     static const CameraComponent standard;
     const CameraComponent& lens = camEntity ? *camEntity->get<CameraComponent>() : standard;
     View view;

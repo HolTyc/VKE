@@ -30,6 +30,13 @@ struct Picture {
         const auto* p = reinterpret_cast<const unsigned char*>(&rgb[(y * w + x) * 3]);
         return glm::vec3(p[0], p[1], p[2]);
     }
+    glm::mat4 camera{1};
+    // Where a point in the world shows up, for a field of view of 60 degrees.
+    glm::vec3 world(glm::vec3 point) const {
+        const glm::vec3 p = glm::inverse(camera) * glm::vec4(point, 1);
+        const float f = 1 / std::tan(glm::radians(30.f)) / -p.z;
+        return near(p.x * f * float(h) / float(w) * .5f + .5f, .5f - p.y * f * .5f);
+    }
     // A position from 0 to 1, averaged over a few pixels.
     glm::vec3 near(float x, float y) const {
         glm::vec3 sum(0);
@@ -72,6 +79,7 @@ public:
     }
     Picture shoot(const std::string& name) {
         const auto file = scratch / (name + ".ppm");
+        renderer().time = 0;
         renderer().screenshot(file.string());
         step(1.f / 60);
         std::ifstream in(file, std::ios::binary);
@@ -80,6 +88,8 @@ public:
         int range = 0;
         in >> kind >> out.w >> out.h >> range;
         in.get();
+        const auto* lens = scene().primaryCamera();
+        out.camera = lens->worldPose();
         out.rgb.resize(size_t(out.w) * out.h * 3);
         in.read(out.rgb.data(), std::streamsize(out.rgb.size()));
         if (!in) throw std::runtime_error("No picture for " + name);
@@ -97,7 +107,7 @@ public:
 // decoder reads like any other format.
 class Glb {
 public:
-    json doc = {{"asset", {{"version", "2.0"}}}, {"scene", 0}};
+    json doc = {{"asset", {{"version", "2.0"}}}};
 
     int floats(const std::vector<float>& values, const char* type) {
         static const std::map<std::string, int> sizes = {{"SCALAR", 1}, {"VEC2", 2}, {"VEC3", 3}, {"VEC4", 4}, {"MAT4", 16}};
@@ -210,6 +220,293 @@ void missingShaders(Stage& stage) {
     check(shot.near(.5f, .5f).g > 150 && shot.near(.5f, .5f).r < 10, "A missing shader falls back to basic");
 }
 
+// Two squares side by side: one with a red and green texture, a blue one.
+std::string twoMaterials(const std::string& name, bool rigged) {
+    Glb glb;
+    const int texture = glb.texture(64, [](int x, int) { return x < 32 ? glm::ivec3(188, 0, 0) : glm::ivec3(0, 188, 0); });
+    glb.doc["materials"] = {{{"name", "painted"}, {"pbrMetallicRoughness", {{"baseColorTexture", {{"index", texture}}}}}},
+                            {{"name", "plain"}, {"pbrMetallicRoughness", {{"baseColorFactor", {0, 0, 1, 1}}}}}};
+    json parts = {glb.quad({-.5f, 0, 0}, 0), glb.quad({.5f, 0, 0}, 1)};
+    glb.doc["nodes"] = {{{"mesh", 0}}, {{"name", "bone"}}};
+    if (rigged) {
+        std::vector<float> weights;
+        for (int i = 0; i < 6; ++i) weights.insert(weights.end(), {1, 0, 0, 0});
+        for (auto& part : parts) {
+            part["attributes"]["JOINTS_0"] = glb.joints(6, 0);
+            part["attributes"]["WEIGHTS_0"] = glb.floats(weights, "VEC4");
+        }
+        glb.doc["skins"] = {{{"joints", {1}}}};
+        glb.doc["nodes"][0]["skin"] = 0;
+    }
+    glb.doc["meshes"] = {{{"primitives", parts}}};
+    glb.doc["scenes"] = {{{"nodes", {0, 1}}}};
+    return glb.save(name);
+}
+
+void modelTextures(Stage& stage) {
+    auto close = [](glm::vec3 a, glm::vec3 b) { return glm::all(glm::lessThan(glm::abs(a - b), glm::vec3(6))); };
+    stage.renderer().registerShader("toon", "shaders/toon.vert.spv", "shaders/toon.frag.spv");
+    stage.camera({0, 0, 3});
+    auto& fixed = stage.scene().createEntity("Static").add<MeshRendererComponent>();
+    fixed.mesh = stage.renderer().loadModel(twoMaterials("two.glb", false));
+    check(fixed.mesh->submeshes().size() == 2 && fixed.mesh->submeshes()[0].material == "painted", "A submesh for each material");
+    auto look = [&](const std::string& name, glm::vec3 red, glm::vec3 green, glm::vec3 blue) {
+        const auto shot = stage.shoot(name);
+        const bool ok = close(shot.world({-.75f, 0, 0}), red) && close(shot.world({-.25f, 0, 0}), green) &&
+                        close(shot.world({.5f, 0, 0}), blue);
+        check(ok, ("Colors of " + name).c_str());
+    };
+    look("textured", {188, 0, 0}, {0, 188, 0}, {0, 0, 255});
+    fixed.material.albedo = {1, 0, 1, 1};
+    look("tinted", {188, 0, 0}, {0, 0, 0}, {0, 0, 255});
+    fixed.material.albedo = glm::vec4(1);
+    std::ofstream(scratch / "white.ppm", std::ios::binary) << "P6\n1 1\n255\n\xff\xff\xff";
+    fixed.material.texture = stage.renderer().loadTexture((scratch / "white.ppm").string());
+    look("replaced", glm::vec3(255), glm::vec3(255), {0, 0, 255});
+    fixed.material.texture = nullptr;
+    fixed.material.shader = "toon"; // reads no textures, so it gets them as vertex colors
+    look("flat", {188, 0, 0}, {188, 0, 0}, {0, 0, 255});
+
+    stage.clear();
+    stage.camera({0, 0, 3});
+    auto& rigged = stage.scene().createEntity("Rigged").add<SkinnedMeshRendererComponent>();
+    rigged.model = stage.renderer().loadSkinnedModel(twoMaterials("rigged.glb", true));
+    look("skinned", {188, 0, 0}, {0, 188, 0}, {0, 0, 255});
+}
+
+void normalMaps(Stage& stage) {
+    stage.renderer().ambientLight = glm::vec3(0);
+    stage.camera({0, 0, 2});
+    auto& light = stage.light(LightComponent::Type::Directional, {});
+    (void)light;
+    Entity& sun = *stage.scene().findByName("Light");
+    auto& mr = stage.scene().createEntity("Bumpy").add<MeshRendererComponent>();
+    mr.material.specular = 0;
+    auto lit = [&](const char* name, glm::ivec3 normal, glm::vec3 rotation) {
+        Glb glb;
+        glb.doc["materials"] = json::array({{{"normalTexture", {{"index", glb.texture(4, [&](int, int) { return normal; })}}}}});
+        glb.doc["meshes"] = json::array({{{"primitives", json::array({glb.quad({0, 0, 0}, 0)})}}});
+        glb.doc["nodes"] = json::array({{{"mesh", 0}}});
+        mr.mesh = stage.renderer().loadModel(glb.save(std::string(name) + ".glb"));
+        sun.transform().rotation = rotation;
+        return luma(stage.shoot(name).near(.5f, .5f));
+    };
+    const glm::ivec3 right{218, 128, 218}, up{128, 218, 218};
+    check(lit("right-from-right", right, {0, 45, 0}) > lit("right-from-left", right, {0, -45, 0}) + 100, "Red bends the normal along u");
+    check(lit("up-from-above", up, {-45, 0, 0}) > lit("up-from-below", up, {45, 0, 0}) + 100, "Green bends the normal up in the image");
+}
+
+// A cube above a floor, with light coming down at an angle along x.
+Entity& shadowScene(Stage& stage, LightComponent::Type type) {
+    stage.renderer().ambientLight = glm::vec3(.05f);
+    stage.camera({0, 9, 0}, {-90, 0, 0});
+    stage.mesh(Primitive::Plane, {}, {12, 1, 12});
+    auto& cube = stage.mesh(Primitive::Cube, {0, 2, 0}, glm::vec3(1));
+    auto& light = stage.light(type, type == LightComponent::Type::Spot ? glm::vec3(4, 6, 0) : glm::vec3(0), {-45, 90, 0});
+    light.range = 30;
+    light.intensity = type == LightComponent::Type::Spot ? 3 : 1;
+    light.outerAngle = 30;
+    light.shadows = true;
+    return cube;
+}
+const glm::vec3 inShadow{-2, 0, 0}, besides{-2, 0, 1.6f};
+
+void sunShadow(Stage& stage) {
+    Entity& cube = shadowScene(stage, LightComponent::Type::Directional);
+    auto shot = stage.shoot("sun");
+    check(luma(shot.world(inShadow)) < .5f * luma(shot.world(besides)), "The cube's shadow is darker than the floor beside it");
+    // No speckles: the lit floor has one color, away from the edges.
+    float low = 255, high = 0;
+    for (float x = 1.5f; x < 3.5f; x += .1f)
+        for (float z = -3; z < 3; z += .1f) {
+            const float l = luma(shot.world({x, 0, z}));
+            low = std::min(low, l);
+            high = std::max(high, l);
+        }
+    check(high - low < 3, "No speckles on the lit floor");
+
+    auto& mr = *cube.get<MeshRendererComponent>();
+    mr.castShadows = false;
+    shot = stage.shoot("sun-no-caster");
+    check(std::abs(luma(shot.world(inShadow)) - luma(shot.world(besides))) < 3, "castShadows off");
+    mr.castShadows = true;
+    mr.visibility = Visibility::PortalViews;
+    shot = stage.shoot("sun-own-body");
+    check(luma(shot.world(inShadow)) < .5f * luma(shot.world(besides)), "The player's own body still casts a shadow");
+    mr.visibility = Visibility::MainView;
+    shot = stage.shoot("sun-view-model");
+    check(std::abs(luma(shot.world(inShadow)) - luma(shot.world(besides))) < 3, "View models cast none");
+    mr.visibility = Visibility::Everywhere;
+    // A project's shader pair that was written before there were shadows.
+    stage.renderer().registerShader("toon", "shaders/toon.vert.spv", "shaders/toon.frag.spv");
+    mr.material.shader = "toon";
+    shot = stage.shoot("sun-custom-shader");
+    check(luma(shot.world(inShadow)) < .5f * luma(shot.world(besides)), "Custom shaders cast shadows");
+
+    // Far away from everything else, with the widest map.
+    mr.material.shader = "basic";
+    stage.scene().createEntity("Far"); // keeps ids apart
+    stage.mesh(Primitive::Cube, {150, 0, 0}, glm::vec3(1));
+    shot = stage.shoot("sun-cascades");
+    check(luma(shot.world(inShadow)) < .5f * luma(shot.world(besides)), "Shadows near the camera stay in a large scene");
+}
+
+void skinnedShadow(Stage& stage) {
+    Entity& cube = shadowScene(stage, LightComponent::Type::Directional);
+    cube.remove<MeshRendererComponent>();
+    // Lies flat, and its clip moves it by 1 along x.
+    cube.transform().rotation = {-90, 0, 0};
+    auto& smr = cube.add<SkinnedMeshRendererComponent>();
+    smr.model = stage.renderer().loadSkinnedModel(puppet("walk.glb", {{"walk", {"LINEAR", {0, 0, 0, 1, 0, 0, 2, 0, 0}}}}));
+    smr.playing = false;
+    smr.time = 1;
+    const auto shot = stage.shoot("skinned-shadow");
+    const float dark = luma(shot.world({-1, 0, 0})), start = luma(shot.world({-2.3f, 0, 0}));
+    check(dark < .5f * start, "The shadow follows the animation");
+}
+
+void spotShadow(Stage& stage) {
+    shadowScene(stage, LightComponent::Type::Spot);
+    const auto shot = stage.shoot("spot");
+    check(luma(shot.world(inShadow)) < .5f * luma(shot.world({-2, 0, 1.3f})), "Spot lights cast shadows");
+}
+
+// The camera looks into a portal on one side of a wall. The other end hangs
+// above the floor with the shadow, far away.
+void portalShadow(Stage& stage) {
+    shadowScene(stage, LightComponent::Type::Directional);
+    stage.scene().findByName("Camera")->transform() = Transform{};
+    auto& camera = *stage.scene().findByName("Camera");
+    camera.transform().position = {100, 0, 2};
+    auto& near = stage.scene().createEntity("Near");
+    near.transform().position = {100, 0, 0};
+    auto& far = stage.scene().createEntity("Far");
+    far.transform().position = {-1, 8, 0};
+    far.transform().rotation = {90, 0, 0}; // +Z down
+    near.add<PortalComponent>().target = far.uuid();
+    far.add<PortalComponent>().target = near.uuid();
+    for (auto* e : {&near, &far}) e->get<PortalComponent>()->size = {4, 3};
+    const glm::mat4 back = glm::inverse(portalPassage(near, far));
+    auto through = [&](const Picture& shot, glm::vec3 p) { return luma(shot.world(glm::vec3(back * glm::vec4(p, 1)))); };
+    auto shot = stage.shoot("portal");
+    check(through(shot, inShadow) < .5f * through(shot, {-2, 0, 1.2f}) && through(shot, {-2, 0, 1.2f}) > 60,
+          "Shadows are visible through a portal");
+}
+
+void transparency(Stage& stage) {
+    auto build = [&](bool glassFirst) {
+        stage.clear();
+        stage.camera({0, 0, 4});
+        auto glass = [&] {
+            stage.mesh(Primitive::Cube, {0, 0, 1}, {1, 1, .1f}, {0, 0, 1, .5f}).get<MeshRendererComponent>()->material.transparent = true;
+        };
+        auto solid = [&] { stage.mesh(Primitive::Cube, {0, 0, -1}, glm::vec3(1), {1, 0, 0, 1}); };
+        auto green = [&] {
+            stage.mesh(Primitive::Cube, {0, .5f, 0}, {1, 1, .1f}, {0, 1, 0, .5f}).get<MeshRendererComponent>()->material.transparent = true;
+        };
+        if (glassFirst) glass(), green(), solid();
+        else solid(), green(), glass();
+        return stage.shoot(glassFirst ? "glass-first" : "glass-last");
+    };
+    const auto a = build(true), b = build(false);
+    check(a.rgb == b.rgb, "The order of creation does not matter");
+    const auto red = a.near(.5f, .55f);
+    check(red.r > 40 && red.b > 120 && red.g < 5, "The cube behind shows through the glass");
+    const auto both = a.near(.5f, .45f);
+    check(both.b > both.g && both.g > 20, "The nearer glass covers the farther one");
+    const auto shadows = [&] {
+        stage.clear();
+        shadowScene(stage, LightComponent::Type::Directional).get<MeshRendererComponent>()->material.transparent = true;
+        return stage.shoot("glass-shadow");
+    }();
+    check(std::abs(luma(shadows.world(inShadow)) - luma(shadows.world(besides))) < 3, "Transparent things cast no shadow");
+}
+
+void particles(Stage& stage) {
+    stage.camera({0, 0, 4});
+    stage.mesh(Primitive::Cube, {.8f, 0, 1}, {1, 1, .1f}, {0, 0, 1, 1});
+    auto& effect = stage.scene().createEntity("Smoke").add<ParticleEmitterComponent>();
+    effect.size = .5f;
+    effect.color = {1, 1, 0, 1};
+    effect.particles = {{{-.5f, 0, 0}, {}, 0}, {{.8f, 0, 0}, {}, 0}, {{-.5f, .8f, 0}, {}, .75f}};
+    const auto shot = stage.shoot("particles");
+    const auto fresh = shot.world({-.5f, 0, 0}), old = shot.world({-.5f, .8f, 0}), hidden = shot.world({.8f, 0, 1});
+    check(fresh.r > 240 && fresh.g > 240 && fresh.b < 10, "Particles show their color in 3D");
+    check(old.r > 40 && old.r < 90, "Particles fade with age");
+    check(hidden.b > 240 && hidden.r < 10, "Things in front hide particles");
+}
+
+void culling(Stage& stage) {
+    // The same shaders from another folder may put vertices anywhere, so
+    // whatever uses them is always drawn. Both pictures have to be the same.
+    for (const char* file : {"instanced.vert.spv", "basic.frag.spv"})
+        fs::copy_file(assetPath("shaders") + "/" + file, scratch / file, fs::copy_options::overwrite_existing);
+    std::ofstream out(scratch / "copy.vert.spv", std::ios::binary);
+    out << std::ifstream(assetPath("shaders/basic.vert.spv"), std::ios::binary).rdbuf();
+    out.close();
+    stage.renderer().registerShader("copy", (scratch / "copy.vert.spv").string(), "shaders/basic.frag.spv");
+    stage.renderer().ambientLight = glm::vec3(.2f);
+    auto& camera = stage.camera({0, 0, 0});
+    std::vector<Entity*> ring;
+    for (int i = 0; i < 600; ++i) {
+        const float a = float(i) * 2.4f, y = float(i % 21 - 10) * .7f, r = 3 + float(i % 7);
+        ring.push_back(&stage.mesh(i % 2 ? Primitive::Cube : Primitive::Sphere, {r * std::sin(a), y, r * std::cos(a)},
+                                   glm::vec3(.3f + .1f * float(i % 5)), glm::vec4(float(i % 3) * .5f, float(i % 5) * .25f, 1, 1)));
+        ring.back()->transform().rotation = {float(i * 7), float(i * 13), 0};
+    }
+    auto& sun = stage.light(LightComponent::Type::Directional, {}, {-50, 30, 0});
+    sun.shadows = true;
+    auto& near = stage.scene().createEntity("Near");
+    near.transform().position = {0, 0, -2};
+    auto& far = stage.scene().createEntity("Far");
+    far.transform().position = {0, 0, 4};
+    near.add<PortalComponent>().target = far.uuid();
+    far.add<PortalComponent>().target = near.uuid();
+    for (float yaw : {0.f, 35.f, 200.f}) {
+        camera.transform().rotation.y = yaw;
+        auto shader = [&](const char* name) { for (auto* e : ring) e->get<MeshRendererComponent>()->material.shader = name; };
+        shader("copy");
+        const auto all = stage.shoot("all-" + std::to_string(int(yaw)));
+        const auto everything = stage.renderer().stats();
+        shader("basic");
+        const auto some = stage.shoot("culled-" + std::to_string(int(yaw)));
+        const auto fewer = stage.renderer().stats();
+        check(all.rgb == some.rgb, "Skipping what is out of view changes nothing");
+        check(fewer.objects < everything.objects * 2 / 3 && fewer.draws < 40, "Copies of a mesh share a draw");
+    }
+}
+
+void manyLights(Stage& stage) {
+    stage.renderer().ambientLight = glm::vec3(0);
+    stage.camera({0, 0, 30});
+    std::vector<glm::vec3> places;
+    for (int i = 0; i < 40; ++i) {
+        const glm::vec3 at{float(i % 8 - 4) * 3 + 1.5f, float(i / 8 - 2) * 3, 0};
+        places.push_back(at);
+        stage.mesh(Primitive::Cube, at, glm::vec3(1));
+        auto& lamp = stage.light(LightComponent::Type::Point, at + glm::vec3(0, 0, 1.5f));
+        lamp.range = 3;
+        lamp.color = {float(i % 2), 1, float(i % 3) * .5f};
+    }
+    const auto shot = stage.shoot("many-lights");
+    int lit = 0;
+    for (int i = 0; i < 40; ++i) {
+        const auto c = shot.world(places[i] + glm::vec3(0, 0, .5f));
+        lit += c.g > 100 && (c.r > 100) == (i % 2 == 1);
+    }
+    check(lit == 40, "Each of 40 objects is lit by its own lamp");
+}
+
+void manyTextures(Stage& stage) {
+    std::vector<std::shared_ptr<Texture>> all;
+    for (int i = 0; i < 200; ++i) {
+        const auto file = scratch / ("texture" + std::to_string(i) + ".ppm");
+        std::ofstream(file, std::ios::binary) << "P6\n1 1\n255\n" << char(i) << char(i) << char(i);
+        all.push_back(stage.renderer().loadTexture(file.string()));
+    }
+    check(all.back()->width() == 1, "200 textures at the same time");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -224,7 +521,10 @@ int main(int argc, char** argv) {
     scratch = fs::temp_directory_path() / ("vke-rendering-" + std::to_string(getpid()));
     fs::create_directories(scratch);
     const std::pair<const char*, void (*)(Stage&)> cases[] = {
-        {"stepKeys", stepKeys}, {"missingShaders", missingShaders}};
+        {"stepKeys", stepKeys}, {"missingShaders", missingShaders}, {"modelTextures", modelTextures},
+        {"normalMaps", normalMaps}, {"sunShadow", sunShadow}, {"skinnedShadow", skinnedShadow}, {"spotShadow", spotShadow},
+        {"portalShadow", portalShadow}, {"transparency", transparency}, {"particles", particles}, {"culling", culling},
+        {"manyLights", manyLights}, {"manyTextures", manyTextures}};
     try {
         AppConfig config;
         config.width = 320;
