@@ -2,6 +2,7 @@
 #include <vke/File.hpp>
 #include <nlohmann/json.hpp>
 
+#include <atomic>
 #include <csignal>
 #include <chrono>
 #include <cstdio>
@@ -205,6 +206,31 @@ void killed(const fs::path& dir) {
     std::cout << stopped << " commands killed, " << finished << " finished first\n";
 }
 
+// Every template is valid and passes its own playtests, straight after "new".
+void templates(const fs::path& dir) {
+    std::vector<std::string> names;
+    for (const auto& entry : fs::directory_iterator(VKE_TEMPLATES)) names.push_back(entry.path().filename().string());
+    check(names.size() >= 8, "Find the templates");
+    std::atomic_size_t next = 0;
+    std::vector<std::future<void>> workers;
+    for (int i = 0; i < 3; ++i)
+        workers.push_back(std::async(std::launch::async, [&] {
+            for (size_t n; (n = next++) < names.size();) {
+                const auto project = create(dir, names[n]);
+                const auto result = vke(project, {"test", "--timeout", "60"});
+                if (!result.at("ok") || result.at("tests").empty() || !result.at("diagnostics").empty())
+                    std::cerr << result.dump(2).substr(0, 4000) << "\n";
+                check(result.at("ok"), names[n] + " passes its playtests");
+                check(!result.at("tests").empty(), names[n] + " has playtests");
+                check(result.at("diagnostics").empty(), names[n] + " has no warnings");
+                for (const char* file : {"AGENTS.md", "CLAUDE.md", "GAME.md", "art/STYLE.md", ".gitignore"})
+                    check(fs::exists(project / file), names[n] + " comes with " + file);
+                check(read(project / "AGENTS.md").find("{{") == std::string::npos, "Placeholders are filled in");
+            }
+        }));
+    for (auto& worker : workers) worker.get();
+}
+
 } // namespace
 
 int main(int argc, char** argv) try {
@@ -215,6 +241,7 @@ int main(int argc, char** argv) try {
     else if (suite == "repeats") repeats(dir);
     else if (suite == "server") server(dir);
     else if (suite == "killed") killed(dir);
+    else if (suite == "templates") templates(dir);
     else return 2;
     fs::remove_all(dir);
     return 0;

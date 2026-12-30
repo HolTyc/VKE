@@ -55,10 +55,11 @@ if(BUILD_TESTING AND TARGET vke-editor)
     # Uses the command-line tool the way an agent does.
     add_executable(cli-tests tests/Cli.cpp)
     target_compile_features(cli-tests PRIVATE cxx_std_20)
-    target_compile_definitions(cli-tests PRIVATE VKE_TOOL="$<TARGET_FILE:vke-cli>")
+    target_compile_definitions(cli-tests PRIVATE VKE_TOOL="$<TARGET_FILE:vke-cli>"
+        VKE_TEMPLATES="${CMAKE_CURRENT_SOURCE_DIR}/VulkanEngine/editor/templates")
     target_link_libraries(cli-tests PRIVATE vke-core)
     add_dependencies(cli-tests vke-cli)
-    foreach(suite IN ITEMS crashes repeats server killed)
+    foreach(suite IN ITEMS crashes repeats server killed templates)
         add_test(NAME cli_${suite} COMMAND cli-tests ${suite})
         set_tests_properties(cli_${suite} PROPERTIES TIMEOUT 120)
     endforeach()

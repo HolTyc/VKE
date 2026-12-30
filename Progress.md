@@ -47,3 +47,33 @@ Committed as `e0ebc13`. All eight templates pass `vke check` and `vke test`.
 
 - **Fixed:** the only failing test, `schema`, was a stale object file. Codex had changed `SceneSerializer.cpp` while it was being compiled. The code was right, and a clean build passes.
 - **Missing at the handover:** documentation topics (`vke docs` was empty), short project instructions, simulated multiplayer, all of Phase 7, most of the Moebius bugs.
+
+### Phases 1 to 4, finished by Claude Code
+
+| Change | Checked by |
+| --- | --- |
+| `vke docs` with one file per topic. New projects get a 67-line `AGENTS.md` instead of the engine's 28 KB one, with the path of the tool in it. | All 25 examples in the topics compile and pass `vke check` |
+| The engine's own `AGENTS.md` went from 28 KB to 5 KB. The reference for compiled games is in `docs/CompiledGames.md`. | |
+| Prefabs inside prefabs, with overrides on each level. Cycles are reported. **Apply all** now includes children added in the scene. | `scene_format`, `editor_prefab` |
+| Failed playtests report the time and the entities they looked at. | `cli_repeats` |
+| Activity panel names entities and fields instead of ids, shows when a task happened, and explains how to start an agent. | `editor_activity` and pictures |
+| `run.sh` also builds the `vke` tool. The README leads with the agent workflow. | |
+
+Acceptance checks of the plan, now automated in `tests/Cli.cpp`:
+
+- A null pointer is reported with script, hook, entity, file and line. An endless loop is stopped. Both exit with code 3.
+- 21 runs of the Pickup playtest end in exactly the same state. With a jump speed that is too low the test fails and names the player's height.
+- A changed script, its build and 10 seconds of play take 0.9 to 1.6 seconds. The goal was 3.
+- The tool was killed about 110 times in 300 commands, in three separate runs. Scene, history and locks stayed usable every time.
+- The MCP server returns pictures as images and reports wrong arguments.
+- All eight templates pass their own playtests straight after `vke new`.
+
+### Moebius bugs
+
+| # | Result |
+| --- | --- |
+| 2 | Fixed. Play and packaged games drop an input source or network callback that a script left behind. |
+| 5 | Fixed. Packages show ř, ě, č, ž and the other European, Greek and Cyrillic letters. |
+| 8 | Codex had fixed it. Confirmed by packaging into another folder. |
+| 11 | Fixed. Stop restores ambient light, background, post-process values and portal depth. |
+| 1, 3, 4, 6, 7, 9, 10 | With the subagents |
