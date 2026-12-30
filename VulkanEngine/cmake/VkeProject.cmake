@@ -30,8 +30,8 @@ function(vke_add_project NAME)
             add_custom_command(
                 OUTPUT ${SPV}
                 COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/assets/shaders/${NAME}
-                COMMAND ${GLSLANG_VALIDATOR} -V ${SHADER} -o ${SPV}
-                DEPENDS ${SHADER}
+                COMMAND ${GLSLANG_VALIDATOR} -V -I${PROJECT_SOURCE_DIR}/assets/shaders ${SHADER} -o ${SPV}
+                DEPENDS ${SHADER} ${VKE_SHADER_INCLUDES}
                 COMMENT "Compiling shader ${NAME}/${SHADER_NAME}")
             list(APPEND PROJECT_SPIRV ${SPV})
         endforeach()

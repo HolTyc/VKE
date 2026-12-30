@@ -34,7 +34,7 @@ Pipeline::Pipeline(const VulkanContext& ctx, VkRenderPass renderPass, VkPipeline
                    const Spirv& vert, const Spirv& frag, PipelineOptions options)
     : ctx_(ctx) {
     VkShaderModule vertModule = createShaderModule(ctx_, vert);
-    VkShaderModule fragModule = createShaderModule(ctx_, frag);
+    VkShaderModule fragModule = frag.empty() ? VK_NULL_HANDLE : createShaderModule(ctx_, frag);
 
     VkPipelineShaderStageCreateInfo stages[2]{};
     stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -55,6 +55,11 @@ Pipeline::Pipeline(const VulkanContext& ctx, VkRenderPass renderPass, VkPipeline
         bindings.push_back(SkinVertex::bindingDescription());
         for (const auto& attr : SkinVertex::attributeDescriptions())
             attributes.push_back(attr);
+    }
+    if (options.instanced) {
+        bindings.push_back({1, sizeof(Instance), VK_VERTEX_INPUT_RATE_INSTANCE});
+        for (uint32_t i = 0; i < 5; ++i) // four columns and the tint
+            attributes.push_back({4 + i, 1, VK_FORMAT_R32G32B32A32_SFLOAT, i * uint32_t(sizeof(glm::vec4))});
     }
 
     VkPipelineVertexInputStateCreateInfo vertexInput{};
@@ -86,11 +91,17 @@ Pipeline::Pipeline(const VulkanContext& ctx, VkRenderPass renderPass, VkPipeline
         rasterizer.depthBiasEnable = VK_TRUE;
         rasterizer.depthBiasConstantFactor = -4;
         rasterizer.depthBiasSlopeFactor = -2;
+    } else if (options.shadow) {
+        // Things in front of the map's near side still cast shadows.
+        rasterizer.depthClampEnable = ctx_.depthClamp;
+        rasterizer.depthBiasEnable = VK_TRUE;
+        rasterizer.depthBiasConstantFactor = 2;
+        rasterizer.depthBiasSlopeFactor = 2;
     }
 
     VkPipelineMultisampleStateCreateInfo multisample{};
     multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    multisample.rasterizationSamples = options.shadow ? VK_SAMPLE_COUNT_1_BIT : SCENE_SAMPLES;
 
     VkPipelineDepthStencilStateCreateInfo depthStencil{};
     depthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
@@ -110,7 +121,7 @@ Pipeline::Pipeline(const VulkanContext& ctx, VkRenderPass renderPass, VkPipeline
 
     VkPipelineColorBlendStateCreateInfo colorBlend{};
     colorBlend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    colorBlend.attachmentCount = 1;
+    colorBlend.attachmentCount = options.shadow ? 0 : 1;
     colorBlend.pAttachments = &blendAttachment;
 
     std::array<VkDynamicState, 2> dynamicStates = {VK_DYNAMIC_STATE_VIEWPORT,
@@ -122,7 +133,7 @@ Pipeline::Pipeline(const VulkanContext& ctx, VkRenderPass renderPass, VkPipeline
 
     VkGraphicsPipelineCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    info.stageCount = 2;
+    info.stageCount = frag.empty() ? 1 : 2;
     info.pStages = stages;
     info.pVertexInputState = &vertexInput;
     info.pInputAssemblyState = &inputAssembly;

@@ -2,6 +2,8 @@
 
 #include "Context.hpp"
 
+#include <glm/glm.hpp>
+
 #include <string>
 #include <vector>
 
@@ -13,9 +15,17 @@ using Spirv = std::vector<uint32_t>;
 Spirv readSpirv(const std::string& path);
 VkShaderModule createShaderModule(const VulkanContext& ctx, const Spirv& code);
 
+// Pose and tint of one copy of a mesh.
+struct Instance {
+    glm::mat4 model{1.0f};
+    glm::vec4 tint{1.0f};
+};
+
 struct PipelineOptions {
     bool positionOnly = false;
     bool skinned = false;     // a second vertex buffer with SkinVertex (locations 4 and 5)
+    bool instanced = false;   // or one with an Instance for each copy (locations 4 to 8)
+    bool shadow = false;      // depth only, for a shadow map. The fragment shader may be empty.
     bool transparent = false; // alpha blend over the scene without writing depth
     // Wins against surfaces it touches, and stays whole when the camera is
     // about to pass through it instead of being cut by the near plane.

@@ -51,15 +51,16 @@ struct AnimationClip {
     std::vector<JointTrack> tracks; // one per joint, same order as the skeleton
 };
 
-// A rigged glTF (.glb) model: one GPU mesh (all skinned primitives merged,
-// rigid child meshes baked as single-joint rigid parts), the skeleton, and
+// A rigged glTF (.glb) model: one GPU mesh with a submesh for each material
+// (rigid child meshes become parts that follow a single joint), the skeleton, and
 // every animation clip in the file. Rendered via SkinnedMeshRendererComponent;
 // the renderer uploads computePalette() results to the bone UBO each draw.
 // Load through Renderer3D::loadSkinnedModel (cached by path).
 class SkinnedModel {
 public:
     SkinnedModel(VulkanContext& ctx, const std::string& path,
-                 const std::function<bool(const std::string& nodeName)>& nodeFilter = {});
+                 const std::function<bool(const std::string& nodeName)>& nodeFilter = {},
+                 const TextureFactory& textures = {});
     ~SkinnedModel();
 
     // Whether a file has a skeleton. Reads only its structure, not the meshes.
@@ -68,8 +69,8 @@ public:
     SkinnedModel(const SkinnedModel&) = delete;
     SkinnedModel& operator=(const SkinnedModel&) = delete;
 
-    void bind(VkCommandBuffer cmd) const;
-    void draw(VkCommandBuffer cmd) const;
+    void bind(VkCommandBuffer cmd, bool flatColors = false) const; // see Mesh::bind
+    const std::vector<Submesh>& submeshes() const { return submeshes_; }
 
     // ---- skeleton & clips ------------------------------------------------
     int jointCount() const { return static_cast<int>(parents_.size()); }
@@ -90,6 +91,8 @@ public:
     // Bind-pose bounds of the baked mesh (for scaling characters to size).
     const glm::vec3& boundsMin() const { return boundsMin_; }
     const glm::vec3& boundsMax() const { return boundsMax_; }
+    // The same for a pose, a bit too large rather than too small.
+    void poseBounds(const glm::mat4* palette, glm::vec3& min, glm::vec3& max) const;
 
 private:
     void sampleGlobals(int clip, float time, glm::mat4* globals) const;
@@ -98,11 +101,13 @@ private:
 
     VkBuffer       vertexBuffer_ = VK_NULL_HANDLE;
     VkDeviceMemory vertexMemory_ = VK_NULL_HANDLE;
+    VkBuffer       flatBuffer_   = VK_NULL_HANDLE;
+    VkDeviceMemory flatMemory_   = VK_NULL_HANDLE;
     VkBuffer       skinBuffer_   = VK_NULL_HANDLE;
     VkDeviceMemory skinMemory_   = VK_NULL_HANDLE;
     VkBuffer       indexBuffer_  = VK_NULL_HANDLE;
     VkDeviceMemory indexMemory_  = VK_NULL_HANDLE;
-    uint32_t indexCount_ = 0;
+    std::vector<Submesh> submeshes_;
 
     // Skeleton, kept in the skin's native joint order (JOINTS_0 maps 1:1);
     // evalOrder_ visits parents before children.
@@ -117,6 +122,11 @@ private:
 
     std::vector<AnimationClip> clips_;
 
+    struct JointBounds {
+        int joint;
+        glm::vec3 min, max; // of the vertices that follow it, in the bind pose
+    };
+    std::vector<JointBounds> jointBounds_;
     glm::vec3 boundsMin_{0.0f};
     glm::vec3 boundsMax_{0.0f};
 };

@@ -5,19 +5,17 @@
 #include <tiny_obj_loader.h>
 
 // The one TU that compiles the cgltf + stb_image implementations; every
-// other engine file (SkinnedModel.cpp) includes GltfBake.hpp plain.
+// other engine file (SkinnedModel.cpp) includes GltfGeometry.hpp plain.
 #define CGLTF_IMPLEMENTATION
 #define STB_IMAGE_IMPLEMENTATION
-#include "GltfBake.hpp"
+#include "GltfGeometry.hpp"
 
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
-#include <climits>
 #include <cmath>
 #include <cstring>
-#include <filesystem>
 #include <map>
 #include <stdexcept>
 
@@ -40,32 +38,6 @@ std::array<VkVertexInputAttributeDescription, 4> Vertex::attributeDescriptions()
     }};
 }
 
-namespace {
-
-// Uploads data into a device-local buffer through a host-visible staging buffer.
-void uploadDeviceLocal(VulkanContext& ctx, const void* data, VkDeviceSize size,
-                       VkBufferUsageFlags usage, VkBuffer& buffer, VkDeviceMemory& memory) {
-    VkBuffer staging;
-    VkDeviceMemory stagingMemory;
-    ctx.createBuffer(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-                     staging, stagingMemory);
-
-    void* mapped = nullptr;
-    vkMapMemory(ctx.device, stagingMemory, 0, size, 0, &mapped);
-    std::memcpy(mapped, data, static_cast<size_t>(size));
-    vkUnmapMemory(ctx.device, stagingMemory);
-
-    ctx.createBuffer(size, VK_BUFFER_USAGE_TRANSFER_DST_BIT | usage,
-                     VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, buffer, memory);
-    ctx.copyBuffer(staging, buffer, size);
-
-    vkDestroyBuffer(ctx.device, staging, nullptr);
-    vkFreeMemory(ctx.device, stagingMemory, nullptr);
-}
-
-} // namespace
-
 Mesh::Mesh(VulkanContext& ctx,
            const std::vector<Vertex>& vertices,
            const std::vector<uint32_t>& indices)
@@ -80,22 +52,25 @@ Mesh::Mesh(VulkanContext& ctx,
         min_ = glm::min(min_, v.position);
         max_ = glm::max(max_, v.position);
     }
-    uploadDeviceLocal(ctx_, vertices.data(), sizeof(Vertex) * vertices.size(),
-                      VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, vertexBuffer_, vertexMemory_);
-    uploadDeviceLocal(ctx_, indices.data(), sizeof(uint32_t) * indices.size(),
-                      VK_BUFFER_USAGE_INDEX_BUFFER_BIT, indexBuffer_, indexMemory_);
+    submeshes_.push_back({0, indexCount_});
+    ctx_.createDeviceBuffer(vertices.data(), sizeof(Vertex) * vertices.size(),
+                            VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, vertexBuffer_, vertexMemory_);
+    ctx_.createDeviceBuffer(indices.data(), sizeof(uint32_t) * indices.size(),
+                            VK_BUFFER_USAGE_INDEX_BUFFER_BIT, indexBuffer_, indexMemory_);
 }
 
 Mesh::~Mesh() {
     vkDestroyBuffer(ctx_.device, indexBuffer_, nullptr);
     vkFreeMemory(ctx_.device, indexMemory_, nullptr);
+    vkDestroyBuffer(ctx_.device, flatBuffer_, nullptr);
+    vkFreeMemory(ctx_.device, flatMemory_, nullptr);
     vkDestroyBuffer(ctx_.device, vertexBuffer_, nullptr);
     vkFreeMemory(ctx_.device, vertexMemory_, nullptr);
 }
 
-void Mesh::bind(VkCommandBuffer cmd) const {
+void Mesh::bind(VkCommandBuffer cmd, bool flatColors) const {
     VkDeviceSize offset = 0;
-    vkCmdBindVertexBuffers(cmd, 0, 1, &vertexBuffer_, &offset);
+    vkCmdBindVertexBuffers(cmd, 0, 1, flatColors && flatBuffer_ ? &flatBuffer_ : &vertexBuffer_, &offset);
     vkCmdBindIndexBuffer(cmd, indexBuffer_, 0, VK_INDEX_TYPE_UINT32);
 }
 
@@ -183,94 +158,28 @@ std::shared_ptr<Mesh> Mesh::loadOBJ(VulkanContext& ctx, const std::string& path)
 
 // ------------------------------------------------------------------ GLB load
 
-std::shared_ptr<Mesh> Mesh::loadGLB(VulkanContext& ctx, const std::string& path) {
-    cgltf_options options{};
-    cgltf_data* data = nullptr;
-    if (cgltf_parse_file(&options, path.c_str(), &data) != cgltf_result_success ||
-        cgltf_load_buffers(&options, data, path.c_str()) != cgltf_result_success)
-        throw std::runtime_error("Failed to load GLB '" + path + "'");
-
-    std::vector<Vertex> vertices;
-    std::vector<uint32_t> indices;
-
-    for (cgltf_size n = 0; n < data->nodes_count; ++n) {
-        const cgltf_node& node = data->nodes[n];
+std::shared_ptr<Mesh> Mesh::loadGLB(VulkanContext& ctx, const std::string& path, const TextureFactory& textures) {
+    const GltfFile file(path);
+    GltfGeometry geometry(path, textures);
+    for (cgltf_size n = 0; n < file->nodes_count; ++n) {
+        const cgltf_node& node = file->nodes[n];
         if (!node.mesh) continue;
-
-        // Skeletal stub: skins, joints, weights and animations are parsed by
-        // cgltf but deliberately not consumed — the mesh is baked at bind
-        // pose. Per the glTF spec a skinned node's own transform is ignored.
+        // Per the glTF spec a skinned node's own transform is ignored.
         glm::mat4 world{1.0f};
-        if (!node.skin) {
-            float m[16];
-            cgltf_node_transform_world(&node, m);
-            world = glm::make_mat4(m);
-        }
-        glm::mat3 normalMat = glm::mat3(glm::transpose(glm::inverse(world)));
-
-        for (cgltf_size p = 0; p < node.mesh->primitives_count; ++p) {
-            const cgltf_primitive& prim = node.mesh->primitives[p];
-            if (prim.type != cgltf_primitive_type_triangles) continue;
-
-            const cgltf_accessor* pos = nullptr;
-            const cgltf_accessor* nrm = nullptr;
-            const cgltf_accessor* uv  = nullptr;
-            const cgltf_accessor* col = nullptr;
-            for (cgltf_size a = 0; a < prim.attributes_count; ++a) {
-                const cgltf_attribute& attr = prim.attributes[a];
-                if (attr.index != 0) continue; // only set 0 (skip JOINTS_1, ...)
-                switch (attr.type) {
-                case cgltf_attribute_type_position: pos = attr.data; break;
-                case cgltf_attribute_type_normal:   nrm = attr.data; break;
-                case cgltf_attribute_type_texcoord: uv  = attr.data; break;
-                case cgltf_attribute_type_color:    col = attr.data; break;
-                default: break; // joints/weights/tangents — skeletal stub
-                }
-            }
-            if (!pos) continue;
-
-            const gltfbake::DecodedImage baseColorTexture =
-                gltfbake::loadBaseColorTexture(prim, std::filesystem::path(path).parent_path());
-            const float defaultBaseColor[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-            const float* baseColorFactor = prim.material
-                ? prim.material->pbr_metallic_roughness.base_color_factor
-                : defaultBaseColor;
-
-            const uint32_t base = static_cast<uint32_t>(vertices.size());
-            for (cgltf_size i = 0; i < pos->count; ++i) {
-                Vertex v{};
-                float f[4] = {0, 0, 0, 1};
-                cgltf_accessor_read_float(pos, i, f, 3);
-                v.position = glm::vec3(world * glm::vec4(f[0], f[1], f[2], 1.0f));
-                if (nrm) {
-                    cgltf_accessor_read_float(nrm, i, f, 3);
-                    v.normal = glm::normalize(normalMat * glm::vec3(f[0], f[1], f[2]));
-                }
-                if (uv) {
-                    cgltf_accessor_read_float(uv, i, f, 2);
-                    v.uv = {f[0], f[1]};
-                }
-                if (col) {
-                    cgltf_accessor_read_float(col, i, f, 4);
-                    v.color = {f[0], f[1], f[2]};
-                }
-                v.color *= gltfbake::sampleBaseColor(baseColorTexture, v.uv, baseColorFactor);
-                vertices.push_back(v);
-            }
-
-            if (prim.indices) {
-                for (cgltf_size i = 0; i < prim.indices->count; ++i)
-                    indices.push_back(base + static_cast<uint32_t>(
-                                                 cgltf_accessor_read_index(prim.indices, i)));
-            } else {
-                for (cgltf_size i = 0; i < pos->count; ++i)
-                    indices.push_back(base + static_cast<uint32_t>(i));
-            }
-        }
+        if (!node.skin) cgltf_node_transform_world(&node, glm::value_ptr(world));
+        for (cgltf_size p = 0; p < node.mesh->primitives_count; ++p) geometry.add(node.mesh->primitives[p], world);
     }
 
-    cgltf_free(data);
-    return imported(ctx, vertices, std::move(indices));
+    std::vector<Submesh> submeshes;
+    std::vector<uint32_t> indices = geometry.indices(submeshes);
+    auto mesh = imported(ctx, geometry.vertices, std::move(indices));
+    mesh->submeshes_ = std::move(submeshes);
+    if (geometry.textured()) {
+        for (size_t i = 0; i < geometry.vertices.size(); ++i) geometry.vertices[i].color = geometry.flatColors[i];
+        ctx.createDeviceBuffer(geometry.vertices.data(), sizeof(Vertex) * geometry.vertices.size(),
+                               VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, mesh->flatBuffer_, mesh->flatMemory_);
+    }
+    return mesh;
 }
 
 // ----------------------------------------------------------------- primitives

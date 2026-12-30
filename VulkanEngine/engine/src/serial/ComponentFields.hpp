@@ -91,6 +91,8 @@ inline void each(LightComponent& c, auto visit) {
                 {.unit = "degrees", .min = 0, .max = 89.9f, .step = .5f, .visible = c.type == Type::Spot}}, c.innerAngle);
     visit(Field{"outerAngle", "Outer Angle", "Half-angle where light ends.",
                 {.unit = "degrees", .min = 0, .max = 89.9f, .step = .5f, .visible = c.type == Type::Spot}}, c.outerAngle);
+    visit(Field{"shadows", "Shadows", "Cast shadows. Works for the first directional light and up to four spot lights.",
+                {.omitDefault = true, .visible = c.type != Type::Point}}, c.shadows);
 }
 
 inline void each(Material& c, auto visit) {
@@ -99,6 +101,8 @@ inline void each(Material& c, auto visit) {
                 {.widget = Widget::Custom, .asset = "image", .omitDefault = true}}, c.texturePath);
     visit(Field{"uvScale", "Tiling", "Texture coordinate multiplier.",
                 {.min = .001f, .omitDefault = true, .visible = !c.texturePath.empty()}}, c.uvScale);
+    visit(Field{"transparent", "Transparent", "Show what is behind, by the alpha of albedo and texture.",
+                {.omitDefault = true}}, c.transparent);
     visit(Field{"shininess", "Shininess", "Blinn-Phong exponent or shader parameter.", {"", 0, unlimited, 1}}, c.shininess);
     visit(Field{"specular", "Specular", "Highlight strength or shader parameter.", {"", 0, unlimited, .01f}}, c.specular);
     visit(Field{"shader", "Shader", "Built-in or registered shader name.", {.widget = Widget::Custom}}, c.shader);
@@ -111,6 +115,8 @@ inline void each(MeshRendererComponent& c, auto visit) {
     visit(Field{"material", "Material", "Surface appearance.", {.widget = Widget::Custom}}, c.material);
     visit(Field{"visibility", "Visible", "Views in which the mesh is drawn.",
                 {.choices = views, .omitDefault = true}}, c.visibility);
+    visit(Field{"castShadows", "Casts shadows", "Turn off for skies and things that surround a light.",
+                {.omitDefault = true}}, c.castShadows);
 }
 
 inline void each(SkinnedMeshRendererComponent& c, auto visit) {

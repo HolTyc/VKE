@@ -6,6 +6,11 @@
 
 namespace vke {
 
+// The pass that everything in a scene is drawn in: multisampled color and
+// depth, resolved into an image that ends up in `finalLayout`. Pipelines work
+// in every pass made here, whatever that layout is.
+VkRenderPass createScenePass(const VulkanContext& ctx, VkFormat colorFormat, VkImageLayout finalLayout);
+
 // Swapchain + depth buffer + render pass + framebuffers + frame synchronization.
 // The render pass is created once and survives swapchain recreation (recreated
 // swapchains use an identical, therefore compatible, attachment layout).
@@ -29,6 +34,9 @@ public:
 
     VkRenderPass  renderPass() const { return renderPass_; }
     VkFramebuffer framebuffer(uint32_t imageIndex) const { return framebuffers_[imageIndex]; }
+    // A framebuffer that ends up in another image of the same size and format.
+    // All of them share the multisampled buffers, as passes run one by one.
+    VkFramebuffer createFramebuffer(VkImageView target) const;
     VkExtent2D    extent() const { return extent_; }
     VkFormat      imageFormat() const { return imageFormat_; }
     uint32_t      imageCount() const { return static_cast<uint32_t>(images_.size()); }
@@ -40,9 +48,7 @@ public:
 private:
     void createSwapchain(VkExtent2D windowExtent);
     void createImageViews();
-    void createDepthResources();
-    void createRenderPass();
-    void createFramebuffers();
+    void createSceneBuffers();
     void createSyncObjects();
     void destroyImageResources();
     void destroyPerImageSemaphores();
@@ -51,12 +57,14 @@ private:
 
     VkSwapchainKHR swapchain_ = VK_NULL_HANDLE;
     VkFormat   imageFormat_ = VK_FORMAT_UNDEFINED;
-    VkFormat   depthFormat_ = VK_FORMAT_UNDEFINED;
     VkExtent2D extent_{};
 
     std::vector<VkImage>     images_;
     std::vector<VkImageView> imageViews_;
 
+    VkImage        colorImage_  = VK_NULL_HANDLE; // multisampled, like the depth
+    VkDeviceMemory colorMemory_ = VK_NULL_HANDLE;
+    VkImageView    colorView_   = VK_NULL_HANDLE;
     VkImage        depthImage_  = VK_NULL_HANDLE;
     VkDeviceMemory depthMemory_ = VK_NULL_HANDLE;
     VkImageView    depthView_   = VK_NULL_HANDLE;

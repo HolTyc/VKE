@@ -4,16 +4,13 @@
 
 namespace vke {
 
-PostProcess::PostProcess(VulkanContext& ctx, VkRenderPass presentPass,
-                         VkFormat colorFormat, VkExtent2D extent,
-                         const Spirv& vert, const Spirv& frag)
-    : ctx_(ctx), extent_(extent), colorFormat_(colorFormat) {
-    depthFormat_ = ctx_.findDepthFormat();
-    createScenePass();
+PostProcess::PostProcess(VulkanContext& ctx, const Swapchain& swapchain, const Spirv& vert, const Spirv& frag)
+    : ctx_(ctx), swapchain_(swapchain),
+      scenePass_(createScenePass(ctx, swapchain.imageFormat(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)) {
     createTargets();
     createDescriptors();
     updateDescriptors();
-    createPipeline(presentPass, vert, frag);
+    createPipeline(vert, frag);
 }
 
 PostProcess::~PostProcess() {
@@ -26,118 +23,25 @@ PostProcess::~PostProcess() {
     vkDestroyRenderPass(ctx_.device, scenePass_, nullptr);
 }
 
-void PostProcess::resize(VkExtent2D extent) {
-    extent_ = extent;
+void PostProcess::resize() {
     destroyTargets();
     createTargets();
     updateDescriptors();
-}
-
-// Same attachment formats/sample counts as the swapchain pass (=> compatible
-// with all scene pipelines); the color attachment ends up SHADER_READ_ONLY so
-// the composite pass can sample it without an explicit barrier.
-void PostProcess::createScenePass() {
-    VkAttachmentDescription color{};
-    color.format = colorFormat_;
-    color.samples = VK_SAMPLE_COUNT_1_BIT;
-    color.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    color.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    color.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    color.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    color.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-
-    VkAttachmentDescription depth{};
-    depth.format = depthFormat_;
-    depth.samples = VK_SAMPLE_COUNT_1_BIT;
-    depth.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    depth.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    depth.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    depth.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    depth.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    depth.finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-
-    VkAttachmentReference colorRef{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
-    VkAttachmentReference depthRef{1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
-
-    VkSubpassDescription subpass{};
-    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-    subpass.colorAttachmentCount = 1;
-    subpass.pColorAttachments = &colorRef;
-    subpass.pDepthStencilAttachment = &depthRef;
-
-    // NOTE: byte-identical to Swapchain::createRenderPass — compatibility
-    // between the two passes (scene pipelines are built against the swapchain
-    // pass but recorded in this one) requires matching subpass dependencies.
-    // Reuse of a target across frames needs no extra sync: there is one
-    // target per frame in flight and the frame fence has already been waited.
-    std::array<VkSubpassDependency, 2> deps{};
-    deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-    deps[0].dstSubpass = 0;
-    deps[0].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                           VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-    deps[0].srcAccessMask = 0;
-    deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                           VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-    deps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
-                            VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-    // Scene color writes -> composite pass sampling.
-    deps[1].srcSubpass = 0;
-    deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
-    deps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    deps[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-    deps[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-    deps[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-
-    std::array<VkAttachmentDescription, 2> attachments = {color, depth};
-    VkRenderPassCreateInfo info{};
-    info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-    info.attachmentCount = static_cast<uint32_t>(attachments.size());
-    info.pAttachments = attachments.data();
-    info.subpassCount = 1;
-    info.pSubpasses = &subpass;
-    info.dependencyCount = static_cast<uint32_t>(deps.size());
-    info.pDependencies = deps.data();
-
-    VK_CHECK(vkCreateRenderPass(ctx_.device, &info, nullptr, &scenePass_));
 }
 
 void PostProcess::createTargets() {
     colorImages_.resize(MAX_FRAMES_IN_FLIGHT);
     colorMemory_.resize(MAX_FRAMES_IN_FLIGHT);
     colorViews_.resize(MAX_FRAMES_IN_FLIGHT);
-    depthImages_.resize(MAX_FRAMES_IN_FLIGHT);
-    depthMemory_.resize(MAX_FRAMES_IN_FLIGHT);
-    depthViews_.resize(MAX_FRAMES_IN_FLIGHT);
     framebuffers_.resize(MAX_FRAMES_IN_FLIGHT);
-
+    const VkExtent2D extent = swapchain_.extent();
+    const VkFormat format = swapchain_.imageFormat();
     for (int i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
-        ctx_.createImage(extent_.width, extent_.height, colorFormat_,
-                         VK_IMAGE_TILING_OPTIMAL,
+        ctx_.createImage(extent.width, extent.height, format, VK_IMAGE_TILING_OPTIMAL,
                          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-                         colorImages_[i], colorMemory_[i]);
-        colorViews_[i] = ctx_.createImageView(colorImages_[i], colorFormat_,
-                                              VK_IMAGE_ASPECT_COLOR_BIT);
-
-        ctx_.createImage(extent_.width, extent_.height, depthFormat_,
-                         VK_IMAGE_TILING_OPTIMAL,
-                         VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-                         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-                         depthImages_[i], depthMemory_[i]);
-        depthViews_[i] = ctx_.createImageView(depthImages_[i], depthFormat_,
-                                              VK_IMAGE_ASPECT_DEPTH_BIT);
-
-        std::array<VkImageView, 2> attachments = {colorViews_[i], depthViews_[i]};
-        VkFramebufferCreateInfo fbInfo{};
-        fbInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-        fbInfo.renderPass = scenePass_;
-        fbInfo.attachmentCount = static_cast<uint32_t>(attachments.size());
-        fbInfo.pAttachments = attachments.data();
-        fbInfo.width = extent_.width;
-        fbInfo.height = extent_.height;
-        fbInfo.layers = 1;
-        VK_CHECK(vkCreateFramebuffer(ctx_.device, &fbInfo, nullptr, &framebuffers_[i]));
+                         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, colorImages_[i], colorMemory_[i]);
+        colorViews_[i] = ctx_.createImageView(colorImages_[i], format, VK_IMAGE_ASPECT_COLOR_BIT);
+        framebuffers_[i] = swapchain_.createFramebuffer(colorViews_[i]);
     }
 }
 
@@ -150,12 +54,6 @@ void PostProcess::destroyTargets() {
     colorImages_.clear();
     for (auto mem : colorMemory_) vkFreeMemory(ctx_.device, mem, nullptr);
     colorMemory_.clear();
-    for (auto v : depthViews_) vkDestroyImageView(ctx_.device, v, nullptr);
-    depthViews_.clear();
-    for (auto img : depthImages_) vkDestroyImage(ctx_.device, img, nullptr);
-    depthImages_.clear();
-    for (auto mem : depthMemory_) vkFreeMemory(ctx_.device, mem, nullptr);
-    depthMemory_.clear();
 }
 
 void PostProcess::createDescriptors() {
@@ -218,8 +116,7 @@ void PostProcess::updateDescriptors() {
 // Fullscreen pipeline: no vertex input (the vertex shader generates a single
 // screen-covering triangle from gl_VertexIndex), no depth test, drawn inside
 // the swapchain's present pass.
-void PostProcess::createPipeline(VkRenderPass presentPass,
-                                 const Spirv& vert, const Spirv& frag) {
+void PostProcess::createPipeline(const Spirv& vert, const Spirv& frag) {
     VkPushConstantRange pushRange{};
     pushRange.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     pushRange.offset = 0;
@@ -267,7 +164,7 @@ void PostProcess::createPipeline(VkRenderPass presentPass,
 
     VkPipelineMultisampleStateCreateInfo multisample{};
     multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    multisample.rasterizationSamples = SCENE_SAMPLES;
 
     VkPipelineDepthStencilStateCreateInfo depthStencil{};
     depthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
@@ -305,7 +202,7 @@ void PostProcess::createPipeline(VkRenderPass presentPass,
     info.pColorBlendState = &colorBlend;
     info.pDynamicState = &dynamicState;
     info.layout = pipelineLayout_;
-    info.renderPass = presentPass;
+    info.renderPass = swapchain_.renderPass();
     info.subpass = 0;
 
     VK_CHECK(vkCreateGraphicsPipelines(ctx_.device, VK_NULL_HANDLE, 1, &info,

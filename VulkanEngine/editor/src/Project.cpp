@@ -1,5 +1,6 @@
 #include "Project.hpp"
 
+#include <vke/Paths.hpp>
 #include <vke/File.hpp>
 
 #include <nlohmann/json.hpp>
@@ -272,7 +273,7 @@ bool buildShaders(const fs::path& projectRoot, std::string& log) try {
             fs::last_write_time(target) >= std::max(fs::last_write_time(source), includeTime)) continue;
         const auto fresh = target.parent_path() / ("." + target.filename().string() + "." +
                                                   std::to_string(::getpid()) + "." + std::to_string(sequence++));
-        const auto cmd = "LC_ALL=C glslangValidator -V " + quoted(source) + " -o " + quoted(fresh) + " 2>&1";
+        const auto cmd = "LC_ALL=C glslangValidator -V -I" + quoted(vke::assetPath("shaders")) + " " + quoted(source) + " -o " + quoted(fresh) + " 2>&1";
         std::array<char, 2048> buffer;
         FILE* pipe = popen(cmd.c_str(), "r");
         if (!pipe) {

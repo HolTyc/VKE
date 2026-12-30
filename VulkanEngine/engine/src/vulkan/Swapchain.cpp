@@ -8,9 +8,8 @@ namespace vke {
 Swapchain::Swapchain(VulkanContext& ctx, VkExtent2D windowExtent) : ctx_(ctx) {
     createSwapchain(windowExtent);
     createImageViews();
-    createRenderPass();
-    createDepthResources();
-    createFramebuffers();
+    renderPass_ = createScenePass(ctx_, imageFormat_, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+    createSceneBuffers();
     createSyncObjects();
 }
 
@@ -25,6 +24,9 @@ Swapchain::~Swapchain() {
 }
 
 void Swapchain::destroyImageResources() {
+    vkDestroyImageView(ctx_.device, colorView_, nullptr);
+    vkDestroyImage(ctx_.device, colorImage_, nullptr);
+    vkFreeMemory(ctx_.device, colorMemory_, nullptr);
     vkDestroyImageView(ctx_.device, depthView_, nullptr);
     vkDestroyImage(ctx_.device, depthImage_, nullptr);
     vkFreeMemory(ctx_.device, depthMemory_, nullptr);
@@ -48,8 +50,7 @@ void Swapchain::recreate(VkExtent2D windowExtent) {
     destroyImageResources();
     createSwapchain(windowExtent);
     createImageViews();
-    createDepthResources();
-    createFramebuffers();
+    createSceneBuffers();
 
     // Image count may have changed; renderFinished is per swapchain image.
     destroyPerImageSemaphores();
@@ -138,67 +139,75 @@ void Swapchain::createImageViews() {
         imageViews_[i] = ctx_.createImageView(images_[i], imageFormat_, VK_IMAGE_ASPECT_COLOR_BIT);
 }
 
-void Swapchain::createDepthResources() {
-    depthFormat_ = ctx_.findDepthFormat();
-    ctx_.createImage(extent_.width, extent_.height, depthFormat_,
-                     VK_IMAGE_TILING_OPTIMAL,
-                     VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-                     VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-                     depthImage_, depthMemory_);
-    depthView_ = ctx_.createImageView(depthImage_, depthFormat_, VK_IMAGE_ASPECT_DEPTH_BIT);
+void Swapchain::createSceneBuffers() {
+    const VkFormat depthFormat = ctx_.findDepthFormat();
+    auto create = [&](VkFormat format, VkImageUsageFlags usage, VkImage& image, VkDeviceMemory& memory) {
+        ctx_.createImage(extent_.width, extent_.height, format, VK_IMAGE_TILING_OPTIMAL, usage,
+                         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, image, memory, 1, SCENE_SAMPLES);
+    };
+    create(imageFormat_, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, colorImage_, colorMemory_);
+    colorView_ = ctx_.createImageView(colorImage_, imageFormat_, VK_IMAGE_ASPECT_COLOR_BIT);
+    create(depthFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, depthImage_, depthMemory_);
+    depthView_ = ctx_.createImageView(depthImage_, depthFormat, VK_IMAGE_ASPECT_DEPTH_BIT);
+    for (VkImageView view : imageViews_) framebuffers_.push_back(createFramebuffer(view));
 }
 
-void Swapchain::createRenderPass() {
-    if (depthFormat_ == VK_FORMAT_UNDEFINED)
-        depthFormat_ = ctx_.findDepthFormat();
+VkFramebuffer Swapchain::createFramebuffer(VkImageView target) const {
+    const std::array<VkImageView, 3> attachments = {colorView_, depthView_, target};
+    VkFramebufferCreateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+    info.renderPass = renderPass_;
+    info.attachmentCount = static_cast<uint32_t>(attachments.size());
+    info.pAttachments = attachments.data();
+    info.width = extent_.width;
+    info.height = extent_.height;
+    info.layers = 1;
+    VkFramebuffer framebuffer;
+    VK_CHECK(vkCreateFramebuffer(ctx_.device, &info, nullptr, &framebuffer));
+    return framebuffer;
+}
 
-    VkAttachmentDescription color{};
-    color.format = imageFormat_;
-    color.samples = VK_SAMPLE_COUNT_1_BIT;
-    color.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    color.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    color.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    color.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    color.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+VkRenderPass createScenePass(const VulkanContext& ctx, VkFormat colorFormat, VkImageLayout finalLayout) {
+    std::array<VkAttachmentDescription, 3> attachments{};
+    for (auto& a : attachments) {
+        a.format = colorFormat;
+        a.samples = SCENE_SAMPLES;
+        a.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        a.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        a.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        a.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        a.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        a.finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    }
+    attachments[1].format = ctx.findDepthFormat();
+    attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    attachments[2].samples = VK_SAMPLE_COUNT_1_BIT;
+    attachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    attachments[2].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    attachments[2].finalLayout = finalLayout;
 
-    VkAttachmentDescription depth{};
-    depth.format = depthFormat_;
-    depth.samples = VK_SAMPLE_COUNT_1_BIT;
-    depth.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    depth.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    depth.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    depth.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    depth.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    depth.finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-
-    VkAttachmentReference colorRef{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
-    VkAttachmentReference depthRef{1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
-
+    const VkAttachmentReference color{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    const VkAttachmentReference depth{1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
+    const VkAttachmentReference resolve{2, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
     VkSubpassDescription subpass{};
     subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
     subpass.colorAttachmentCount = 1;
-    subpass.pColorAttachments = &colorRef;
-    subpass.pDepthStencilAttachment = &depthRef;
+    subpass.pColorAttachments = &color;
+    subpass.pResolveAttachments = &resolve;
+    subpass.pDepthStencilAttachment = &depth;
 
-    // NOTE: this dependency array must stay byte-identical to the one in
-    // PostProcess::createScenePass — render pass *compatibility* (which lets
-    // scene pipelines built here run in the offscreen pass) requires the
-    // passes to be identical except for layouts and load/store ops, and that
-    // includes subpass dependencies.
+    // Passes share the buffers and take turns on one queue. Each waits for
+    // the one before, including shaders that still read the image it is about
+    // to replace, and leaves its own image ready to be read.
     std::array<VkSubpassDependency, 2> deps{};
     deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
     deps[0].dstSubpass = 0;
-    deps[0].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                           VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-    deps[0].srcAccessMask = 0;
-    deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                           VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-    deps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
-                            VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-    // Color writes -> later fragment-shader reads. Only the offscreen
-    // post-process pass actually needs this (composite samples the scene);
-    // here it is inert but keeps the two passes compatible.
+    deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+                           VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+    deps[0].srcStageMask = deps[0].dstStageMask | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+    deps[0].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    deps[0].dstAccessMask = deps[0].srcAccessMask | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+                            VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
     deps[1].srcSubpass = 0;
     deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
     deps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -206,7 +215,6 @@ void Swapchain::createRenderPass() {
     deps[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
     deps[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 
-    std::array<VkAttachmentDescription, 2> attachments = {color, depth};
     VkRenderPassCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
     info.attachmentCount = static_cast<uint32_t>(attachments.size());
@@ -215,25 +223,9 @@ void Swapchain::createRenderPass() {
     info.pSubpasses = &subpass;
     info.dependencyCount = static_cast<uint32_t>(deps.size());
     info.pDependencies = deps.data();
-
-    VK_CHECK(vkCreateRenderPass(ctx_.device, &info, nullptr, &renderPass_));
-}
-
-void Swapchain::createFramebuffers() {
-    framebuffers_.resize(imageViews_.size());
-    for (size_t i = 0; i < imageViews_.size(); ++i) {
-        std::array<VkImageView, 2> attachments = {imageViews_[i], depthView_};
-
-        VkFramebufferCreateInfo info{};
-        info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-        info.renderPass = renderPass_;
-        info.attachmentCount = static_cast<uint32_t>(attachments.size());
-        info.pAttachments = attachments.data();
-        info.width = extent_.width;
-        info.height = extent_.height;
-        info.layers = 1;
-        VK_CHECK(vkCreateFramebuffer(ctx_.device, &info, nullptr, &framebuffers_[i]));
-    }
+    VkRenderPass pass;
+    VK_CHECK(vkCreateRenderPass(ctx.device, &info, nullptr, &pass));
+    return pass;
 }
 
 void Swapchain::createSyncObjects() {

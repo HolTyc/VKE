@@ -17,7 +17,10 @@ void main() {
     float angle = atan(fragAt.y, fragAt.x);
     float wave = sin(angle * 5.0 + t * 2.3) * 0.5 + sin(angle * 9.0 - t * 3.1) * 0.3 + sin(angle * 14.0 + t * 5.0) * 0.2;
     float r = length(fragAt) + 0.014 * wave;
-    if (r > 0.99) discard;
+    // The edge covers only some of a pixel's four samples, which makes it smooth.
+    float covered = clamp((0.99 - r) / max(fwidth(r), 1e-5) + 0.5, 0.0, 1.0);
+    if (covered <= 0.0) discard;
+    gl_SampleMask[0] = (1 << int(covered * 4.0 + 0.5)) - 1;
 
     vec3 inside;
     if (push.albedo.a > 0.5)

@@ -145,7 +145,7 @@ EditorGUI::EditorGUI(Window& window, Renderer3D& renderer)
     initInfo.RenderPass = renderer_.swapchain().renderPass();
     initInfo.MinImageCount = 2;
     initInfo.ImageCount = renderer_.swapchain().imageCount();
-    initInfo.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
+    initInfo.MSAASamples = SCENE_SAMPLES;
     ImGui_ImplVulkan_Init(&initInfo);
     ImGui_ImplVulkan_CreateFontsTexture();
 }

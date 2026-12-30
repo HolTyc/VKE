@@ -171,6 +171,8 @@ struct LightComponent : Component {
     // Spot lights only: cone half-angles in degrees (direction = transform forward).
     float     innerAngle = 12.0f; // full brightness inside this
     float     outerAngle = 25.0f; // fades to zero at this
+    // For the first directional light and up to four spot lights.
+    bool      shadows    = false;
 };
 
 // Simple material: a tint, Blinn-Phong parameters and the name of a registered shader.
@@ -182,12 +184,14 @@ struct Material {
     std::string shader    = "basic";
     // Albedo texture (Renderer3D::loadTexture), multiplied with albedo and
     // vertex color by shaders that sample set 2 ("basic"/"skinned" do); null
-    // = the renderer's 1x1 white. uvScale multiplies the UVs (push params.z)
+    // = the model's own textures, if it has any. uvScale multiplies the UVs (push params.z)
     // for tiling. Neither is replicated by NetworkComponent. Scenes store
     // texturePath, which stays set when the image is missing.
     std::shared_ptr<Texture> texture;
     std::string texturePath;
     float       uvScale   = 1.0f;
+    // Lets what is behind show through, by the alpha of albedo and texture.
+    bool        transparent = false;
 };
 
 // Lets first-person games show a gun only to the player's own eyes, and the
@@ -199,6 +203,7 @@ struct MeshRendererComponent : Component {
     std::string meshSource; // Mesh::source of a mesh that could not be loaded
     Material material;
     Visibility visibility = Visibility::Everywhere;
+    bool castShadows = true;
 };
 
 // Rigged model + animation playback state. `time` advances automatically
