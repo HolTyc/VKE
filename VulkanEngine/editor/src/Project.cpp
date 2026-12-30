@@ -243,6 +243,7 @@ bool Project::scaffold(const fs::path& dir, const std::string& name,
             for (const auto& topic : docTopics(docs / "topics")) topics += (topics.empty() ? "" : ", ") + topic;
             replaceAll(text, "{{NAME}}", name);
             replaceAll(text, "{{TOPICS}}", topics);
+            replaceAll(text, "{{TOOL}}", fs::read_symlink("/proc/self/exe", ec).replace_filename("vke").string());
         } else if (std::string_view(file) == "CLAUDE.md") text = "@AGENTS.md\n";
         else if (std::string_view(file) == "GAME.md")
             text = "# " + name + "\n\nDescribe the player's goal, controls, levels and how to prove a win here.\n";

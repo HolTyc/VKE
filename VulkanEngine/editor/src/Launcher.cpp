@@ -165,7 +165,7 @@ void EditorApp::drawNoProjectWindow() {
     ImGui::TextUnformatted("VKE Editor");
     ImGui::PopFont();
     ImGui::SetCursorPosY(78);
-    ImGui::TextDisabled("Start a new project or open an existing one.");
+    ImGui::TextDisabled("Start a project and build it yourself, with an AI agent, or both.");
     ImGui::SetCursorPosY(114);
     for (bool flat : {true, false}) {
         if (!flat) ImGui::SameLine(0, 20);

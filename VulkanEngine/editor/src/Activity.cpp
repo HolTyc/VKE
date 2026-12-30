@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <cstdio>
 #include <utility>
 
@@ -23,6 +24,44 @@ std::string valueOf(const json& conflict, const char* key) {
     auto text = conflict.at(key).dump();
     if (text.size() > 96) text = text.substr(0, 93) + "...";
     return text;
+}
+
+// "/transform/position/1" -> "transform position Y"
+std::string fieldOf(const std::string& path) {
+    std::string out;
+    std::string_view parent;
+    for (size_t at = 0; at < path.size();) {
+        const auto end = std::min(path.find('/', at + 1), path.size());
+        const auto part = std::string_view(path).substr(at + 1, end - at - 1);
+        const bool axis = parent == "position" || parent == "rotation" || parent == "scale" || parent == "velocity";
+        if (!out.empty()) out += ' ';
+        if (axis && part.size() == 1 && part[0] >= '0' && part[0] <= '2') out += char('X' + part[0] - '0');
+        else out += part;
+        parent = part;
+        at = end;
+    }
+    return out;
+}
+
+std::string ago(int64_t milliseconds) {
+    using namespace std::chrono;
+    const auto seconds = (duration_cast<std::chrono::milliseconds>(system_clock::now().time_since_epoch()).count() - milliseconds) / 1000;
+    if (seconds < 60) return "just now";
+    if (seconds < 3600) return std::to_string(seconds / 60) + " min ago";
+    if (seconds < 86400) return std::to_string(seconds / 3600) + " h ago";
+    return std::to_string(seconds / 86400) + (seconds < 172800 ? " day ago" : " days ago");
+}
+
+std::string amount(size_t count, const char* one, const char* many) {
+    return std::to_string(count) + " " + (count == 1 ? one : many);
+}
+
+bool tab(const char* label, bool active) {
+    ImGui::PushStyleColor(ImGuiCol_Button, active ? ui::selected : ui::field);
+    ImGui::PushStyleColor(ImGuiCol_Text, active ? ui::violet : ui::ink);
+    const bool clicked = ImGui::SmallButton(label);
+    ImGui::PopStyleColor(2);
+    return clicked;
 }
 
 std::string labelOf(const json& change) {
@@ -77,10 +116,17 @@ void EditorApp::drawActivity() {
             ImGui::PushID(&change);
             if (ImGui::SmallButton("Show")) showEntities(json::array({change}));
             ImGui::SameLine();
-            ImGui::TextWrapped("%s   %s%s", change.value("reason", "").c_str(), change.value("id", "").c_str(),
-                               change.value("path", "").c_str());
-            ImGui::TextWrapped("Mine   %s      Disk   %s", valueOf(change, "current").c_str(),
-                               valueOf(change, "incoming").c_str());
+            const auto id = change.value("id", "");
+            const auto* e = scene().findByUuid(uuidOf(id));
+            ImGui::TextWrapped("%s   %s   (%s)", e ? e->name.c_str() : id.c_str(),
+                               fieldOf(change.value("path", "")).c_str(), change.value("reason", "").c_str());
+            ImGui::TextDisabled("Mine");
+            ImGui::SameLine();
+            ImGui::TextWrapped("%s", valueOf(change, "current").c_str());
+            ImGui::SameLine(0, 24);
+            ImGui::TextDisabled("Disk");
+            ImGui::SameLine();
+            ImGui::TextWrapped("%s", valueOf(change, "incoming").c_str());
             ImGui::PopID();
         }
         ImGui::EndChild();
@@ -97,9 +143,9 @@ void EditorApp::drawActivity() {
         return;
     }
 
-    if (ImGui::SmallButton(notesTab_ ? "Changes" : "Changes  *")) notesTab_ = false;
+    if (tab("Changes", !notesTab_)) notesTab_ = false;
     ImGui::SameLine();
-    if (ImGui::SmallButton(notesTab_ ? "Notes and locks  *" : "Notes and locks")) notesTab_ = true;
+    if (tab("Notes and locks", notesTab_)) notesTab_ = true;
     ImGui::SameLine();
     ImGui::TextDisabled("%s", currentScene_.filename().c_str());
 
@@ -107,7 +153,7 @@ void EditorApp::drawActivity() {
         auto* active = scene().find(selection_.active());
         const bool locked = selectedLocked();
         if (active) {
-            if (ImGui::SmallButton(locked ? "Unlock for agents" : "Lock for agents")) setSelectedLocks(!locked);
+            if (ImGui::Button(locked ? "Unlock for agents" : "Lock for agents")) setSelectedLocks(!locked);
             ImGui::SameLine();
             ImGui::Checkbox("At view center", &pinPosition_);
             ImGui::SameLine();
@@ -208,9 +254,11 @@ void EditorApp::drawActivity() {
             ImGui::EndPopup();
         }
         ImGui::SameLine();
-        const char* prefix = open ? "In progress" : undone ? "Undone" : task.value("automatic", false) ? "External" : "Agent";
-        if (ImGui::TreeNodeEx("##details", ImGuiTreeNodeFlags_SpanAvailWidth, "%s   %s    (%zu files, %zu entities)",
-                              prefix, task.at("title").get_ref<const std::string&>().c_str(), files.size(), entities.size())) {
+        const std::string when = open ? "in progress" : undone ? "undone" : ago(task.value("timestamp", int64_t{0}));
+        if (ImGui::TreeNodeEx("##details", ImGuiTreeNodeFlags_SpanAvailWidth, "%s    %s, %s, %s",
+                              task.at("title").get_ref<const std::string&>().c_str(), when.c_str(),
+                              amount(files.size(), "file", "files").c_str(),
+                              amount(entities.size(), "entity", "entities").c_str())) {
             for (const auto& file : files) {
                 const auto& large = task.at("nonRestorable");
                 const bool skipped = std::find(large.begin(), large.end(), file) != large.end();
@@ -236,8 +284,11 @@ void EditorApp::drawActivity() {
         for (const auto& copy : activity_.at("copies")) row(copy, true);
         const auto& tasks = activity_.at("tasks");
         for (auto it = tasks.rbegin(); it != tasks.rend(); ++it) row(*it, false);
-        if (tasks.empty() && activity_.at("active").is_null() && activity_.at("copies").empty())
-            ImGui::TextDisabled("Changes made outside the editor will appear here.");
+        if (tasks.empty() && activity_.at("active").is_null() && activity_.at("copies").empty()) {
+            ImGui::TextWrapped("Changes by AI agents and other programs appear here, and you can undo them.");
+            ImGui::TextDisabled("Start an agent such as Claude Code or Codex in the project folder. It reads AGENTS.md there.");
+            if (ImGui::SmallButton("Copy folder")) ImGui::SetClipboardText(project_.dir.c_str());
+        }
     } else ImGui::TextDisabled("History is unavailable.");
     ImGui::EndChild();
     if (!undo.empty()) {
