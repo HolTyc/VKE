@@ -567,11 +567,12 @@ struct Network::Impl {
         scene.destroyEntity(entity);
     }
 
-    // What is below a networked entity belongs to it.
-    static void detachParts(Entity& root) {
+    // The parts of a networked prefab follow its root, they are not networked
+    // themselves.
+    static void detachParts(Entity& root, uint64_t instance) {
         for (Entity* child : root.children()) {
-            child->remove<NetworkComponent>();
-            detachParts(*child);
+            if (const auto* link = child->get<PrefabLink>(); link && link->instance == instance) child->remove<NetworkComponent>();
+            detachParts(*child, instance);
         }
     }
 
@@ -591,7 +592,7 @@ struct Network::Impl {
                 return;
             }
             // The copy follows as a whole, and must not take over the view.
-            detachParts(*e);
+            detachParts(*e, o.uuid);
             e->remove<NetworkComponent>();
             forWhole(*e, [&](Entity& part) {
                 if (auto* camera = part.get<CameraComponent>()) camera->primary = false;
@@ -1149,7 +1150,7 @@ struct Network::Impl {
                 if (sceneComplete && !switching) missing.push_back(e.id());
                 return;
             }
-            if (!nc.placed) detachParts(e);
+            if (!nc.placed) detachParts(e, e.uuid());
             nc.netId = (uint32_t(myPeer) << 24) | (nextObjSerial++ & 0xFFFFFFu);
             nc.owner = myPeer;
             NetObject o;

@@ -46,7 +46,7 @@ if(BUILD_TESTING AND TARGET vke-editor)
         VKE_EDITOR_TEMPLATE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/VulkanEngine/editor/templates"
         VKE_NETGAME_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/netgame"
         VKE_PLAYER_DIR="${CMAKE_BINARY_DIR}/player")
-    foreach(suite IN ITEMS wire repeat replication faults udp exceptions)
+    foreach(suite IN ITEMS wire repeat replication faults authority udp exceptions)
         add_test(NAME network_${suite} COMMAND network-tests ${suite})
         set_tests_properties(network_${suite} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
     endforeach()

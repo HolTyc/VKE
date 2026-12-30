@@ -766,6 +766,10 @@ bool EditorGUI::drawComponentFields(Application& app, Entity& target, float labe
             changed = true;
             entity->add<AudioSourceComponent>();
         }
+        if (!entity->has<NetworkComponent>() && ImGui::MenuItem("Network")) {
+            changed = true;
+            entity->add<NetworkComponent>();
+        }
         if (scriptHost_ && scriptHost_->loaded()) {
             const auto classes = scriptHost_->classes();
             if (!classes.empty() && ImGui::BeginMenu("Script")) {

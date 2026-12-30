@@ -5,6 +5,7 @@
 #include "Lockstep.hpp"
 
 #include <vke/GameProcess.hpp>
+#include <vke/ProjectCheck.hpp>
 #include <vke/ScriptHost.hpp>
 
 #include <nlohmann/json.hpp>
@@ -184,6 +185,37 @@ void faults(const fs::path& dir) {
     }
 }
 
+// --------------------------------------------------------------------- check
+
+void authority(const fs::path& dir) {
+    const auto project = netgame(dir);
+    auto edit = [&](const char* file, const std::function<void(std::string&)>& change) {
+        std::string text, error;
+        vke::readFile(project / file, text);
+        change(text);
+        vke::writeFileAtomic(project / file, text, error);
+    };
+    auto warnings = [&] {
+        build(project);
+        const auto schema = vke::runGame(project, {{"mode", "schema"}, {"library", (project / ".vke/scripts.so").string()}});
+        std::set<std::string> found;
+        for (const auto& issue : vke::checkProject(project, schema.at("scripts"))) {
+            check(issue.at("severity") == "warning", "Only a warning, since the game still runs");
+            found.insert(issue.at("code").get<std::string>() + " " + issue.at("file").get<std::string>());
+        }
+        return found;
+    };
+    check(warnings().empty(), "A correct project");
+    edit("scenes/main.scene", [](std::string& text) { text.replace(text.find("\"network\": {},"), 14, ""); });
+    edit("prefabs/Robot.prefab", [](std::string& text) { text.insert(text.find("\"camera\""), "\"network\": {}, "); });
+    edit("scripts/Game.cpp", [](std::string& text) {
+        text.replace(text.find("own = mine()"), 12, "own = true");
+        for (size_t at; (at = text.find("if (mine())")) != std::string::npos;) text.erase(at, 11);
+    });
+    check(warnings() == std::set<std::string>{"network-part prefabs/Robot.prefab", "no-authority scripts/Game.cpp",
+                                            "not-networked scenes/main.scene"}, "Find what breaks ownership");
+}
+
 // ----------------------------------------------------------------------- udp
 
 // A real game, as people start it.
@@ -318,7 +350,7 @@ int main(int argc, char** argv) {
     }
     const std::string suite = argc > 1 ? argv[1] : "all";
     try {
-        for (auto [name, run] : {std::pair{"wire", wire}, {"repeat", repeat}, {"replication", replication}, {"faults", faults},
+        for (auto [name, run] : {std::pair{"wire", wire}, {"repeat", repeat}, {"replication", replication}, {"faults", faults}, {"authority", authority},
                                  {"udp", udp}, {"exceptions", exceptions}}) {
             if (suite != "all" && suite != name) continue;
             fs::create_directory(dir / name);
