@@ -3,6 +3,7 @@
 #include "Input.hpp"
 
 #include <glm/glm.hpp>
+#include <string>
 
 namespace vke {
 
@@ -21,7 +22,8 @@ public:
 
     GameRuntime(Application& app, ScriptHost& scripts) : app_(app), scripts_(scripts) {}
 
-    void start();
+    // `scene` is the project-relative file the app has just loaded.
+    void start(const std::string& scene);
     void update(float dt);
     void stop();
     int steps() const { return steps_; } // fixed steps since start()

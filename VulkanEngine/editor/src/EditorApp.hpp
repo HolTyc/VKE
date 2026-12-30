@@ -29,7 +29,10 @@ public:
     explicit EditorApp(const vke::AppConfig& config)
         : vke::Application(config), scripts_(this) {}
 
-    ~EditorApp() override { scripts_.unload(scene()); }
+    ~EditorApp() override {
+        scripts_.unload(scene());
+        vke::setTraceSink({});
+    }
     void setStartupProject(std::filesystem::path dir) { startupProject_ = std::move(dir); }
 
 protected:

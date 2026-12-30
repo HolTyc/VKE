@@ -30,7 +30,8 @@ json scriptSchema(const ScriptHost& host) {
             throw std::runtime_error(std::string("Duplicate script class ") + cls->name);
         ScriptSlot slot;
         slot.type = cls->name;
-        host.completeProps(slot);
+        if (!host.completeProps(slot))
+            throw std::runtime_error(std::string("The constructor of ") + cls->name + " failed");
         auto defaults = scriptValues(slot);
         json fields = json::object();
         for (size_t i = 0; i < cls->propCount; ++i) {

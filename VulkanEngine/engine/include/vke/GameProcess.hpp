@@ -8,6 +8,11 @@
 namespace vke {
 nlohmann::json runGame(const std::filesystem::path& project, nlohmann::json request,
                        double timeoutSeconds = 15);
+// Runs one test with a process for each of request["players"], all in step.
+// "delay" (milliseconds, one way) and "loss" (percent) apply to every packet.
+// A failure of one player ends the test for all.
+nlohmann::json runPlayers(const std::filesystem::path& project, nlohmann::json request,
+                          double timeoutSeconds = 15);
 namespace detail {
 // In the worker only. Sets up a shared crash record and returns the request.
 nlohmann::json openRun(const std::filesystem::path& scratch);

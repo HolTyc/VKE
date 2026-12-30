@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "entities": [
+    {"id": "0000000000000a01", "name": "Camera", "transform": {"position": [0, 2, 12]}, "camera": {}},
+    {"id": "0000000000000a02", "name": "Keys", "scripts": [{"type": "Keys"}]},
+    {"id": "0000000000000a03", "name": "Frame", "transform": {"position": [5, 0, 0], "scale": [2, 2, 2]}},
+    {"id": "0000000000000a04", "name": "Door", "parent": "0000000000000a03",
+      "transform": {"position": [0, 1, 0]},
+      "network": {},
+      "scripts": [{"type": "Door"}]
+    },
+    {"id": "0000000000000a05", "name": "Gem", "transform": {"position": [-2, 0, 0]}, "network": {}},
+    {"id": "0000000000000a06", "name": "Gem", "transform": {"position": [-4, 0, 0]}, "network": {}}
+  ]
+}

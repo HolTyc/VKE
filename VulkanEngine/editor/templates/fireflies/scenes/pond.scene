@@ -1,0 +1,114 @@
+{
+  "version": 2,
+  "entities": [
+    {"id": "000000000000f10d", "name": "Camera",
+      "camera": {"primary": true, "orthoSize": 5}
+    },
+    {"id": "000000000000f10e", "name": "Water",
+      "transform": {"position": [0, 0, 0], "scale": [17.8, 10.0125, 1]},
+      "sprite": {"texture": "assets/pond.png", "layer": -20}
+    },
+    {"id": "000000000000f10f", "name": "Lily",
+      "transform": {"position": [-6.6, 3.1, 0], "rotation": [0, 0, 15], "scale": [2.2, 2.2, 1]},
+      "sprite": {"texture": "assets/lily.png", "layer": -6}
+    },
+    {"id": "000000000000f110", "name": "Lily",
+      "transform": {"position": [-5.0, 3.75, 0], "rotation": [0, 0, 80], "scale": [1.4, 1.4, 1]},
+      "sprite": {"texture": "assets/lily2.png", "layer": -7}
+    },
+    {"id": "000000000000f111", "name": "Lotus",
+      "transform": {"position": [-6.95, 3.3, 0], "rotation": [0, 0, 10], "scale": [0.95, 0.95, 1]},
+      "sprite": {"texture": "assets/flower.png", "layer": -5}
+    },
+    {"id": "000000000000f112", "name": "Lily",
+      "transform": {"position": [6.7, -1.9, 0], "rotation": [0, 0, 200], "scale": [2, 2, 1]},
+      "sprite": {"texture": "assets/lily2.png", "layer": -6}
+    },
+    {"id": "000000000000f113", "name": "Lily",
+      "transform": {"position": [7.7, -0.7, 0], "rotation": [0, 0, 120], "scale": [1.3, 1.3, 1]},
+      "sprite": {"texture": "assets/lily.png", "layer": -7}
+    },
+    {"id": "000000000000f114", "name": "Lotus",
+      "transform": {"position": [7.0, -1.7, 0], "rotation": [0, 0, 40], "scale": [0.8, 0.8, 1]},
+      "sprite": {"texture": "assets/flower.png", "layer": -5}
+    },
+    {"id": "000000000000f115", "name": "Lily",
+      "transform": {"position": [-7.6, -1.3, 0], "rotation": [0, 0, 260], "scale": [1.5, 1.5, 1]},
+      "sprite": {"texture": "assets/lily.png", "layer": -6}
+    },
+    {"id": "000000000000f116", "name": "Lily",
+      "transform": {"position": [1.1, -3.8, 0], "rotation": [0, 0, 310], "scale": [1.7, 1.7, 1]},
+      "sprite": {"texture": "assets/lily2.png", "layer": -6}
+    },
+    {"id": "000000000000f117", "name": "Rock",
+      "transform": {"position": [0, 0.2, 0], "scale": [2.1, 1.68, 1]},
+      "sprite": {"texture": "assets/rock.png", "layer": 1},
+      "collider": {"shape": "sphere", "radius": 0.36, "friction": 0}
+    },
+    {"id": "000000000000f118", "name": "Rock",
+      "transform": {"position": [-5.6, -2.9, 0], "rotation": [0, 0, 170], "scale": [1.5, 1.2, 1]},
+      "sprite": {"texture": "assets/rock.png", "layer": 1},
+      "collider": {"shape": "sphere", "radius": 0.36, "friction": 0}
+    },
+    {"id": "000000000000f119", "name": "Rock",
+      "transform": {"position": [2.7, 2.9, 0], "rotation": [0, 0, 20], "scale": [1.6, 1.28, 1]},
+      "sprite": {"texture": "assets/rock.png", "layer": 1},
+      "collider": {"shape": "sphere", "radius": 0.36, "friction": 0}
+    },
+    {"id": "000000000000f101", "name": "Shore",
+      "collider": {"size": [20, 1, 1], "offset": [0, 5.4, 0], "friction": 0}
+    },
+    {"id": "000000000000f102", "name": "Shore",
+      "collider": {"size": [20, 1, 1], "offset": [0, -5.4, 0], "friction": 0}
+    },
+    {"id": "000000000000f103", "name": "Shore",
+      "collider": {"size": [1, 12, 1], "offset": [-9.2, 0, 0], "friction": 0}
+    },
+    {"id": "000000000000f104", "name": "Shore",
+      "collider": {"size": [1, 12, 1], "offset": [9.2, 0, 0], "friction": 0}
+    },
+    {"id": "000000000000f105", "name": "Chip 0",
+      "ui": {"kind": "image", "texture": "assets/chip.png", "anchor": [0.5, 0], "offset": [-255, 16], "size": [150, 60], "visible": false}
+    },
+    {"id": "000000000000f106", "name": "Score 0",
+      "ui": {"text": "", "anchor": [0.5, 0], "offset": [-255, 16], "size": [130, 60], "fontSize": 24, "order": 1, "visible": false, "color": [0.56, 0.92, 0.42, 1]}
+    },
+    {"id": "000000000000f107", "name": "Chip 1",
+      "ui": {"kind": "image", "texture": "assets/chip.png", "anchor": [0.5, 0], "offset": [-85, 16], "size": [150, 60], "visible": false}
+    },
+    {"id": "000000000000f108", "name": "Score 1",
+      "ui": {"text": "", "anchor": [0.5, 0], "offset": [-85, 16], "size": [130, 60], "fontSize": 24, "order": 1, "visible": false, "color": [1, 0.64, 0.28, 1]}
+    },
+    {"id": "000000000000f109", "name": "Chip 2",
+      "ui": {"kind": "image", "texture": "assets/chip.png", "anchor": [0.5, 0], "offset": [85, 16], "size": [150, 60], "visible": false}
+    },
+    {"id": "000000000000f10a", "name": "Score 2",
+      "ui": {"text": "", "anchor": [0.5, 0], "offset": [85, 16], "size": [130, 60], "fontSize": 24, "order": 1, "visible": false, "color": [0.46, 0.78, 1, 1]}
+    },
+    {"id": "000000000000f10b", "name": "Chip 3",
+      "ui": {"kind": "image", "texture": "assets/chip.png", "anchor": [0.5, 0], "offset": [255, 16], "size": [150, 60], "visible": false}
+    },
+    {"id": "000000000000f10c", "name": "Score 3",
+      "ui": {"text": "", "anchor": [0.5, 0], "offset": [255, 16], "size": [130, 60], "fontSize": 24, "order": 1, "visible": false, "color": [1, 0.6, 0.82, 1]}
+    },
+    {"id": "000000000000f11a", "name": "Clock",
+      "ui": {"text": "1:00", "anchor": [0.985, 0.02], "size": [130, 60], "fontSize": 40}
+    },
+    {"id": "000000000000f11b", "name": "Hint",
+      "ui": {"text": "", "anchor": [0.5, 0.97], "size": [800, 40], "fontSize": 26, "color": [1, 0.9, 0.56, 1]}
+    },
+    {"id": "000000000000f11c", "name": "Panel",
+      "ui": {"kind": "image", "texture": "assets/panel.png", "anchor": [0.5, 0.45], "size": [640, 300], "order": 2, "visible": false}
+    },
+    {"id": "000000000000f11d", "name": "Winner",
+      "ui": {"text": "", "anchor": [0.5, 0.42], "size": [560, 100], "fontSize": 76, "order": 3, "visible": false}
+    },
+    {"id": "000000000000f11e", "name": "Again",
+      "ui": {"text": "Press R to play again", "anchor": [0.5, 0.56], "size": [560, 40], "fontSize": 26, "order": 3, "visible": false, "color": [0.74, 0.88, 0.86, 1]}
+    },
+    {"id": "000000000000f11f", "name": "Pond",
+      "network": {},
+      "scripts": [{"type": "Pond", "props": {"length": 60.0, "fireflies": 6}}]
+    }
+  ]
+}

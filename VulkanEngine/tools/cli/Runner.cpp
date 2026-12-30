@@ -1,4 +1,5 @@
 // Disposable process for all operations that load native project code.
+#include "Lockstep.hpp"
 #include "Project.hpp"
 #include "Pictures.hpp"
 #include "SceneJson.hpp"
@@ -58,7 +59,12 @@ private:
 class Game final : public Application, public detail::TestDriver {
 public:
     Game(const AppConfig& config, const Project& project, const json& request)
-        : Application(config), project_(project), request_(request) {}
+        : Application(config), project_(project), request_(request) {
+        // Players of a test are connected through the descriptor runPlayers passes on.
+        auto transport = std::make_unique<net::LockstepTransport>(player(), players() > 1 ? 3 : -1);
+        transport_ = transport.get();
+        network().setTransport(std::move(transport));
+    }
     ~Game() override {
         setTraceSink({});
         renderer().waitIdle();
@@ -69,11 +75,13 @@ public:
     Application& app() override { return *this; }
     Scene& scene() override { return Application::scene(); }
     Input& input() override { return Application::input(); }
+    Network& network() override { return Application::network(); }
     int player() const override { return request_.value("player", 0); }
+    int players() const { return request_.value("players", 1); }
     float time() const override { return ticks_ / 60.f; }
     void disconnect(bool announce) override {
-        if (!announce) throw std::runtime_error("Silent disconnect requires simulated peers");
-        network().disconnect();
+        if (announce) network().disconnect();
+        else transport_->cut();
     }
 
     void onStart() override {
@@ -96,6 +104,7 @@ public:
         if (!library.empty() && !scripts_.loadLibrary(library, error)) throw std::runtime_error(error);
         setTraceSink([this](std::string_view kind, std::string_view message, const Entity* actor, const Entity* other) {
             if (actor && actor->name == "__CaptureCamera") return;
+            if (kind == "error" && scriptError_.empty()) scriptError_ = message;
             if (events_.size() == 50000) {
                 warnings_.push_back("Event limit reached (50000)");
                 events_.push_back({{"kind", "truncated"}, {"time", time()}});
@@ -133,8 +142,14 @@ public:
             // Exercise constructors of classes without a scene attachment too.
             (void)scriptSchema(scripts_);
         }
-        runtime_.start();
+        runtime_.start(local.generic_string());
         playing_ = true;
+        checkScripts();
+    }
+    // An exception stops only one script in a game, but the whole playtest. The
+    // editor's trial looks for what the editor would not survive.
+    void checkScripts() const {
+        if (!scriptError_.empty() && request_.at("mode") != "probe") throw std::runtime_error(scriptError_);
     }
 
     void set(const std::string& key, float value, bool pulse) override {
@@ -176,18 +191,31 @@ public:
     void run(float seconds) override {
         if (!playing_) load({});
         const int steps = tick(seconds);
-        for (int i = 0; i < steps; ++i) {
-            ++ticks_;
-            detail::workerTime(time());
-            if (!step(GameRuntime::fixedStep, false)) throw std::runtime_error("Game closed during playtest");
-            for (const auto& key : pulses_) held_.erase(key);
-            pulses_.clear();
-        }
+        for (int i = 0; i < steps; ++i) advance(false);
     }
+    // One step together with the other players. False once all of them are done.
+    bool advance(bool ended) {
+        const auto answer = transport_->step(ended);
+        if (answer == net::Frame::Failed) throw std::runtime_error("Stopped because another player failed");
+        if (answer == net::Frame::Done) return false;
+        ++ticks_;
+        detail::workerTime(time());
+        if (!step(GameRuntime::fixedStep, false)) throw std::runtime_error("Game closed during playtest");
+        checkScripts();
+        for (const auto& key : pulses_) held_.erase(key);
+        pulses_.clear();
+        return true;
+    }
+    // Goes on playing until the test has ended for everyone.
+    void waitForOthers() {
+        while (advance(true)) {}
+    }
+    void failed(const std::string& why) { transport_->fail(why); }
     void shot(const std::string& name) override {
         if (name.empty() || fs::path(name).has_parent_path() || name == "." || name == "..")
             throw std::runtime_error("Shot name should be a filename");
-        const auto stem = fs::path(name).stem().string();
+        auto stem = fs::path(name).stem().string();
+        if (players() > 1) stem += "-player" + std::to_string(player());
         fs::path out = project_.dir / ".vke/shots" / (stem + ".png");
         if (request_.contains("out") && request_.at("mode") == "shot") out = request_.at("out").get<std::string>();
         const std::string view = request_.value("view", "");
@@ -257,15 +285,18 @@ private:
     GameRuntime runtime_{*this, scripts_};
     int ticks_ = 0;
     bool playing_ = false;
+    net::LockstepTransport* transport_ = nullptr; // owned by the network
     std::map<std::string, float> held_;
     std::set<std::string> pulses_;
+    std::string scriptError_;
     json events_ = json::array(), shots_ = json::array(), warnings_ = json::array();
 };
 
 json execute(const json& request) {
     const fs::path root = request.at("project").get<std::string>();
     const auto mode = request.at("mode").get<std::string>();
-    setSeed(request.value("seed", 1u));
+    // Players need their own ids and random numbers.
+    setSeed(request.value("seed", 1u) + (uint64_t(request.value("player", 0)) << 32));
     std::string error;
     if (mode == "schema") {
         ScriptHost host;
@@ -301,10 +332,12 @@ json execute(const json& request) {
             auto* test = tests->cases.at(request.at("name").get<std::string>());
             detail::ScriptCall context(test->name, "test", nullptr, test->file, test->line);
             test->invoke(game);
+            game.waitForOthers();
         } else if (mode == "play" || mode == "shot") game.play();
         else throw std::runtime_error("Unknown game operation");
     } catch (const std::exception& e) {
         error = e.what();
+        game.failed(error);
         if (mode == "test") {
             try { game.shot("failure-" + request.at("name").get<std::string>()); }
             catch (const std::exception& shot) { error += std::string(" (capture failed: ") + shot.what() + ")"; }

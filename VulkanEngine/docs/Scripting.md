@@ -212,6 +212,7 @@ These helpers are available inside every `vke::Script`:
 | `physics()` | Gravity and the simulation. |
 | `audio()` | `audio().play("assets/hit.wav", volume, pitch)` plays a sound once. |
 | `spawn(prefab, position)` | Adds an instance of a prefab. Returns null if it cannot be read. |
+| `mine()`, `request(entity, text)` | Multiplayer: who decides, and asking them. See [topics/multiplayer.md](topics/multiplayer.md). |
 | `drawText(text, at, size, color)` | Shows text for one frame. `at` runs from `{0, 0}` (top left) to `{1, 1}`. |
 | `keyDown(code)` | True while a key is held. Include `<vke/Keys.hpp>` for key names. |
 | `mouseButtonDown(code)` | True while a mouse button is held. Include `<vke/Keys.hpp>` for mouse names. |
@@ -454,6 +455,7 @@ KeyboardMover: speed(float) turnSpeed(float)
 - Only list simple member variables in `VKE_PROPERTY(...)`.
 - Multiple scripts can be attached to the same entity.
 - Scripts run only in Play mode. Inspector editing works in Edit mode because instances still exist.
+- An exception from a hook stops that script until the next Play. The Console names the script, the hook and the entity.
 - Stop restores the pre-play snapshot, so runtime script changes are not kept.
 - `.vke/` contains generated script libraries and should stay out of version control.
 

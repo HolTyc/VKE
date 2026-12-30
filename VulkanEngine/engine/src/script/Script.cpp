@@ -37,10 +37,27 @@ Entity* Script::spawn(const std::string& prefab, const glm::vec3& position) cons
     Entity* e = scene_->find(io.instantiate(prefab, error));
     if (e) e->transform().position = position;
     else warn("Cannot spawn " + prefab + ": " + error);
+    // Known before the scripts of the prefab start.
+    if (auto* shared = e ? e->get<NetworkComponent>() : nullptr) shared->owner = network().peerId();
     return e;
 }
 
-bool Script::loadScene(const std::string& path) const { return app_->loadScene(path); }
+bool Script::loadScene(const std::string& path) const {
+    if (network().inSession() && !network().isHost()) {
+        warn("Only the host can change the scene of a session. " + entity_->name + " asked for " + path + ".");
+        return false;
+    }
+    return app_->loadScene(path);
+}
+
+bool Script::mine() const {
+    for (const Entity* e = entity_; e; e = e->parent())
+        if (const auto* shared = e->get<NetworkComponent>()) return !shared->remote;
+    return true;
+}
+
+void Script::request(Entity& target, const std::string& what) const { network().request(target, what); }
+
 Session& Script::session() const { return app_->session(); }
 
 void Script::drawText(const std::string& text, glm::vec2 at, float size, const glm::vec4& color) const {

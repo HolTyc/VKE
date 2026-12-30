@@ -55,7 +55,7 @@ void followTargets(Scene& scene, float dt) {
 
 } // namespace
 
-void GameRuntime::start() {
+void GameRuntime::start(const std::string& scene) {
     remaining_ = 0;
     steps_ = 0;
     app_.physics().reset();
@@ -69,6 +69,7 @@ void GameRuntime::start() {
                          {"previous", {"Up", "Left", "PadUp", "PadLeft", "LeftStickUp", "LeftStickLeft"}, {}},
                          {"accept", {"Enter", "Space", "PadA"}, {}},
                          {"click", {"MouseLeft"}, {}}});
+    app_.network().sceneLoaded(app_.scene(), scene);
     scripts_.start(app_.scene());
 }
 
@@ -93,6 +94,11 @@ void GameRuntime::pollButtons() {
 void GameRuntime::update(float dt) {
     Scene& scene = app_.scene();
     Physics& physics = app_.physics();
+    // The host of a multiplayer session decides about the scene.
+    if (const std::string file = app_.network().takeScene(); !file.empty() && !app_.loadScene(file))
+        app_.network().sceneLoaded(scene, file);
+    for (const auto& request : app_.network().takeRequests())
+        if (Entity* target = scene.findByUuid(request.entity)) scripts_.request(*target, request.player, request.what);
     pollButtons();
     scene.forEach<SpriteAnimationComponent>([dt](Entity&, SpriteAnimationComponent& animation) {
         animation.advance(dt);
@@ -138,10 +144,14 @@ void GameRuntime::switchScene() {
     app_.input().reset();
     scripts_.instantiate(app_.scene());
     trace("scene", file);
+    app_.network().clearCallbacks();
+    app_.network().sceneLoaded(app_.scene(), file);
     scripts_.start(app_.scene());
 }
 
 void GameRuntime::stop() {
+    app_.network().disconnect();
+    app_.network().clearCallbacks(); // they belong to scripts
     app_.audio().stopAll(app_.scene());
     app_.physics().reset();
     app_.pendingScene_.clear();
@@ -152,12 +162,8 @@ void GameRuntime::stop() {
     renderer.ambientLight = before_.ambientLight;
     renderer.postProcessStrength = before_.postStrength;
     renderer.portalDepth = before_.portalDepth;
-    // Functions from a script library must not outlive it.
+    // A function from a script library must not outlive it.
     app_.input().source = before_.inputSource;
-    auto& network = app_.network();
-    network.onMessage = {};
-    network.onPeerJoined = network.onPeerLeft = {};
-    network.onConnected = network.onDisconnected = {};
 }
 
 void GameRuntime::dispatchContacts() {

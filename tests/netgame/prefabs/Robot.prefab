@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "entities": [
+    {"id": "0000000000000c01", "name": "Robot",
+      "meshRenderer": {"mesh": "primitive:cube"},
+      "rigidBody": {"gravityScale": 0},
+      "collider": {},
+      "network": {},
+      "scripts": [{"type": "Robot"}]
+    },
+    {"id": "0000000000000c02", "name": "Head", "parent": "0000000000000c01",
+      "transform": {"position": [0, 1, 0]},
+      "camera": {"primary": true},
+      "scripts": [{"type": "Head"}]
+    }
+  ]
+}

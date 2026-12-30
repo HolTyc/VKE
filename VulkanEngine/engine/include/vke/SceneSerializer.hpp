@@ -68,8 +68,9 @@ public:
     std::string copy(const std::vector<uint32_t>& ids) const;
     // Adds copied entities with new ids and returns the top-level ones.
     // References and parents inside the copy point to the new entities, other
-    // ones stay as they are.
-    std::vector<uint32_t> paste(const std::string& json, std::string& error);
+    // ones stay as they are. `keepIds` is for the same entities on another
+    // computer.
+    std::vector<uint32_t> paste(const std::string& json, std::string& error, bool keepIds = false);
 
     // ---- prefabs -------------------------------------------------------------
     // Paths are relative to the project (Renderer3D::setAssetRoot).
