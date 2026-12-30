@@ -23,8 +23,11 @@ if(BUILD_TESTING AND TARGET vke-editor)
 
     add_executable(world-tests tests/World.cpp)
     target_compile_features(world-tests PRIVATE cxx_std_20)
+    target_include_directories(world-tests PRIVATE VulkanEngine/engine/src)
+    target_compile_definitions(world-tests PRIVATE
+        VKE_TEST_MODEL="${CMAKE_CURRENT_SOURCE_DIR}/VulkanEngine/projects/shooter/assets/models/kaykit/Knight.glb")
     target_link_libraries(world-tests PRIVATE vke-core)
-    foreach(suite IN ITEMS callbacks)
+    foreach(suite IN ITEMS callbacks shapes characters)
         add_test(NAME world_${suite} COMMAND world-tests ${suite})
     endforeach()
 

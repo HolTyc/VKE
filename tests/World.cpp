@@ -2,17 +2,24 @@
 // without a window or GPU.
 #include "Check.hpp"
 
+#include "scene/Shapes.hpp"
+
+#include <vke/File.hpp>
 #include <vke/Physics.hpp>
 #include <vke/Portal.hpp>
 #include <vke/Scene.hpp>
 #include <vke/ScriptHost.hpp>
 
+#include <chrono>
 #include <cmath>
 #include <functional>
+#include <random>
 #include <string>
+#include <unistd.h>
 
 using namespace vke;
 using glm::vec3;
+namespace fs = std::filesystem;
 
 namespace {
 constexpr float step = 1.f / 60;
@@ -38,6 +45,45 @@ struct World {
 };
 RigidBodyComponent& rb(Entity& e) { return *e.get<RigidBodyComponent>(); }
 bool near(float a, float b, float tolerance = .02f) { return std::abs(a - b) <= tolerance; }
+
+fs::path scratch;
+
+// A level mesh written as a model file.
+struct Model {
+    std::string vertices, faces;
+    int count = 0;
+    void quad(vec3 a, vec3 b, vec3 c, vec3 d) {
+        for (const vec3& p : {a, b, c, d})
+            vertices += "v " + std::to_string(p.x) + " " + std::to_string(p.y) + " " + std::to_string(p.z) + "\n";
+        const auto n = [&](int i) { return " " + std::to_string(count + i); };
+        faces += "f" + n(1) + n(2) + n(3) + "\nf" + n(1) + n(3) + n(4) + "\n";
+        count += 4;
+    }
+    std::string save(const std::string& name) const {
+        std::string error;
+        check(writeFileAtomic(scratch / name, vertices + faces, error), "Write a model");
+        return "model:" + name;
+    }
+};
+Entity& level(World& w, const std::string& model) {
+    w.scene.assetRoot = scratch;
+    auto& e = w.scene.createEntity("Level");
+    auto& c = e.add<ColliderComponent>();
+    c.shape = ColliderComponent::Shape::Mesh;
+    c.mesh = model;
+    return e;
+}
+Entity& walker(World& w, vec3 position, float radius = .4f, float height = 1.8f) {
+    auto& e = w.scene.createEntity("Walker");
+    e.transform().position = position;
+    auto& c = e.add<ColliderComponent>();
+    c.shape = ColliderComponent::Shape::Capsule;
+    c.radius = radius;
+    c.height = height;
+    e.add<RigidBodyComponent>();
+    e.add<CharacterComponent>();
+    return e;
+}
 
 // ------------------------------------------------------------------ callbacks
 
@@ -123,12 +169,487 @@ void callbacks() {
         });
     }
 }
+// --------------------------------------------------------------------- shapes
+
+// Distances against a dense sampling of both sides.
+void distances() {
+    using namespace shapes;
+    std::mt19937 random(4);
+    auto number = [&](float lo, float hi) { return lo + (hi - lo) * float(random() % 100001) / 100000; };
+    auto point = [&](float size) { return vec3(number(-size, size), number(-size, size), number(-size, size)); };
+    auto round = [&] {
+        Shape s;
+        s.kind = Shape::Kind::Round;
+        s.center = point(1.5f);
+        s.spine = random() % 4 ? point(.8f) : vec3(0);
+        s.radius = number(.1f, .5f);
+        return s;
+    };
+    float worst = 0, late = 0, early = 0;
+    int touched = 0, rays = 0;
+    for (int n = 0; n < 6000; ++n) {
+        const Shape a = round();
+        Shape b;
+        if (n % 3 == 0) b = round();
+        else if (n % 3 == 1) b = triangle(point(1.5f), point(1.5f), point(1.5f));
+        else {
+            Transform t;
+            t.position = point(1);
+            t.rotation = point(180);
+            b = boxAround(t.matrix(), -glm::abs(point(1)) - .05f, vec3(.3f));
+        }
+        const float real = separation(a, b).distance;
+        // The nearest of many balls along the spine, each checked by itself.
+        float sampled = 1e9f;
+        for (int i = 0; i <= 200; ++i) {
+            Shape ball = a;
+            ball.center += a.spine * (i * .01f - 1);
+            ball.spine = vec3(0);
+            sampled = std::min(sampled, separation(ball, b).distance);
+        }
+        if (real > -a.radius + .02f) worst = std::max(worst, std::abs(real - sampled));
+
+        // Moving until contact, and no further.
+        const vec3 velocity = point(6);
+        const Hit hit = sweep(a, b, velocity, 1);
+        Shape moved = a;
+        float first = 2;
+        for (int i = 0; i <= 500 && first > 1; ++i) {
+            moved.center = a.center + velocity * (i * .002f);
+            if (separation(moved, b).distance < -.02f) first = i * .002f;
+        }
+        if (first <= 1 && !hit.found) ++late;
+        if (hit.found && hit.time > 0) {
+            ++touched;
+            moved.center = a.center + velocity * hit.time;
+            early = std::max(early, std::abs(separation(moved, b).distance + rest));
+        }
+
+        // A thin ray against a small ball flying the same way.
+        const vec3 from = point(4), way = glm::normalize(point(1) - from);
+        Shape grain;
+        grain.kind = Shape::Kind::Round;
+        grain.center = from;
+        grain.radius = .02f;
+        if (separation(grain, b).distance < .01f) continue;
+        float at = 0;
+        vec3 normal;
+        const Hit slow = sweep(grain, b, way, 8);
+        if (raycast(b, from, way, false, at, normal) && at < 8) {
+            ++rays;
+            worst = std::max(worst, slow.found ? 0.f : 1.f);
+            check(glm::dot(normal, way) < 0 && near(glm::length(normal), 1, 1e-3f), "A ray hits the outside");
+            check(std::abs(separation([&] { Shape s = grain; s.center = from + way * at; return s; }(), b).distance + grain.radius) < .001f,
+                  "where the surface is");
+        }
+    }
+    check(worst < .01f, "Distances between round shapes, boxes and triangles");
+    check(late == 0 && early < .001f && touched > 500 && rays > 500, "Sweeps stop at contact");
+
+    // A box against a triangle, compared with a box that is almost flat.
+    for (int n = 0; n < 2000; ++n) {
+        Transform t;
+        t.position = point(1.5f);
+        t.rotation = point(180);
+        const Shape box = boxAround(t.matrix(), vec3(-.4f), vec3(.4f));
+        const float y = number(-1, 1);
+        const Shape one = triangle({-1, y, -1}, {-1, y, 1}, {1, y, 1}), two = triangle({-1, y, -1}, {1, y, 1}, {1, y, -1});
+        Shape plate;
+        plate.center = {0, y, 0};
+        plate.half = {1, 1e-4f, 1};
+        const vec3 velocity = point(4);
+        const Hit a = sweep(box, one, velocity, 1), b = sweep(box, two, velocity, 1), c = sweep(box, plate, velocity, 1);
+        const float both = std::min(a.found ? a.time : 9, b.found ? b.time : 9);
+        check((a.found || b.found) == c.found || both > .98f || (c.found && c.time > .98f) || separation(box, plate).distance > -.02f,
+              "Boxes meet triangles");
+        if (c.found && both < 9 && c.time > 0 && both > 0) check(near(both, c.time, .01f), "at the right time");
+    }
+}
+
+void meshes() {
+    Model m;
+    for (int x = -8; x < 8; ++x)
+        for (int z = -8; z < 8; ++z) m.quad({x, 0, z}, {x, 0, z + 1}, {x + 1, 0, z + 1}, {x + 1, 0, z});
+    const auto file = m.save("floor.obj");
+    for (const auto shape : {ColliderComponent::Shape::Box, ColliderComponent::Shape::Sphere, ColliderComponent::Shape::Capsule}) {
+        for (const float speed : {3.f, 30.f}) {
+            World w;
+            level(w, file);
+            auto& e = w.scene.createEntity("Body");
+            e.transform().position = {-7, 3, .37f};
+            auto& c = e.add<ColliderComponent>();
+            c.shape = shape;
+            c.height = 1;
+            c.radius = shape == ColliderComponent::Shape::Capsule ? .3f : .5f;
+            c.friction = 0;
+            auto& body = e.add<RigidBodyComponent>();
+            int enter = 0;
+            w.run(2, [&] { for (auto& event : w.physics.events()) enter += event.type == ContactEvent::Type::CollisionEnter; });
+            check(near(e.transform().position.y, .5f, .01f) && body.grounded && enter == 1, "Land on a mesh, with one event");
+            float high = 0;
+            w.run(13 / speed, [&] {
+                body.velocity.x = speed;
+                high = std::max(high, std::abs(e.transform().position.y - .5f));
+            });
+            check(near(e.transform().position.x, 6, .6f) && high < .01f, "Slide over its triangles without a bump");
+            check(w.scene.findByUuid(body.ground)->name == "Level" && near(body.groundNormal.y, 1, .001f), "Know the ground");
+        }
+    }
+    {
+        // Turned, stretched and moved, for rays and bodies.
+        World w;
+        auto& e = level(w, file);
+        e.transform().position = {3, 5, 0};
+        e.transform().rotation = {0, 30, 90}; // a wall that faces along -X, turned
+        e.transform().scale = {1, 2, -.5f};
+        const auto hit = Physics::raycast(w.scene, {-10, 5, 0}, {1, 0, 0}, 50);
+        check(hit && near(hit.distance, 13, .01f) && near(hit.normal.x, -std::cos(glm::radians(30.f)), .001f), "Rays hit meshes");
+        check(!Physics::raycast(w.scene, {-10, 5, 5}, {1, 0, 0}, 50), "only where they are");
+        w.physics.gravity = vec3(0);
+        e.transform().rotation.y = 0;
+        auto& ball = w.block("Ball", {-10, 5, 0}, vec3(1));
+        ball.get<ColliderComponent>()->shape = ColliderComponent::Shape::Sphere;
+        ball.add<RigidBodyComponent>().velocity.x = 900;
+        w.run(.1f);
+        check(ball.transform().position.x < 3, "Fast bodies stop at a mesh");
+        e.get<ColliderComponent>()->mesh = "model:nothing.obj";
+        check(!Physics::raycast(w.scene, {-10, 5, 0}, {1, 0, 0}, 50, &ball), "A missing mesh is not there");
+    }
+    std::string error;
+    const auto knight = loadCollisionMesh(fs::path(VKE_TEST_MODEL), error);
+    check(knight && knight->triangles() > 1000 && knight->tree().bounds().size().y > 1, "Read a .glb file");
+    check(loadCollisionMesh(fs::path(VKE_TEST_MODEL), error) == knight, "once");
+}
+
+void shapesSuite() {
+    distances();
+    meshes();
+}
+
+// ----------------------------------------------------------------- characters
+
+float height(World& w, vec3 at, const Entity* ignore) {
+    const auto hit = Physics::raycast(w.scene, {at.x, 50, at.z}, {0, -1, 0}, 100, ignore);
+    return hit ? hit.point.y : -100;
+}
+
+// Stairs up to a platform, made of boxes or triangles.
+void stairs(World& w, bool mesh, float rise, float run, int steps) {
+    if (!mesh) {
+        w.block("Floor", {0, -.5f, 0}, {40, 1, 8});
+        for (int i = 0; i < steps; ++i)
+            w.block("Step", {2 + run * (i + .5f), rise * (i + 1) * .5f, 0}, {run, rise * (i + 1), 8});
+        w.block("Top", {2 + run * steps + 10, rise * steps * .5f, 0}, {20, rise * steps, 8});
+        return;
+    }
+    Model m;
+    m.quad({-20, 0, -4}, {-20, 0, 4}, {2, 0, 4}, {2, 0, -4});
+    for (int i = 0; i <= steps; ++i) {
+        const float x = 2 + run * i, y = rise * i, end = i == steps ? x + 20 : x + run;
+        if (i) m.quad({x, y - rise, -4}, {x, y - rise, 4}, {x, y, 4}, {x, y, -4});
+        if (i) m.quad({x, y, -4}, {x, y, 4}, {end, y, 4}, {end, y, -4});
+        else m.quad({x - 1, 0, -4}, {x - 1, 0, 4}, {end, 0, 4}, {end, 0, -4});
+    }
+    level(w, m.save("stairs.obj"));
+}
+
+void climbing() {
+    for (const bool mesh : {false, true})
+        for (const float radius : {.25f, .4f, .5f})
+            for (const float speed : {.5f, 2.f, 5.f, 12.f, 30.f}) {
+                World w;
+                stairs(w, mesh, .2f, .3f, 10);
+                auto& e = walker(w, {0, 1, 0}, radius);
+                w.run(.5f);
+                int air = 0, frames = 0;
+                float low = 0, back = 0, last = -9;
+                auto go = [&](float direction, float until) {
+                    for (int i = 0; i < 60 * 30 && direction * (until - e.transform().position.x) > 0; ++i) {
+                        rb(e).velocity.x = speed * direction;
+                        w.physics.step(w.scene, step);
+                        ++frames;
+                        air += !rb(e).grounded;
+                        const vec3 p = e.transform().position;
+                        low = std::min(low, p.y - .9f - height(w, p, &e));
+                        if (direction > 0) back = std::min(back, p.y - last), last = p.y;
+                    }
+                };
+                go(1, 7);
+                const vec3 top = e.transform().position;
+                check(top.x >= 7 && near(top.y, 2.9f, .01f) && rb(e).grounded, "Walk up stairs");
+                check(frames < 7.5f / speed * 60 + 20, "without losing time");
+                check(back > -.01f, "and never down on the way up");
+                go(-1, 0);
+                check(near(e.transform().position.y, .9f, .01f) && air == 0 && low > -.01f, "and down, always on the ground");
+            }
+    {
+        World w;
+        stairs(w, false, .5f, .3f, 3);
+        auto& e = walker(w, {0, 1, 0});
+        w.run(4, [&] { rb(e).velocity.x = 3; });
+        check(near(e.transform().position.x, 1.6f, .02f) && near(e.transform().position.y, .9f, .01f), "Not up a step that is too high");
+    }
+    {
+        // Onto a step under a ceiling that is too low, and under one that is not.
+        for (const bool room : {false, true}) {
+            World w;
+            stairs(w, false, .3f, 5, 1);
+            w.block("Ceiling", {5, (room ? 2.2f : 2.0f) + .5f, 0}, {4, 1, 8});
+            auto& e = walker(w, {0, 1, 0});
+            w.run(3, [&] { rb(e).velocity.x = 3; });
+            const vec3 p = e.transform().position;
+            check(room ? p.x > 6 : p.x < 3.1f && p.y < 1.3f, "Only where there is room above");
+        }
+    }
+}
+
+void slopes() {
+    for (const bool mesh : {false, true})
+        for (const float angle : {20.f, 40.f, 55.f, 70.f}) {
+            World w;
+            const float s = std::sin(glm::radians(angle)), c = std::cos(glm::radians(angle));
+            if (mesh) {
+                Model m;
+                m.quad({-20, 0, -5}, {-20, 0, 5}, {0, 0, 5}, {0, 0, -5});
+                for (int i = 0; i < 20; ++i)
+                    for (int k = -5; k < 5; ++k)
+                        m.quad({i * c, i * s, k}, {i * c, i * s, k + 1}, {(i + 1) * c, (i + 1) * s, k + 1}, {(i + 1) * c, (i + 1) * s, k});
+                level(w, m.save("ramp" + std::to_string(int(angle)) + ".obj"));
+            } else {
+                w.block("Floor", {-10, -.5f, 0}, {20, 1, 10});
+                w.block("Ramp", {10 * c + .5f * s, 10 * s - .5f * c, 0}, {20, 1, 10}, {0, 0, angle});
+            }
+            auto& e = walker(w, {3 * c - .4f * s, 3 * s + 1.5f, .3f});
+            w.run(1);
+            const vec3 start = e.transform().position;
+            w.run(2);
+            const vec3 end = e.transform().position;
+            if (angle < 45) {
+                check(rb(e).grounded && glm::length(end - start) < 1e-4f, "Stand still on a slope");
+                check(near(glm::degrees(std::acos(rb(e).groundNormal.y)), angle, .2f), "and know how steep it is");
+                for (const float speed : {1.f, 8.f, 30.f}) {
+                    e.transform().position = {-2, .9f, .3f};
+                    rb(e).velocity = vec3(0);
+                    w.run(.1f);
+                    int air = 0;
+                    const float x = e.transform().position.x, far = std::min(10.f, speed * 3);
+                    w.run(far / speed, [&] { rb(e).velocity.x = speed, air += !rb(e).grounded; });
+                    const vec3 up = e.transform().position;
+                    check(near(up.x - x, std::round(far / speed * 60) * speed / 60, .02f) && air == 0, "Walk up at full speed");
+                    w.run(far / speed, [&] { rb(e).velocity.x = -speed, air += !rb(e).grounded; });
+                    check(near(e.transform().position.y, .9f, .01f) && air == 0, "and down without taking off");
+                }
+            } else {
+                check(end.y < start.y - .2f || start.y < 1.1f, "Slide down a steep slope");
+                w.run(3, [&] { if (rb(e).grounded) rb(e).velocity = vec3(0); });
+                check(near(e.transform().position.y, .9f, .01f) && rb(e).grounded, "to its end");
+                float high = 0;
+                w.run(3, [&] { rb(e).velocity.x = 5, high = std::max(high, e.transform().position.y); });
+                check(high < 1.1f, "and never walk up");
+                rb(e).velocity.y = 5;
+                w.run(1.5f, [&] { rb(e).velocity.x = 5; });
+                w.run(4, [&] { rb(e).velocity.x = 5; });
+                check(near(e.transform().position.y, .9f, .2f), "not by jumping either");
+            }
+        }
+}
+
+void platforms() {
+    World w;
+    w.block("Floor", {0, -.5f, 0}, {10, 1, 10});
+    auto& lift = w.block("Lift", {0, .1f, 20}, {4, .2f, 4});
+    auto& moving = lift.add<RigidBodyComponent>();
+    moving.kinematic = true;
+    auto& e = walker(w, {.5f, 1.2f, 20});
+    w.run(.5f);
+    check(w.scene.findByUuid(rb(e).ground) == &lift, "Stand on a platform");
+    vec3 offset = e.transform().position - lift.transform().position;
+    int air = 0;
+    float time = 0;
+    w.run(8, [&] {
+        time += step;
+        moving.velocity = {3 * std::sin(time * 2), 4 * std::cos(time * 3), 2 * std::cos(time)};
+        air += !rb(e).grounded;
+    });
+    check(air == 0 && glm::length(e.transform().position - lift.transform().position - offset) < .02f, "Ride it in every direction");
+    check(glm::length(rb(e).groundVelocity - moving.velocity) < 1e-4f && glm::length(rb(e).velocity) < 1e-4f,
+          "Its velocity is relative to the platform");
+    moving.velocity = {2, 0, 0};
+    w.run(.1f);
+    float x = e.transform().position.x - lift.transform().position.x;
+    w.run(.5f, [&] { rb(e).velocity.x = 1; });
+    check(near(e.transform().position.x - lift.transform().position.x - x, .5f, .01f), "Walk on it");
+    rb(e).velocity = {0, 4, 0};
+    w.run(.3f);
+    check(!rb(e).grounded && near(rb(e).velocity.x, 2, .01f), "Jump off with its speed");
+    w.run(1);
+    check(rb(e).grounded && w.scene.findByUuid(rb(e).ground) == &lift, "and land on it again");
+
+    // Loose things: pushed when they are high, stood on, and ridden.
+    World v;
+    v.block("Floor", {0, -.5f, 0}, {40, 1, 10});
+    auto& crate = v.block("Crate", {3, .5f, 0}, vec3(1));
+    crate.add<RigidBodyComponent>();
+    crate.get<ColliderComponent>()->friction = 0;
+    auto& p = walker(v, {0, 1, 0});
+    v.run(2, [&] { rb(p).velocity.x = 3; });
+    check(crate.transform().position.x > 4 && near(p.transform().position.y, .9f, .01f), "Push a crate");
+    rb(crate).velocity = vec3(0);
+    p.transform().position = crate.transform().position + vec3(0, 2, 0);
+    rb(p).velocity = vec3(0);
+    v.run(1);
+    check(v.scene.findByUuid(rb(p).ground) == &crate && near(p.transform().position.y, 1.9f, .02f), "Stand on it");
+}
+
+// Walks in changing directions over hills, stairs, ramps and pits made of one
+// mesh. Returns where it ended up.
+vec3 wander(const std::string& file, float speed, unsigned seed, float& lowest, float& distance) {
+    World w;
+    level(w, file);
+    auto& e = walker(w, {float(seed % 7) - 3, 6, float(seed % 5) - 2});
+    std::mt19937 random(seed);
+    float angle = 0;
+    int frame = 0;
+    vec3 last = e.transform().position;
+    w.run(20, [&] {
+        if (frame++ % 40 == 0) angle = float(random() % 628) / 100;
+        if (random() % 200 == 0 && rb(e).grounded) rb(e).velocity.y = 6;
+        rb(e).velocity.x = std::cos(angle) * speed;
+        rb(e).velocity.z = std::sin(angle) * speed;
+        const vec3 p = e.transform().position;
+        distance += glm::length(glm::vec2(p.x - last.x, p.z - last.z));
+        last = p;
+        // Deeper than the edge of a step can be means inside the ground.
+        lowest = std::min(lowest, p.y - .9f - height(w, p, &e));
+    });
+    return e.transform().position;
+}
+
+void meshLevel() {
+    Model m;
+    auto hill = [](float x, float z) { return std::sin(x * .7f) * std::cos(z * .6f) * 1.2f; };
+    constexpr int size = 15;
+    for (int x = -size; x < size; ++x)
+        for (int z = -size; z < size; ++z) {
+            auto p = [&](int i, int k) {
+                const vec3 at(x + i, 0, z + k);
+                return vec3(at.x, at.x > 5 && at.x < 13 && std::abs(at.z) < 5 ? 1.5f : hill(at.x, at.z), at.z);
+            };
+            m.quad(p(0, 0), p(0, 1), p(1, 1), p(1, 0));
+        }
+    for (int i = 0; i < 12; ++i) { // stairs up a block
+        const float x = -10 + i * .3f, y = 1.4f + i * .25f;
+        m.quad({x, y - 3, 6}, {x, y - 3, 10}, {x, y, 10}, {x, y, 6});
+        m.quad({x, y, 6}, {x, y, 10}, {x + .3f, y, 10}, {x + .3f, y, 6});
+    }
+    for (const float z : {6.f, 10.f})
+        for (int i = 0; i < 12; ++i) {
+            const float x = -10 + i * .3f, y = 1.4f + i * .25f;
+            m.quad({x, y - 5, z}, {x, y, z}, {x + .3f, y, z}, {x + .3f, y - 5, z});
+        }
+    m.quad({-6.4f, 0, 6}, {-6.4f, 0, 10}, {-6.4f, 4.15f, 10}, {-6.4f, 4.15f, 6});
+    for (const auto& [a, b] : {std::pair{vec3(-size, -4, -size), vec3(size, -4, -size)}, {vec3(size, -4, -size), vec3(size, -4, size)},
+                               {vec3(size, -4, size), vec3(-size, -4, size)}, {vec3(-size, -4, size), vec3(-size, -4, -size)}})
+        m.quad(a, b, b + vec3(0, 60, 0), a + vec3(0, 60, 0));
+    const auto file = m.save("level.obj");
+    for (const float speed : {1.f, 5.f, 10.f, 20.f, 30.f})
+        for (unsigned seed = 1; seed <= 6; ++seed) {
+            float lowest = 0, distance = 0;
+            const vec3 end = wander(file, speed, seed, lowest, distance);
+            check(lowest > -.4f && std::abs(end.x) < size && std::abs(end.z) < size, "Never through a mesh level");
+            if (distance < speed * 5) std::cerr << "speed " << speed << " seed " << seed << " only " << distance << '\n', ++failures;
+            if (std::getenv("VERBOSE")) std::cerr << speed << " " << seed << " lowest " << lowest << " walked " << distance << '\n';
+        }
+    float lowest = 0, distance = 0;
+    const vec3 first = wander(file, 30, 3, lowest, distance);
+    for (int i = 0; i < 20; ++i) check(wander(file, 30, 3, lowest, distance) == first, "The same walk ends at the same place");
+}
+
+void walkThroughPortals() {
+    for (const float speed : {2.f, 6.f, 30.f}) {
+        World w;
+        w.block("Floor", {0, -.5f, 0}, {40, 1, 40});
+        w.block("Wall", {0, 2, -5.5f}, {40, 4, 1});
+        w.block("Other wall", {-15.5f, 2, 0}, {1, 4, 40});
+        auto portal = [&](const char* name, vec3 at, float yaw) -> Entity& {
+            auto& e = w.scene.createEntity(name);
+            e.transform().position = at;
+            e.transform().rotation.y = yaw;
+            e.add<PortalComponent>();
+            return e;
+        };
+        auto &a = portal("A", {0, 1.15f, -4.99f}, 0), &b = portal("B", {-14.99f, 1.15f, 5}, 90);
+        a.get<PortalComponent>()->target = b.uuid();
+        b.get<PortalComponent>()->target = a.uuid();
+        auto& e = walker(w, {0, 1, 0});
+        rb(e).keepUpright = true;
+        w.run(.3f);
+        int trips = 0, air = 0;
+        vec3 way(0, 0, -speed);
+        for (int i = 0; i < int(7 / speed * 60); ++i) {
+            rb(e).velocity.x = way.x, rb(e).velocity.z = way.z;
+            w.physics.step(w.scene, step);
+            air += !rb(e).grounded;
+            for (const auto& event : w.physics.portalEvents()) {
+                ++trips;
+                way = glm::mat3(portalPassage(*w.scene.findByUuid(event.entry), *w.scene.findByUuid(event.exit))) * way;
+            }
+        }
+        const vec3 p = e.transform().position;
+        check(trips == 1 && near(p.z, 5, .02f) && p.x > -14 && p.x < -12 && near(p.y, .9f, .01f) && air == 0,
+              "Walk through a portal");
+        // Beside it, the wall is a wall.
+        e.transform().position = {1.5f, .9f, 0};
+        w.run(4 / speed + 1, [&] { rb(e).velocity = {0, 0, -speed}; });
+        check(near(e.transform().position.z, -4.6f, .02f), "but not beside it");
+    }
+    // Falls through one in the floor even at a run, and keeps its speed.
+    World w;
+    w.block("Floor", {0, -.5f, 0}, {40, 1, 40});
+    w.block("Wall", {-15.5f, 10, 0}, {1, 20, 40});
+    auto& a = w.scene.createEntity("A");
+    a.transform().position.y = .01f;
+    a.transform().rotation.x = -90;
+    auto& b = w.scene.createEntity("B");
+    b.transform().position = {-14.99f, 12, 0};
+    b.transform().rotation.y = 90;
+    a.add<PortalComponent>().target = b.uuid();
+    b.add<PortalComponent>().target = a.uuid();
+    auto& e = walker(w, {0, 11, 0});
+    rb(e).keepUpright = true;
+    float out = 0;
+    w.run(2, [&] { if (!w.physics.portalEvents().empty()) out = rb(e).velocity.x; });
+    check(near(out, std::sqrt(2 * 9.81f * 11), .4f), "Fall into the floor, fly out of the wall");
+}
+
+void flatCharacters() {
+    World w;
+    w.scene.is2D = true;
+    w.block("Floor", {0, -.5f, 0}, {20, 1, 1});
+    w.block("Step", {5, .15f, 0}, {4, .3f, 1});
+    auto& e = walker(w, {0, 1, 0});
+    w.run(2, [&] { rb(e).velocity.x = 2.5f; });
+    check(near(e.transform().position.y, 1.2f, .01f) && e.transform().position.z == 0, "Climb a step in 2D");
+}
+
+void characters() {
+    climbing();
+    slopes();
+    platforms();
+    meshLevel();
+    walkThroughPortals();
+    flatCharacters();
+}
 } // namespace
 
 int main(int argc, char** argv) {
     const std::string suite = argc > 1 ? argv[1] : "";
-    const std::pair<const char*, void (*)()> suites[] = {{"callbacks", callbacks}};
+    char pattern[] = "/tmp/vke-world-XXXXXX";
+    scratch = ::mkdtemp(pattern);
+    const std::pair<const char*, void (*)()> suites[] = {
+        {"callbacks", callbacks}, {"shapes", shapesSuite}, {"characters", characters}};
     for (const auto& [name, run] : suites)
         if (suite.empty() || suite == name) run();
+    fs::remove_all(scratch);
     return failures ? 1 : 0;
 }

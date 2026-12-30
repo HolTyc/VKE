@@ -54,11 +54,19 @@ struct Walker {
     Shape raised;         // that without the part that climbs steps
     float lift;           // the height of that part
     float level;          // cosine of the steepest ground it stands on
+    float ahead = 0;      // how far up or down a slope can take it in this step
     float reach = 0;      // how far down it follows the ground
     bool walking = false; // was standing, and is not jumping
     glm::vec3 carried{0}; // by the ground
     glm::vec3 wish{0};    // where it wants to go, without that
 };
+
+// Is n a direction the shape's surface faces, and not that of an edge?
+bool faces(const Shape& s, const glm::vec3& n) {
+    if (s.kind == Shape::Kind::Round) return true;
+    if (s.kind == Shape::Kind::Triangle) return std::abs(glm::dot(s.normal, n)) > .999f;
+    return std::max({std::abs(glm::dot(s.axes[0], n)), std::abs(glm::dot(s.axes[1], n)), std::abs(glm::dot(s.axes[2], n))}) > .999f;
+}
 
 bool close(const glm::vec3& a, const glm::vec3& b) {
     return glm::length(a - b) <= 1e-4f * (1 + glm::length(b));
@@ -173,7 +181,8 @@ void Physics::step(Scene& scene, float dt) {
             body.pull = glm::vec3(0);
         }
         w.wish = body.velocity - up * glm::dot(body.velocity, up);
-        w.reach = w.walking ? w.lift + glm::length(w.wish) * dt * std::sqrt(1 - w.level * w.level) / w.level : 0;
+        w.ahead = glm::length(w.wish) * dt * std::sqrt(1 - w.level * w.level) / w.level;
+        w.reach = w.walking ? w.lift + w.ahead : 0;
         body.velocity += w.carried;
         body.walker = static_cast<int>(walkers.size());
         walkers.push_back(w);
@@ -308,7 +317,7 @@ void Physics::step(Scene& scene, float dt) {
         const bool first = inverseMass(pair.b) == 0;
         pair.walker = pair.trigger || (!first && inverseMass(pair.a) > 0) ? -1 : walkerOf(first ? pair.a : pair.b);
         if (pair.walker < 0) continue;
-        // A slope that is too steep has to stop its feet as well.
+        // Walls and slopes that are too steep have to stop its feet as well.
         const Walker& w = walkers[pair.walker];
         const Shape &self = items[w.item].shape, &other = items[first ? pair.b : pair.a].shape;
         glm::vec3 face = other.normal;
@@ -319,9 +328,9 @@ void Physics::step(Scene& scene, float dt) {
                 if (std::abs(glm::dot(other.axes[i], face)) > std::abs(glm::dot(other.axes[side], face))) side = i;
             face = other.axes[side];
         }
-        const float rise = std::abs(glm::dot(face, up));
-        const bool low = glm::dot(other.center - self.center, up) + other.extent(up) <= w.lift - self.extent(up);
-        pair.steps = rise < .1f || rise >= w.level || (low && other.kind == Shape::Kind::Round);
+        const float rise = std::abs(glm::dot(face, up)), top = glm::dot(other.center - self.center, up) + other.extent(up);
+        const bool low = top + self.extent(up) <= w.lift + w.ahead + slop;
+        pair.steps = rise >= w.level || (low && (rise < .1f || other.kind == Shape::Kind::Round));
     }
     auto shapeIn = [&](const Pair& pair, int item) -> const Shape& {
         return pair.steps && walkers[pair.walker].item == item ? walkers[pair.walker].raised : items[item].shape;
@@ -333,13 +342,20 @@ void Physics::step(Scene& scene, float dt) {
     auto towardsWalker = [&](const Pair& pair, const glm::vec3& normal) {
         return walkers[pair.walker].item == pair.a ? normal : -normal;
     };
+    // Is this the edge of a step it cannot climb? `down` is how far below its
+    // raised shape it touches.
+    auto tooHigh = [&](const Walker& w, const Shape& other, const glm::vec3& n, float down) {
+        const float round = w.raised.kind == Shape::Kind::Round ? w.raised.radius * (1 - glm::dot(n, up)) : 0;
+        return round - down > w.ahead + .01f && !faces(other, n);
+    };
     // Makes a character approach along the normal more slowly by `amount`.
     auto divert = [&](const Pair& pair, const glm::vec3& normal, float amount) {
         const Walker& w = walkers[pair.walker];
         glm::vec3& v = bodies[w.body].velocity;
         const glm::vec3 n = towardsWalker(pair, normal);
         const float rise = glm::dot(n, up), steep = std::sqrt(std::max(1 - rise * rise, 0.f));
-        if (rise >= w.level) { // ground lifts it and does not make it slide
+        // Ground lifts it and does not make it slide.
+        if (rise >= w.level && !(pair.steps && tooHigh(w, items[w.item == pair.a ? pair.b : pair.a].shape, n, 0))) {
             v += up * (amount / rise);
             return;
         }
@@ -520,9 +536,9 @@ void Physics::step(Scene& scene, float dt) {
             const Item& ground = items[other];
             // The edge of a step counts while walking up or down it. At a
             // cliff there is no lower ground, so the character falls.
-            const bool edge = !ground.frame && (ground.shape.kind != Shape::Kind::Triangle ||
-                                                std::abs(glm::dot(ground.shape.normal, s.normal)) < .999f);
+            const bool edge = !ground.frame && !faces(ground.shape, s.normal);
             if (s.rise < w.level && !(edge && (level || glm::dot(w.wish, s.normal) < -1e-3f))) continue;
+            if ((w.walking || s.rise < w.level) && tooHigh(w, ground.shape, s.normal, s.down)) continue;
             glm::vec3 way = up * (w.lift - s.down);
             if (s.down < w.lift) // no room above to climb: stay where it was
                 for (const Pair& pair : pairs) {
