@@ -7,6 +7,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -507,10 +509,66 @@ void manyTextures(Stage& stage) {
     check(all.back()->width() == 1, "200 textures at the same time");
 }
 
+// 2000 columns, boxes and balls on a wide floor under a low sun. Not a test:
+// run `rendering-tests bench` to get the times for this computer.
+class Bench : public Stage {
+public:
+    using Stage::Stage;
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point began;
+
+    void onGui() override { began = Clock::now(); } // the wait for the screen is over
+    void onStart() override {
+        clear();
+        renderer().ambientLight = {.12f, .13f, .17f};
+        renderer().clearColor = {.45f, .6f, .8f, 1};
+        camera({0, 6, 30}, {-12, 0, 0});
+        mesh(Primitive::Plane, {}, {400, 1, 400}, {.5f, .5f, .45f, 1});
+        for (int i = 0; i < 2000; ++i) {
+            const float x = float(i % 50 - 25) * 3 + float(i * 7 % 10) * .1f, z = float(i / 50 - 30) * 3 + float(i * 3 % 10) * .1f;
+            const float height = i % 3 == 0 ? 3.f : 1.f;
+            mesh(i % 3 == 1 ? Primitive::Sphere : Primitive::Cube, {x, height / 2, z}, {1, height, 1},
+                 {float(i % 4) * .2f + .3f, float(i % 5) * .15f + .3f, float(i % 7) * .1f + .3f, 1});
+        }
+        light(LightComponent::Type::Directional, {}, {-32, 40, 0}).shadows = true;
+    }
+};
+
+void bench() {
+    AppConfig config;
+    config.width = 1920;
+    config.height = 1080;
+    config.editor = false;
+    config.gui = true;
+    Bench app(config);
+    app.start();
+    auto& camera = *app.scene().findByName("Camera");
+    std::vector<double> work, frames;
+    for (int i = 0; i < 400; ++i) {
+        camera.transform().rotation.y = 20 * std::sin(float(i) * .02f);
+        const auto start = Bench::Clock::now();
+        app.step(1.f / 60);
+        app.renderer().waitIdle();
+        const auto end = Bench::Clock::now();
+        if (i < 40) continue;
+        work.push_back(std::chrono::duration<double, std::milli>(end - app.began).count());
+        frames.push_back(std::chrono::duration<double, std::milli>(end - start).count());
+    }
+    std::sort(work.begin(), work.end());
+    std::sort(frames.begin(), frames.end());
+    const auto& stats = app.renderer().stats();
+    const auto size = app.renderer().swapchain().extent();
+    std::cout << app.renderer().context().properties.deviceName << ", " << size.width << "x" << size.height
+              << ": CPU and GPU one after the other " << work[work.size() / 2] << " ms (99% below " << work[work.size() * 99 / 100]
+              << "), frame " << frames[frames.size() / 2] << " ms, " << stats.objects << " objects in " << stats.draws << " draws\n";
+    app.shoot("bench");
+    app.finish();
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
-    setenv("VKE_HEADLESS", "1", 1);
+    setenv("VKE_HEADLESS", "1", 0); // bench may want a real screen
     try { // only a missing driver is a reason to skip
         Window window(64, 64, "probe");
         VulkanContext context(window);
@@ -526,6 +584,10 @@ int main(int argc, char** argv) {
         {"portalShadow", portalShadow}, {"transparency", transparency}, {"particles", particles}, {"culling", culling},
         {"manyLights", manyLights}, {"manyTextures", manyTextures}};
     try {
+        if (argc > 1 && !std::strcmp(argv[1], "bench")) {
+            bench();
+            return 0;
+        }
         AppConfig config;
         config.width = 320;
         config.height = 240;

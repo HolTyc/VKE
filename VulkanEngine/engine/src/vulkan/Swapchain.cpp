@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 
 namespace vke {
 
@@ -84,7 +85,16 @@ void Swapchain::createSwapchain(VkExtent2D windowExtent) {
 
     // FIFO is always available and vsynced — the right default for both game
     // loops and event-driven apps.
+    // VKE_VSYNC=0 is for measuring: frames then never wait for the screen.
     VkPresentModeKHR presentMode = VK_PRESENT_MODE_FIFO_KHR;
+    if (const char* vsync = std::getenv("VKE_VSYNC"); vsync && *vsync == '0') {
+        uint32_t count = 0;
+        vkGetPhysicalDeviceSurfacePresentModesKHR(ctx_.physicalDevice, ctx_.surface, &count, nullptr);
+        std::vector<VkPresentModeKHR> modes(count);
+        vkGetPhysicalDeviceSurfacePresentModesKHR(ctx_.physicalDevice, ctx_.surface, &count, modes.data());
+        for (auto mode : {VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_IMMEDIATE_KHR})
+            if (std::find(modes.begin(), modes.end(), mode) != modes.end()) presentMode = mode;
+    }
 
     if (caps.currentExtent.width != UINT32_MAX) {
         extent_ = caps.currentExtent;
