@@ -22,6 +22,7 @@ vke test Platform --json    # those with "Platform" in the name
 ```
 
 - `entity(name)`, `scene()`, `session()`, `time()`, `input()` and `app()` give access to the running game. Scripts publish values for tests with `session().set("glow", glow)`. A missing entity fails the test.
+- To read a live script, include its class with `#include "../scripts/Moth.hpp"`. Then use `auto* moth = entity("Player").script<Moth>()` and `expect(moth && moth->glow > 0, "the moth glows")`. Look it up again after `run()` or `load()`.
 - A failed `expect` reports your text, the time, the positions of the entities the test asked for, and a picture.
 - Runs are repeatable: fixed steps, fixed seed, repeatable ids. Use `vke::random()` in scripts, never the clock or `rand()`.
 - `press`, `hold` and `release` take an action or any binding, such as `press("Enter")` or `press("PadA")` for menus.

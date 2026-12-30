@@ -12,7 +12,7 @@ struct Tool {
     std::string command, description, positional, flags;
 };
 const Tool catalog[] = {
-    {"new", "Create a VKE project from a starter template", "dir!", "template name"},
+    {"new", "Create a VKE project from a starter template or set 2d for an empty 2D scene", "dir!", "template name 2d"},
     {"check", "Validate the project, including assets and script types", "", "timeout"},
     {"build", "Compile scripts, playtests and project shaders", "", "timeout"},
     {"schema", "Describe component or script fields, defaults and ranges", "name", ""},
@@ -72,7 +72,7 @@ json schema(const Tool& tool) {
         if (key == "changes" || key == "entities" || key == "position") {
             property = {{"type","array"}, {"items", {{"type", key == "changes" ? "object" :
                                                                key == "entities" ? "string" : "number"}}}};
-        } else if (key == "debug" || key == "copy" || key == "ids") property = {{"type","boolean"}};
+        } else if (key == "debug" || key == "copy" || key == "ids" || key == "2d") property = {{"type","boolean"}};
         else if (key == "duration" || key == "at" || key == "timeout" || key == "delay" || key == "loss" ||
                  key == "speed" || key == "jump")
             property = {{"type","number"}};

@@ -35,7 +35,8 @@ private:
         const bool before = !load.empty();
         if (on) load.insert(other.uuid());
         else load.erase(other.uuid());
-        if (before != !load.empty()) audio().play("assets/button.wav", 0.6f, load.empty() ? 0.8f : 1.0f);
+        if (before != !load.empty())
+            audio().playAt("assets/button.wav", entity().worldPosition(), 0.6f, load.empty() ? 0.8f : 1.0f);
     }
 
     std::set<uint64_t> load;

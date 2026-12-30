@@ -42,6 +42,14 @@ struct Audio::Engine {
     ~Engine() {
         if (ready) ma_engine_uninit(&engine);
     }
+
+    void listen(const glm::mat4& pose) {
+        if (!ready) return;
+        const glm::vec3 p(pose[3]), forward = -glm::vec3(pose[2]), up(pose[1]);
+        ma_engine_listener_set_position(&engine, 0, p.x, p.y, p.z);
+        ma_engine_listener_set_direction(&engine, 0, forward.x, forward.y, forward.z);
+        ma_engine_listener_set_world_up(&engine, 0, up.x, up.y, up.z);
+    }
 };
 
 struct AudioVoice {
@@ -53,6 +61,13 @@ struct AudioVoice {
         if (ready) ma_sound_uninit(&sound);
     }
     bool playing() const { return ready && ma_sound_is_playing(&sound) && !ma_sound_at_end(&sound); }
+
+    void place(const glm::vec3& p, bool flat, float range) {
+        ma_sound_set_position(&sound, p.x, p.y, flat ? 0 : p.z);
+        ma_sound_set_attenuation_model(&sound, ma_attenuation_model_linear);
+        ma_sound_set_min_distance(&sound, range * .05f);
+        ma_sound_set_max_distance(&sound, range);
+    }
 };
 
 bool AudioSourceComponent::playing() const { return voice && voice->playing(); }
@@ -61,7 +76,10 @@ Audio::Audio(std::function<std::string(const std::string&)> resolve) : resolve_(
 Audio::~Audio() = default;
 
 std::shared_ptr<Audio::Engine> Audio::engine() {
-    if (!engine_) engine_ = std::make_shared<Engine>();
+    if (!engine_) {
+        engine_ = std::make_shared<Engine>();
+        engine_->listen(listener_);
+    }
     return engine_;
 }
 
@@ -95,15 +113,36 @@ std::shared_ptr<AudioVoice> Audio::start(const std::string& clip, float volume, 
 }
 
 void Audio::play(const std::string& clip, float volume, float pitch) {
+    playOnce(clip, volume, pitch, nullptr, 0);
+}
+
+void Audio::playAt(const std::string& clip, const glm::vec3& position, float volume, float pitch, float range) {
+    if (!std::isfinite(range) || range <= 0) {
+        warn("Cannot play " + clip + ": playAt range must be a positive distance");
+        return;
+    }
+    playOnce(clip, volume, pitch, &position, range);
+}
+
+void Audio::playOnce(const std::string& clip, float volume, float pitch, const glm::vec3* position, float range) {
     std::erase_if(once_, [](const auto& voice) { return !voice->playing(); });
-    if (auto voice = start(clip, volume, pitch, false, false); voice && voice->ready) {
+    if (auto voice = start(clip, volume, pitch, false, position != nullptr); voice && voice->ready) {
+        if (position) voice->place(*position, flat_, range);
         ma_sound_start(&voice->sound);
         once_.push_back(std::move(voice));
     }
 }
 
-void Audio::update(Scene& scene) {
+void Audio::updateListener(Scene& scene) {
     const Entity* camera = scene.primaryCamera();
+    listener_ = camera ? camera->worldPose() : glm::mat4(1.f);
+    flat_ = scene.is2D;
+    if (flat_) listener_[3].z = 0;
+    if (engine_) engine_->listen(listener_);
+}
+
+void Audio::update(Scene& scene) {
+    updateListener(scene);
     scene.forEach<AudioSourceComponent>([&](Entity& e, AudioSourceComponent& source) {
         using Command = AudioSourceComponent::Command;
         Command command = std::exchange(source.command, Command::None);
@@ -117,22 +156,9 @@ void Audio::update(Scene& scene) {
         ma_sound_set_volume(&sound, std::max(source.volume, 0.f));
         ma_sound_set_pitch(&sound, std::max(source.pitch, .01f));
         ma_sound_set_looping(&sound, source.loop);
-        if (source.spatial) {
-            const glm::vec3 p = e.worldPosition();
-            ma_sound_set_position(&sound, p.x, p.y, scene.is2D ? 0 : p.z);
-            ma_sound_set_attenuation_model(&sound, ma_attenuation_model_linear);
-            ma_sound_set_min_distance(&sound, source.range * .05f);
-            ma_sound_set_max_distance(&sound, std::max(source.range, .01f));
-        }
+        if (source.spatial) source.voice->place(e.worldPosition(), flat_, std::max(source.range, .01f));
         if (begin) ma_sound_start(&sound);
     });
-    if (engine_ && engine_->ready && camera) {
-        const glm::mat4 pose = camera->worldPose();
-        const glm::vec3 p(pose[3]), forward = -glm::vec3(pose[2]), up(pose[1]);
-        ma_engine_listener_set_position(&engine_->engine, 0, p.x, p.y, scene.is2D ? 0 : p.z);
-        ma_engine_listener_set_direction(&engine_->engine, 0, forward.x, forward.y, forward.z);
-        ma_engine_listener_set_world_up(&engine_->engine, 0, up.x, up.y, up.z);
-    }
     std::erase_if(once_, [](const auto& voice) { return !voice->playing(); });
 }
 

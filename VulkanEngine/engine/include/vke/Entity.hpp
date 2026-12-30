@@ -40,6 +40,10 @@ public:
         return it == components_.end() ? nullptr : static_cast<T*>(it->second.get());
     }
 
+    // First live script of this class, or null. Defined in Script.hpp.
+    template <typename T>
+    T* script();
+
     template <typename T>
     bool has() const {
         return components_.contains(std::type_index(typeid(T)));

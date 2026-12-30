@@ -7,7 +7,7 @@ VKE is a small C++20/Vulkan game engine for Linux with an editor and a command-l
 | Make or change a game that is an editor project (has a `project.json`) | The `AGENTS.md` inside that project, and `vke docs`. Its topics are the files in [docs/topics](docs/topics/) |
 | Change a compiled game in `projects/<name>/` (has a `CMakeLists.txt`) | [docs/CompiledGames.md](docs/CompiledGames.md) |
 | Change the engine, editor or tool | This file, then the headers in `engine/include/vke/` |
-| Understand the plans | [docs/AgentPlan.md](docs/AgentPlan.md), [docs/EditorPlan.md](docs/EditorPlan.md), [../Progress.md](../Progress.md) |
+| Understand the plans | [docs/AgentPlan.md](docs/AgentPlan.md), [docs/EditorPlan.md](docs/EditorPlan.md), [docs/Progress.md](docs/Progress.md) |
 
 Engine changes need the owner's order. While making a game, write a request to the project's `ENGINE_REQUESTS.md` instead.
 

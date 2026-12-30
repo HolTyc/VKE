@@ -211,6 +211,7 @@ These helpers are available inside every `vke::Script`:
 | `body()` | The `RigidBodyComponent` that moves this entity, or null. |
 | `physics()` | Gravity and the simulation. |
 | `audio()` | `audio().play("assets/hit.wav", volume, pitch)` plays a sound once. |
+| `audio().playAt(clip, position)` | Play once at a fixed world position. Optional volume, pitch and range default to 1, 1 and 20 world units. See [audio](topics/audio.md). |
 | `spawn(prefab, position)` | Adds an instance of a prefab. Returns null if it cannot be read. |
 | `mine()`, `request(entity, text)` | Multiplayer: who decides, and asking them. See [topics/multiplayer.md](topics/multiplayer.md). |
 | `drawText(text, at, size, color)` | Shows text for one frame. `at` runs from `{0, 0}` (top left) to `{1, 1}`. |
@@ -414,6 +415,23 @@ public:
 ```
 
 Entity names are not required to be unique. `findByName` returns the first match.
+
+## Reading another script
+
+Put a script class in a shared header such as `scripts/Ball.hpp` and include it
+in at least one script `.cpp`. With that definition in scope, use
+`entity.script<Ball>()` to get the first live instance of that class or null.
+A playtest can include the same header from `../scripts/Ball.hpp`.
+
+```cpp
+if (auto* ball = spawn("prefabs/Ball.prefab", transform().position)) {
+    if (auto* script = ball->script<Ball>()) script->range = 4.f;
+}
+```
+
+The prefab’s saved properties are available at lookup. The next hook dispatch
+runs `onStart` with your changes. Store an `EntityRef` and look the script up
+again each frame. Destroying the entity or reloading scripts invalidates pointers.
 
 ## Editor Workflow
 

@@ -71,6 +71,7 @@ void GameRuntime::start(const std::string& scene) {
                          {"accept", {"Enter", "Space", "PadA"}, {}},
                          {"click", {"MouseLeft"}, {}}});
     app_.network().sceneLoaded(app_.scene(), scene);
+    app_.audio().updateListener(app_.scene());
     scripts_.start(app_.scene());
 }
 
@@ -149,6 +150,7 @@ void GameRuntime::switchScene() {
     trace("scene", file);
     app_.network().clearCallbacks();
     app_.network().sceneLoaded(app_.scene(), file);
+    app_.audio().updateListener(app_.scene());
     scripts_.start(app_.scene());
 }
 

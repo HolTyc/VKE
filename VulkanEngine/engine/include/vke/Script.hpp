@@ -30,10 +30,11 @@ class Application;
 class Window;
 class Renderer3D;
 class Network;
+class ScriptHost;
 
 // Bumped whenever Script / ScriptRegistry layout changes; the editor refuses
 // to load a scripts.so built against a different ABI.
-inline constexpr uint32_t VKE_SCRIPT_ABI = 9;
+inline constexpr uint32_t VKE_SCRIPT_ABI = 11;
 
 // Base class for game scripts. Subclass it, override the lifecycle hooks and
 // expose inspector-editable members with VKE_SCRIPT / VKE_PROPERTY:
@@ -193,7 +194,22 @@ struct ScriptComponent : Component {
     void onEntityDestroyed() override {
         for (auto& slot : slots) slot.destroyInstance();
     }
+
+private:
+    friend class Entity;
+    friend class Script;
+    friend class ScriptHost;
+    ScriptHost* host_ = nullptr;
+    Script* find(Entity& entity, const char* type);
 };
+
+template <typename T>
+T* Entity::script() {
+    static_assert(std::is_base_of_v<Script, T>, "Use get<T>() for components");
+    auto* scripts = get<ScriptComponent>();
+    if (destroyed_ || !scripts) return nullptr;
+    return dynamic_cast<T*>(scripts->find(*this, T::vkeDesc_()->name));
+}
 
 // ------------------------------------------------------ registration plumbing
 

@@ -53,7 +53,7 @@ void components(Visit visit) {
     visit.template operator()<RigidBodyComponent>("rigidBody", "Rigid Body", "Moves during fixed physics steps.");
     visit.template operator()<CharacterComponent>("character", "Character", "Lets a rigid body climb steps and slopes and ride platforms.");
     visit.template operator()<NavAgentComponent>("navAgent", "Nav Agent", "Walks through the level to a target.");
-    visit.template operator()<AudioSourceComponent>("audio", "Audio Source", "Plays a sound, optionally in space.");
+    visit.template operator()<AudioSourceComponent>("audio", "Audio Source", "Plays a sound that can follow an entity. For a one-shot at a fixed world position use audio().playAt(clip, position).");
     visit.template operator()<NetworkComponent>("network", "Network", "Every player sees this entity. See vke docs multiplayer.");
 }
 

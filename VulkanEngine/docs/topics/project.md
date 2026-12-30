@@ -16,6 +16,6 @@ Files of a project, its settings, and packaging.
  "gravity": [0, -20, 0], "window": {"width": 1280, "height": 720, "fullscreen": false}}
 ```
 
-`"dimension": "2D"` makes a project 2D. The empty template is 3D, so also delete its light and give the camera an `orthoSize`.
+`vke new DIR --2d` creates an Empty 2D project with `"dimension": "2D"` and one orthographic camera. This is shorthand for `vke new DIR --template empty2d`. Choose one option. Use `--template empty` for a 3D camera and a sun. Without either option you get Pickup Game.
 
 `vke package` builds a folder and an archive for Linux in `build/`. It contains the player, libraries and the project without sources, tests and `art/`. It runs on distributions at least as new as this computer's.

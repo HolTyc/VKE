@@ -35,6 +35,8 @@ both changed the same value, yours stays and the editor shows the conflict.
 | `task`, `status`, `note`, `lock` | Groups changes for undo, shows your selection, notes and locks |
 | `mcp` | Offers all of this to agents without a shell, e.g. `claude mcp add vke -- /path/to/VKE/build/vke mcp` |
 
+Run `./build/vke new my-game --2d` for a blank 2D project with a camera.
+
 Agents can write C++ that runs on your computer with your rights, so use the
 agent's own sandbox and permission settings.
 
@@ -42,7 +44,7 @@ agent's own sandbox and permission settings.
 
 ### One editor for 2D and 3D
 
-- **Launcher.** Start a 2D or 3D project from a template (Empty, Basic 2D,
+- **Launcher.** Start a 2D or 3D project from a template (Empty, Empty 2D, Basic 2D,
   Pickup Game, Courier, Firefly Pond, Basic 3D, First Person, Multiplayer or Portal Gun), open an existing one, or
   reopen one of the last four projects.
 - **Scene viewport.** Select one or several objects and move, rotate or scale

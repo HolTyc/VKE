@@ -152,13 +152,14 @@ void server(const fs::path& dir) {
           R"({"jsonrpc":"2.0","method":"notifications/initialized"})" "\n"
           R"({"jsonrpc":"2.0","id":2,"method":"tools/list"})" "\n" +
           call(3, "vke_check", json::object()) + call(4, "vke_shot", json::object()) +
-          call(5, "vke_docs", {{"topic", "scripts"}}) + call(6, "vke_check", {{"typo", 1}}) + "not json\n");
+          call(5, "vke_docs", {{"topic", "scripts"}}) + call(6, "vke_check", {{"typo", 1}}) + "not json\n" +
+          call(7, "vke_new", {{"dir", (dir / "flat").string()}, {"2d", true}}));
     const auto text = shell("cd " + quoted(project.string()) + " && " + quoted(tool.string()) + " mcp < " +
                             quoted((dir / "in.jsonl").string()) + " 2>/dev/null");
     std::vector<json> replies;
     std::istringstream lines(text);
     for (std::string line; std::getline(lines, line);) replies.push_back(json::parse(line));
-    check(replies.size() == 7, "One reply for each request, none for notifications");
+    check(replies.size() == 8, "One reply for each request, none for notifications");
     check(replies[0]["result"]["protocolVersion"] == "2025-06-18", "Agree on a protocol version");
     check(replies[1]["result"]["tools"].size() > 15, "List the tools");
     check(replies[2]["result"]["isError"] == false, "Check through MCP");
@@ -167,6 +168,7 @@ void server(const fs::path& dir) {
               content[1]["data"].get<std::string>().starts_with("iVBOR"), "A shot is returned as PNG");
     check(replies[4]["result"]["structuredContent"]["text"].get<std::string>().size() > 500, "Read a topic");
     check(replies[5].contains("error") && replies[6].contains("error"), "Report wrong arguments and invalid JSON");
+    check(replies[7]["result"]["structuredContent"]["template"] == "empty2d", "Create an empty 2D game through MCP");
 }
 
 // Killing the tool at any moment leaves files that load, and no stuck lock.
@@ -245,6 +247,52 @@ void details(const fs::path& dir) {
 
 // Every template is valid and passes its own playtests, straight after "new".
 void templates(const fs::path& dir) {
+    const auto flat = dir / "flat";
+    check(!vke(dir, {"new", flat.string(), "--2d", "--template", "empty"}).at("ok") && !fs::exists(flat),
+          "Conflicting template choices leave the destination untouched");
+    check(vke(dir, {"new", flat.string(), "--2d"}).at("template") == "empty2d", "Create an empty 2D game");
+    const auto entities = json::parse(read(flat / "scenes/main.scene")).at("entities");
+    check(entities.size() == 1 && entities[0].at("camera").at("orthoSize") > 0 &&
+          json::parse(read(flat / "project.json")).at("dimension") == "2D" && vke(flat, {"check"}).at("ok"),
+          "An empty 2D game has just an orthographic camera and passes validation");
+
+    write(flat / "scripts/Ball.hpp", R"(#pragma once
+#include <vke/Script.hpp>
+struct Ball : vke::Script {
+    float range = 1, initial = 0;
+    int starts = 0;
+    void onStart() override { ++starts; initial = range; }
+    VKE_SCRIPT(Ball, VKE_PROPERTY(range))
+};
+)");
+    write(flat / "scripts/Thrower.cpp", R"(#include "Ball.hpp"
+struct Thrower : vke::Script {
+    void onStart() override {
+        auto* e = spawn("prefabs/Ball.prefab", {});
+        auto* b = e ? e->script<Ball>() : nullptr;
+        if (b && b->range == 3 && !b->starts) b->range = 4;
+    }
+    VKE_SCRIPT(Thrower)
+};
+)");
+    write(flat / "prefabs/Ball.prefab", R"({"version":2,"entities":[
+        {"id":"0000000000000002","name":"Ball","scripts":[{"type":"Ball","props":{"range":3}}]}]})");
+    write(flat / "scenes/main.scene", R"({"version":2,"entities":[
+        {"id":"0000000000000001","name":"Player","camera":{"primary":true},"scripts":[{"type":"Thrower"}]}]})");
+    write(flat / "tests/Spawn.cpp", R"(#include <vke/Test.hpp>
+#include "../scripts/Ball.hpp"
+VKE_TEST(Spawn) {
+    load();
+    run(.1f);
+    auto* b = entity("Ball").script<Ball>();
+    expect(b && b->starts == 1 && b->initial == 4, "onStart saw the override exactly once");
+    expect(!entity("Player").script<Ball>(), "wrong class returns null");
+}
+)");
+    const auto spawn = vke(flat, {"test", "Spawn"});
+    if (!spawn.at("ok")) std::cerr << spawn.dump(2) << "\n";
+    check(spawn.at("ok"), "Configure a spawned script before onStart and read it from a test");
+
     std::vector<std::string> names;
     for (const auto& entry : fs::directory_iterator(VKE_TEMPLATES)) names.push_back(entry.path().filename().string());
     check(names.size() >= 8, "Find the templates");

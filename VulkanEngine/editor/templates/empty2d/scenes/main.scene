@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "entities": [
+    {
+      "id": "0000000000000001",
+      "name": "Main Camera",
+      "camera": { "primary": true, "orthoSize": 5.0 }
+    }
+  ]
+}

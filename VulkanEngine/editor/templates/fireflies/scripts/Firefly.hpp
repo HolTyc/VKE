@@ -1,3 +1,5 @@
+#pragma once
+
 #include <vke/Network.hpp>
 #include <vke/Script.hpp>
 
@@ -6,6 +8,8 @@
 // Spawned by the host, who moves it and decides who has caught it.
 class Firefly : public vke::Script {
 public:
+    vke::EntityRef pond; // assigned by the host at spawn
+
     void onStart() override {
         home_ = transform().position;
         time_ = vke::random() * 20;
@@ -19,9 +23,9 @@ public:
 
     void onTriggerEnter(vke::Entity& other) override {
         if (!mine() || other.name != "Frog") return;
-        auto* pond = scene().findByName("Pond");
-        if (!pond) return;
-        request(*pond, "caught " + std::to_string(other.get<vke::NetworkComponent>()->owner));
+        auto* target = pond.get(scene());
+        if (!target) return;
+        request(*target, "caught " + std::to_string(other.get<vke::NetworkComponent>()->owner));
         scene().destroyEntity(entity().id());
     }
 

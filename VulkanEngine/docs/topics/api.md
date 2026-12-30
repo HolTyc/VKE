@@ -33,7 +33,7 @@ Pictures: with `<vke/Renderer3D.hpp>` a script can call `sprite->texture = rende
 
 ```text
 std::string name;  uint32_t id();  uint64_t uuid();             // uuid is the 16-digit id of the file
-T* get<T>();  bool has<T>();  T& add<T>();  void remove<T>();
+T* get<T>();  T* script<T>();  bool has<T>();  T& add<T>();  void remove<T>();
 Transform& transform();  glm::vec3 worldPosition();  void setWorldPosition(p);  glm::mat4 worldMatrix();
 Entity* parent();  const std::vector<Entity*>& children();
 
@@ -56,6 +56,7 @@ bool mine();  void request(Entity& target, text);               // multiplayer
 
 float input().axis(action);  bool input().held(action);  pressed(action);  released(action);
 void audio().play(file, volume = 1, pitch = 1);
+void audio().playAt(file, glm::vec3 position, volume = 1, pitch = 1, range = 20);
 RayHit Physics::raycast(scene(), from, direction, distance, &entity());  // entity, point, normal, distance
 NavPath navigation().find(scene(), from, to);                   // found, points, length, problem
 float random();  void log(text);  void warn(text);
@@ -69,20 +70,10 @@ A ray hits solid colliders in 2D and 3D, tilemaps too, but no triggers. `physics
 
 ## Values for something just spawned
 
-`onStart` of a spawned entity runs after your hook has returned. Until then its properties can still be set:
+Include the script class from a shared header. `script<T>()` returns the first live script of that class or null. The prefab’s properties are already applied. Set members before the spawning hook returns so that `onStart` can read them.
 
 ```cpp
-#include <vke/Script.hpp>
-
-class Thrower : public vke::Script {
-public:
-    void onFixedUpdate(float) override {
-        if (!input().pressed("fire")) return;
-        vke::Entity* ball = spawn("prefabs/Ball.prefab", transform().position);
-        if (!ball) return;
-        ball->get<vke::ScriptComponent>()->slots[0].props.emplace_back("range", 4.f); // the type must match
-        ball->get<vke::RigidBodyComponent>()->velocity = {8, 0, 0};
-    }
-    VKE_SCRIPT(Thrower)
-};
+if (auto* ball = spawn("prefabs/Ball.prefab", transform().position)) {
+    if (auto* script = ball->script<Ball>()) script->range = 4.f;
+}
 ```

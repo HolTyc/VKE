@@ -1,4 +1,5 @@
 #include <vke/Test.hpp>
+#include "../scripts/Firefly.hpp"
 
 #include <algorithm>
 #include <vector>
@@ -78,6 +79,11 @@ VKE_TEST(Duel, players = 2) {
     game.enter();
     run(3 - time()); // the same moment for both, however long joining took
     expect(game.all("Frog").size() == 2, "both frogs are here");
+    if (player() == 0) {
+        auto* fly = entity("Firefly").script<Firefly>();
+        expect(fly && fly->pond.get(scene()) == &entity("Pond"), "the host assigned the pond at spawn");
+        expect(!entity("Pond").script<Firefly>(), "a missing script returns null");
+    }
     game.hunt(12);
     shot("duel");
     run(1.5f); // let the last changes arrive

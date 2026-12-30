@@ -36,10 +36,20 @@ Entity* Script::spawn(const std::string& prefab, const glm::vec3& position) cons
     std::string error;
     SceneSerializer io(*scene_, app_->renderer());
     Entity* e = scene_->find(io.instantiate(prefab, error));
-    if (e) e->transform().position = position;
-    else warn("Cannot spawn " + prefab + ": " + error);
+    if (!e) {
+        warn("Cannot spawn " + prefab + ": " + error);
+        return nullptr;
+    }
+    e->transform().position = position;
     // Known before the scripts of the prefab start.
-    if (auto* shared = e ? e->get<NetworkComponent>() : nullptr) shared->owner = network().peerId();
+    if (auto* shared = e->get<NetworkComponent>()) shared->owner = network().peerId();
+    if (auto* source = entity_->get<ScriptComponent>()) {
+        const auto bind = [&](auto& self, Entity& part) -> void {
+            if (auto* scripts = part.get<ScriptComponent>()) scripts->host_ = source->host_;
+            for (auto* child : part.children()) self(self, *child);
+        };
+        bind(bind, *e);
+    }
     return e;
 }
 

@@ -20,7 +20,7 @@
 namespace tools {
 namespace {
 constexpr auto usage = R"(vke [--project DIR] COMMAND [--json]
-  new DIR [--template pickup]             scaffold a game
+  new DIR [--template NAME | --2d]       scaffold a game (default pickup, --2d for empty 2D)
   check | build                           validate or compile project code
   schema [COMPONENT|SCRIPT] | docs [TOPIC]
   scene list | get [NAME|ID ...] | edit JSON   [--scene scenes/main.scene]
@@ -47,7 +47,7 @@ struct Options {
             if (key == "--json") continue;
             key.erase(0, 2);
             if (flags.contains(key)) throw Usage("Duplicate option --" + key);
-            if (key == "copy" || key == "debug" || key == "help" || key == "ids") flags[key] = "true";
+            if (key == "copy" || key == "debug" || key == "help" || key == "ids" || key == "2d") flags[key] = "true";
             else {
                 if (++i == args.size() || args[i].starts_with("--")) throw Usage("Missing value after --" + key);
                 flags[key] = args[i];
@@ -145,10 +145,12 @@ json run(const Options& op, const fs::path& dir) {
     if (command.empty() || command == "help" || command == "-h" || op.flags.contains("help")) return {{"text", usage}};
     if (command == "docs") { op.require(1, 2); return docs(sub); }
     if (command == "new") {
-        op.require(2, 2, {"template", "name"});
+        op.require(2, 2, {"template", "name", "2d"});
+        if (op.flags.contains("2d") && op.flags.contains("template"))
+            throw Usage("Choose either --2d for an empty 2D project or --template NAME");
         auto path = fs::absolute(dir / sub).lexically_normal();
         if (path.filename().empty()) path = path.parent_path();
-        const auto selected = op.get("template", "pickup");
+        const auto selected = op.get("template", op.flags.contains("2d") ? "empty2d" : "pickup");
         bool valid = false;
         json templates = json::array();
         for (const auto& t : Project::listTemplates(VKE_EDITOR_TEMPLATE_DIR)) {

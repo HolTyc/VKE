@@ -487,6 +487,35 @@ void sounds(const std::filesystem::path& dir) {
     audio.stopAll(scene);
     check(audio.render(.05f) == 0, "Stop everything");
 
+    // The first sound can come from onStart, before the first audio update.
+    source.playOnStart = false; // keep the looping speaker silent after stopAll
+    Audio effects([&](const std::string& path) { return (dir / path).string(); });
+    camera.transform().position = {40, 0, 0};
+    effects.updateListener(scene);
+    effects.playAt("tone.wav", {40, 0, -2}, 1, 1, 10);
+    effects.render(.05f);
+    check(near(effects.render(.05f), close, .02f), "One-shot uses the camera and the source attenuation curve");
+    camera.transform().position.z = 7;
+    effects.update(scene);
+    effects.render(.05f);
+    check(near(effects.render(.05f), far, .02f), "Moving away makes a fixed one-shot quieter");
+    effects.stopAll(scene);
+    check(effects.render(.05f) == 0, "Stop clears positional one-shots");
+
+    effects.playAt("tone.wav", {40, 0, -14});
+    effects.render(.05f);
+    check(effects.render(.05f) == 0, "The default range ends at 20 units");
+    effects.stopAll(scene);
+    scene.is2D = true;
+    effects.update(scene);
+    effects.playAt("tone.wav", {40, 0, -100}, .5f, 2);
+    effects.render(.05f);
+    check(near(effects.render(.05f), .25f, .03f), "2D ignores depth and respects one-shot volume");
+    effects.render(.2f);
+    check(effects.render(.05f) == 0, "Double pitch finishes the one-shot in half the time");
+    effects.playAt("tone.wav", {40, 0, 0}, 1, 1, 0);
+    check(effects.render(.05f) == 0, "An invalid range does not start a sound");
+
     audio.play("tone.wav", .5f);
     check(near(audio.render(.1f), .25f, .03f), "Play a sound once");
     audio.play("missing.wav");

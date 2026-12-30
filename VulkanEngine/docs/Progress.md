@@ -1,6 +1,6 @@
 # VKE implementation report
 
-Work started 29 December 2026 on clean revision `88edb01` (includes the portal feature). This report tracks [AgentPlan](VulkanEngine/docs/AgentPlan.md) and [EditorPlan](VulkanEngine/docs/EditorPlan.md). The separate console proposal and changes to compiled sample games are outside this run.
+Work started 29 December 2026 on clean revision `88edb01` (includes the portal feature). This report tracks [AgentPlan](AgentPlan.md) and [EditorPlan](EditorPlan.md). The separate console proposal and changes to compiled sample games are outside this run.
 
 ## Decisions and constraints
 
@@ -17,7 +17,7 @@ Work started 29 December 2026 on clean revision `88edb01` (includes the portal f
 ## Phase 0 · Benchmarks
 
 - Added six 2D, two networking, two repair and six 3D tasks, a disposable-copy runner and separate acceptance checks. All sixteen unmodified fixtures correctly fail their task checks.
-- Two authorized baseline trials passed the same Bridge edit and script compilation, with 12 tools each. See [measurements](VulkanEngine/docs/AgentBaseline.md) for time and tokens. The grader stays outside the trial folder. A shared-host workspace is not an adversarial read-isolation boundary.
+- Two authorized baseline trials passed the same Bridge edit and script compilation, with 12 tools each. See [measurements](AgentBaseline.md) for time and tokens. The grader stays outside the trial folder. A shared-host workspace is not an adversarial read-isolation boundary.
 
 ## Interruption and recovery
 
@@ -36,7 +36,7 @@ The first session stopped around 23:51 Prague time on 29 December when Codex rep
 Codex stopped at its usage limit again. Claude Code continues with the owner's answers from 10:12:
 
 - Commit finished parts directly on `main`. Nothing is pushed.
-- Fix all 11 bugs in [ENGINE_REQUESTS](VulkanEngine/projects/moebius/ENGINE_REQUESTS.md) and do the features there that the agent plan also asks for. The rest stays a list.
+- Fix all 11 bugs in [ENGINE_REQUESTS](../projects/moebius/ENGINE_REQUESTS.md) and do the features there that the agent plan also asks for. The rest stays a list.
 - Codex stays stopped. The laptop is kept awake until 22:15 by a temporary blocker.
 - Three subagents work in their own git worktrees under `build-wt/` (ignored by git): multiplayer, rendering and animation, physics and navigation. The lead does phases 1 to 4, the remaining bugs and integration.
 - Phase 7 extends VKE's own physics instead of adding the Jolt library, because portals depend on it.
@@ -150,20 +150,4 @@ Fresh agents make games from one-page descriptions with nothing but a new projec
 - **One agent against three on the same job.** Not measured.
 - Bodies do not tumble and there are no joints. Shadows from point lights, metal, roughness and glow maps are missing. A script that crashes during Play still ends the editor, unsaved work is recovered on the next start.
 
-## Wishes of the game agents
-
-Not built, because the owner decides about engine features. Details are in the `ENGINE_REQUESTS.md` of each game. The number says how many of the three games asked.
-
-| Wish | Games |
-| --- | --- |
-| Reach another script directly, or pass values to something just spawned | 2 |
-| Move the mouse in playtests | 1 |
-| Lights and shadows in 2D, pictures for tiles | 1 |
-| Music and other things that survive a change of scene | 1 |
-| Set the focus of a button, outlines and panels for text | 2 |
-| Turn a place in the world into a place on the screen | 1 |
-| Tell `vke level` about gates and lifts | 1 |
-| A command that measures the speed of a scene | 1 |
-| `vke new --2d` for an empty 2D project | 1 |
-
-From the Moebius list also open: collision layers, turning single bones, an `active` switch for entities, pause and time scale, `playAt`, attaching things to bones.
+The game agents’ wishes and the remaining Moebius requests are tracked in [EditorPlan](EditorPlan.md#wishes-of-the-game-agents).

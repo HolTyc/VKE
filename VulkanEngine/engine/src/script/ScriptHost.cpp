@@ -356,6 +356,7 @@ bool ScriptHost::loadLibrary(const fs::path& path, std::string& log) {
 
 void ScriptHost::unload(Scene& scene) {
     scene.forEach<ScriptComponent>([](Entity&, ScriptComponent& sc) {
+        sc.host_ = nullptr;
         for (auto& slot : sc.slots)
             slot.destroyInstance(); // ScriptDeleter calls into the still-open library
     });
@@ -399,8 +400,20 @@ void ScriptHost::instantiateSlot(Entity& entity, ScriptSlot& slot) {
         return;
     }
     slot.instance->_bind(app_, scene_, &entity);
+    if (auto* scripts = entity.get<ScriptComponent>()) scripts->host_ = this;
     slot.started = false;
     applyProps(slot);
+}
+
+Script* ScriptComponent::find(Entity& entity, const char* type) {
+    for (auto& slot : slots) {
+        if (slot.type != type || slot.failed) continue;
+        // A newly spawned prefab can still have pending properties. Apply
+        // them on first access, leaving onStart to the normal hook dispatch.
+        if (!slot.instance && host_) host_->instantiateSlot(entity, slot);
+        if (slot.instance) return slot.instance.get();
+    }
+    return nullptr;
 }
 
 void ScriptSlot::destroyInstance() {

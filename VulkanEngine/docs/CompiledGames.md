@@ -158,9 +158,13 @@ auto& body = e.add<vke::RigidBodyComponent>();   // velocity, mass, gravityScale
 auto& box = e.add<vke::ColliderComponent>();     // Box/Sphere/Capsule/Mesh, size, radius, height, offset, trigger, friction, bounciness
 
 audio().play("assets/hit.wav", 0.8f);            // once
+audio().playAt("assets/hit.wav", e.worldPosition()); // once at a fixed world position
 e.add<vke::AudioSourceComponent>().clip = "assets/music.mp3";  // loop, volume, pitch, spatial, range
 ```
 
+- `GameRuntime` updates the audio listener from the primary camera. If you run
+  your own loop, call `audio().updateListener(scene())` before the first sound
+  and `audio().update(scene())` once per frame.
 - `GameRuntime` runs a frame: as many fixed steps of 1/60 s as time allows
   (`onFixedUpdate`, then `Physics::step`, then contact callbacks), then
   `onUpdate`, with bodies drawn between their last two positions. The editor's

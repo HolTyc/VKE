@@ -45,7 +45,17 @@ Other hooks: `onCollisionEnter(const vke::Collision&)`, `onCollisionExit`, `onTr
 
 ## Sharing values
 
-`get<MyScript>()` does not work, since a script is not a component. Let the script that owns a value publish it, and others read it:
+Put the script class in a header such as `scripts/Moth.hpp` and include it in at least one script `.cpp`. Include the same header wherever you need the class.
+
+```cpp
+if (auto* player = scene().findByName("Player")) {
+    if (auto* moth = player->script<Moth>()) drawText(std::to_string(moth->glow), {.5f, .1f});
+}
+```
+
+`script<T>()` returns the first live script of that class or null. It also works on a newly spawned prefab and its children. The first lookup applies saved properties without calling `onStart`. Set initial values before returning from the spawning hook. See the topic api and the Firefly Pond template.
+
+For values shared across scenes use the session.
 
 ```cpp
 session().set("glow", 0.8f);                    // in the moth's onUpdate

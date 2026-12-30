@@ -40,6 +40,35 @@ Every row is covered by an automated test that drives the real editor (`tests/Ed
 
 ## Done since then
 
-Nested prefabs, Inspector edits for several entities, loading scenes from scripts, and reloading changed images, models, sounds and shaders. [AgentPlan.md](AgentPlan.md) continues from here, and [Progress.md](../../Progress.md) records what was built.
+Nested prefabs, Inspector edits for several entities, loading scenes from scripts, and reloading changed images, models, sounds and shaders. [AgentPlan.md](AgentPlan.md) continues from here, and [Progress.md](Progress.md) records what was built.
 
 Keep advanced tools hidden until relevant to the selected entity or project type. Retain the lightweight in-game overlay for applications that embed the engine.
+
+## Wishes of the game agents
+
+The [implementation report](Progress.md) collected these requests from [Lantern Moth](../projects/lantern/ENGINE_REQUESTS.md), [Snow Fort](../projects/snowfort/ENGINE_REQUESTS.md) and [Candle Crypt](../projects/crypt/ENGINE_REQUESTS.md). The game names show which of the three asked for each change.
+
+| Status | Wish | Games | Acceptance check |
+| --- | --- | --- | --- |
+| Done | Read another entity’s [script](topics/scripts.md#sharing-values) with `entity.script<T>()` and configure a spawned prefab | Lantern, Snow Fort | A thrower sets a ball’s range before its first `onStart`. A playtest reads the same instance and gets null for an absent script. |
+| Open | Move the mouse in playtests | Crypt | Replay the same mouse deltas from a native test and a JSON timeline. Both turn a captured camera by the same amount. |
+| Open | 2D lights, shadows and tile pictures | Lantern | Select a tile from a sprite sheet, then move a light past a hedge and see its shadow move without rebaking art. |
+| Open | Keep music and other state across scene changes | Lantern | Restart a garden and enter another one. The persistent loop continues once, and sounds local to the old scene stop. |
+| Open | Set button focus and give text outlines and panels | Snow Fort, Crypt | Focus a newly enabled Start button and activate it with Enter or a gamepad. Verify readable labels over snow and subtitles on a dark panel. |
+| Open | Convert world positions to screen coordinates | Snow Fort | A label stays over a moving player as the camera moves and the viewport resizes. |
+| Open | Describe gates and lifts to `vke level` | Crypt | A declared open gate and lift route allow the exit check to pass. An unrelated unreachable trigger still fails. |
+| Open | Measure scene performance without a window | Crypt | Render a chosen scene at a specified time and resolution. Report frame timings, draw calls, objects and triangles without timing screenshot writes. |
+| Done | Create an [empty 2D project](topics/project.md) with `vke new DIR --2d` | Snow Fort | The project passes `vke check` and starts with one orthographic camera and no sun. |
+
+`cli_templates` checks both changes, and `cli_server` creates the 2D project through MCP. [Firefly Pond](../editor/templates/fireflies/scripts/Pond.cpp) uses the new lookup to tell each spawned firefly which pond should receive its score.
+
+### Additional [Moebius requests](../projects/moebius/ENGINE_REQUESTS.md)
+
+| Status | Wish | Acceptance check |
+| --- | --- | --- |
+| Open | Collision layers and ray filters (P2) | A ray ignores a filtered collider and hits the wall behind it. Excluded pairs produce no contacts. |
+| Open | Turn individual bones (A1) | Aim a character’s head while the walk cycle continues. |
+| Open | Switch an entity and its children off (S2) | Disabling a parent suspends child scripts, collisions, lights and drawing. Re-enabling it preserves each child’s own setting. |
+| Open | Pause and time scale (S4) | Pause gameplay while the menu responds, then resume at half speed and check movement after one second. |
+| Done | Positional one-shot sound with [`audio().playAt(clip, position)`](topics/audio.md) (S7) | `gameplay` checks that moving the camera away makes a fixed sound quieter and that the sound falls silent beyond its range. |
+| Open | Attach objects to bones (A3) | A held item follows the hand during a clip transition and keeps its local offset. |

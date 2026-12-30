@@ -1,3 +1,4 @@
+#include "Firefly.hpp"
 #include "Players.hpp"
 
 #include <vke/Network.hpp>
@@ -60,8 +61,11 @@ private:
             if (e->name == "Firefly") flying.push_back(e.get());
         if (left <= 0)
             for (auto* e : flying) scene().destroyEntity(e->id());
-        else if (int(flying.size()) < fireflies)
-            spawn("prefabs/Firefly.prefab", {(vke::random() * 2 - 1) * 7.2f, (vke::random() * 2 - 1) * 3.3f, 0});
+        else if (int(flying.size()) < fireflies) {
+            const glm::vec3 at{(vke::random() * 2 - 1) * 7.2f, (vke::random() * 2 - 1) * 3.3f, 0};
+            if (auto* fly = spawn("prefabs/Firefly.prefab", at))
+                if (auto* script = fly->script<Firefly>()) script->pond = entity();
+        }
     }
 
     void show() {

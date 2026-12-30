@@ -1,5 +1,8 @@
 #pragma once
 
+#include <glm/mat4x4.hpp>
+#include <glm/vec3.hpp>
+
 #include <functional>
 #include <memory>
 #include <string>
@@ -20,9 +23,13 @@ public:
     Audio(const Audio&) = delete;
     Audio& operator=(const Audio&) = delete;
 
-    // Plays a file once. Use an AudioSourceComponent to stop, loop or place it.
+    // Plays a file once. Use an AudioSourceComponent to stop, loop or move it.
     void play(const std::string& clip, float volume = 1, float pitch = 1);
+    // A fixed world position, heard from the primary camera. In 2D ignore Z.
+    void playAt(const std::string& clip, const glm::vec3& position, float volume = 1, float pitch = 1, float range = 20);
 
+    // Set the listener before the first script hook, without opening a device.
+    void updateListener(Scene& scene);
     // Once per frame while the game runs: starts, stops and moves the scene's
     // sources. Spatial ones are heard from the primary camera.
     void update(Scene& scene);
@@ -38,8 +45,11 @@ private:
     struct Engine;
     std::shared_ptr<Engine> engine();
     std::shared_ptr<struct AudioVoice> start(const std::string& clip, float volume, float pitch, bool loop, bool spatial);
+    void playOnce(const std::string& clip, float volume, float pitch, const glm::vec3* position, float range);
 
     std::function<std::string(const std::string&)> resolve_;
+    glm::mat4 listener_{1.f};
+    bool flat_ = false;
     std::shared_ptr<Engine> engine_;
     std::vector<std::shared_ptr<struct AudioVoice>> once_;
 };

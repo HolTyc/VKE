@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "name": "{{NAME}}",
+  "dimension": "2D",
+  "mainScene": "scenes/main.scene"
+}
