@@ -274,7 +274,7 @@ Renderer3D::DrawList Renderer3D::collect(Scene& scene) {
         Item item{shaderFor(skinnedShaders_, smr.material.shader, "skinned"), &smr.material, nullptr, smr.model.get(), nullptr};
         item.bones = skinned++ * static_cast<uint32_t>(boneBlockSize_);
         glm::mat4 palette[MAX_JOINTS];
-        smr.model->computePalette(smr.clip, smr.time, palette);
+        smr.model->computePalette(smr.pose(), palette);
         std::memcpy(static_cast<char*>(boneMapped_[frameIndex_]) + item.bones, palette, sizeof(palette));
         glm::vec3 min, max;
         smr.model->poseBounds(palette, min, max);

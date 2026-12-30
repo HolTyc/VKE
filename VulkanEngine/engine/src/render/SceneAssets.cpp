@@ -37,6 +37,11 @@ void loadAssets(Renderer3D& renderer, Entity& e, std::vector<std::string>& warni
             if (smr->clip < 0 && !smr->clipName.empty())
                 warnings.push_back(e.name + " /skinnedMesh/clip: no clip named " + smr->clipName +
                                    " in " + smr->modelPath + ". Pick a clip in the Inspector.");
+            for (const auto& [name, state] : smr->states)
+                if (smr->model->clipIndex(state.clip) < 0)
+                    warnings.push_back(e.name + " /skinnedMesh/states/" + name + "/clip: no clip named " + state.clip +
+                                       " in " + smr->modelPath + ".");
+            smr->advance(0); // into the first state
         });
         material(smr->material);
     }
@@ -50,7 +55,7 @@ void loadAssets(Renderer3D& renderer, Entity& e, std::vector<std::string>& warni
 void captureAssets(const Entity& e, nlohmann::json& out) {
     if (const auto* mr = e.get<MeshRendererComponent>(); mr && mr->mesh)
         out["meshRenderer"]["mesh"] = mr->mesh->source;
-    if (const auto* smr = e.get<SkinnedMeshRendererComponent>(); smr && smr->model) {
+    if (const auto* smr = e.get<SkinnedMeshRendererComponent>(); smr && smr->model && smr->current.empty()) {
         // A missing clip can return when the model is exported again.
         const auto& clips = smr->model->clips();
         if (smr->clip >= 0 && smr->clip < static_cast<int>(clips.size()))

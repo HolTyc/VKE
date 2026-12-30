@@ -132,18 +132,7 @@ void Application::drawFrame() {
 
 void Application::advanceAnimations(float dt) {
     scene_->forEach<SkinnedMeshRendererComponent>(
-        [dt](Entity&, SkinnedMeshRendererComponent& smr) {
-            if (!smr.playing || !smr.model) return;
-            smr.time += dt * smr.speed;
-            const float dur = smr.model->clipDuration(smr.clip);
-            if (dur <= 0.0f) return;
-            if (smr.loop) {
-                smr.time = std::fmod(smr.time, dur);
-                if (smr.time < 0.0f) smr.time += dur; // negative playback speed
-            } else {
-                smr.time = std::clamp(smr.time, 0.0f, dur);
-            }
-        });
+        [dt](Entity&, SkinnedMeshRendererComponent& smr) { smr.advance(dt); });
 }
 
 void Application::setPaused(bool paused) {

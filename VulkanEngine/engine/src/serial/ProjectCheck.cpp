@@ -274,6 +274,17 @@ struct Check {
         if (key == "light" && text(c, "type") == "spot" && number(c.value("innerAngle", json(12))) &&
             number(c.value("outerAngle", json(25))) && c.value("innerAngle", json(12)) > c.value("outerAngle", json(25)))
             error("invalid-range", at + "/outerAngle", "Inner cone exceeds outer cone.", "Increase outerAngle.");
+        if (key == "skinnedMesh" && c.value("states", json::object()).is_object()) {
+            const auto states = c.value("states", json::object());
+            auto known = [&](const std::string& name, const std::string& where) {
+                if (!name.empty() && !states.contains(name))
+                    error("unknown-state", where, "No animation state named '" + name + "'",
+                          suggest(name, keys(states), "Add it to states or choose one of the existing names."));
+            };
+            known(text(c, "state"), at + "/state");
+            for (const auto& [name, entry] : states.items())
+                if (entry.is_object()) known(text(entry, "next"), sub(at + "/states", name) + "/next");
+        }
         if ((key == "meshRenderer" || key == "skinnedMesh") && !structureOnly && c.contains("material")) {
             const auto& material = c["material"];
             if (!material.contains("shader") || !material["shader"].is_string()) return;

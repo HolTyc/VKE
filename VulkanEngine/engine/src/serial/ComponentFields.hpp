@@ -125,7 +125,19 @@ inline void each(SkinnedMeshRendererComponent& c, auto visit) {
     visit(Field{"speed", "Speed", "Playback speed multiplier.", {"", -unlimited, unlimited, .01f}}, c.speed);
     visit(Field{"playing", "Playing", "Advance the animation with time."}, c.playing);
     visit(Field{"loop", "Loop", "Restart at the end of the clip."}, c.loop);
+    visit(Field{"states", "States", "Animations by the name of what the character does, such as idle, run and jump. "
+                "Scripts switch with setState(name).", {.widget = Widget::Custom, .omitDefault = true}}, c.states);
+    visit(Field{"state", "State", "State to start in. Replaces clip, speed counts on top.",
+                {.widget = Widget::Custom, .omitDefault = true}}, c.state);
     visit(Field{"material", "Material", "Surface appearance.", {.widget = Widget::Custom}}, c.material);
+}
+
+inline void each(AnimationState& c, auto visit) {
+    visit(Field{"clip", "Clip", "Animation name in the model."}, c.clip);
+    visit(Field{"speed", "Speed", "Playback speed multiplier.", {"", -unlimited, unlimited, .01f}}, c.speed);
+    visit(Field{"fade", "Fade", "Time to blend into this state.", {"s", 0, unlimited, .01f}}, c.fade);
+    visit(Field{"loop", "Loop", "Restart at the end of the clip."}, c.loop);
+    visit(Field{"next", "Next", "State that follows when a clip without loop has ended."}, c.next);
 }
 
 inline void each(PortalComponent& c, auto visit) {

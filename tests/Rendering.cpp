@@ -3,6 +3,7 @@
 #include "Check.hpp"
 #include "ProjectShaders.hpp"
 
+#include <vke/SceneSerializer.hpp>
 #include <vke/vke.hpp>
 
 #include <nlohmann/json.hpp>
@@ -509,6 +510,80 @@ void manyTextures(Stage& stage) {
     check(all.back()->width() == 1, "200 textures at the same time");
 }
 
+void animationBlending(Stage& stage) {
+    // "low" holds the bone at x = 0, "high" at x = 2.
+    const std::vector<float> zero(9, 0.f), two = {2, 0, 0, 2, 0, 0, 2, 0, 0};
+    const auto file = puppet("blend.glb", {{"high", {"LINEAR", two}}, {"low", {"LINEAR", zero}}, {"slide", {"LINEAR", {0, 0, 0, 1, 0, 0, 2, 0, 0}}}});
+    stage.camera({1, 0, 5});
+    auto& smr = stage.scene().createEntity("Puppet").add<SkinnedMeshRendererComponent>();
+    smr.model = stage.renderer().loadSkinnedModel(file);
+    auto x = [&] { return smr.joint("bone")[3].x; };
+    smr.play("low", 0);
+    check(x() == 0 && !smr.play("missing") && smr.clip == smr.model->clipIndex("low"), "Unknown clips change nothing");
+    smr.play("high", 1);
+    check(x() == 0, "A fade starts from the clip before");
+    smr.advance(.25f);
+    check(std::abs(x() - .5f) < .001f, "A quarter of the way after a quarter of the fade");
+    // On screen the square is in between as well: 1.5 +- 0.5 after three quarters.
+    smr.advance(.5f);
+    smr.playing = false;
+    const auto shot = stage.shoot("blend");
+    check(shot.world({1.5f, 0, 0}).r > 200 && shot.world({.7f, 0, 0}).r < 10 && shot.world({2.3f, 0, 0}).r < 10,
+          "The blended pose lies between the clips");
+    smr.playing = true;
+    smr.play("low", 1); // before the first fade has ended
+    check(std::abs(x() - 1.5f) < .001f, "Interrupting a fade does not jump");
+    smr.advance(1);
+    check(x() == 0 && smr.fading.empty(), "The end of a fade is the new clip alone");
+
+    smr.states = {{"idle", {"low"}}, {"run", {"high", 1, .5f}}, {"jump", {"slide", 2, 0, false, "idle"}}};
+    smr.state = "idle";
+    smr.advance(0);
+    check(smr.current == "idle" && x() == 0, "The scene's state is entered without a fade");
+    check(smr.setState("run") && !smr.setState("fly") && smr.current == "run", "Only known states");
+    smr.advance(.25f);
+    smr.setState("run");
+    check(std::abs(x() - 1) < .001f, "Repeating a state does not restart its fade");
+    smr.setState("jump");
+    smr.advance(.5f);
+    check(x() == 1 && smr.current == "jump", "A state has its own speed");
+    smr.advance(.6f);
+    check(smr.current == "idle" && smr.state == "idle", "A clip without loop leads to the next state");
+    smr.advance(1);
+    check(x() == 0, "And blends into it");
+}
+
+// A scene file with the new fields comes back the same, and one without them
+// gets none of them.
+void sceneFields(Stage& stage) {
+    twoMaterials("two.glb", false);
+    puppet("walk.glb", {{"walk", {"LINEAR", {0, 0, 0, 1, 0, 0, 2, 0, 0}}}});
+    const std::string text = R"({"version": 2, "entities": [
+        {"id": "1", "name": "Hero", "skinnedMesh": {"model": "walk.glb", "state": "go",
+            "states": {"go": {"clip": "walk", "speed": 0.5, "fade": 0.1, "loop": true, "next": ""}}}},
+        {"id": "2", "name": "Glass", "meshRenderer": {"mesh": "primitive:cube", "castShadows": false,
+            "material": {"transparent": true}}},
+        {"id": "3", "name": "Sun", "light": {"type": "directional", "shadows": true}},
+        {"id": "4", "name": "Plain", "meshRenderer": {"mesh": "model:two.glb"}, "light": {"type": "spot"}}]})";
+    stage.renderer().setAssetRoot(scratch.string());
+    std::string error;
+    SceneSerializer io(stage.scene(), stage.renderer());
+    check(io.deserialize(text, error) && io.warnings().empty(), "Load the new fields");
+    const auto& hero = *stage.scene().findByName("Hero")->get<SkinnedMeshRendererComponent>();
+    check(hero.current == "go" && hero.states.at("go").speed == .5f, "Characters start in their state");
+    const json saved = json::parse(io.serialize());
+    stage.renderer().setAssetRoot("");
+    std::map<std::string, json> entities;
+    for (const auto& e : saved.at("entities")) entities[e.at("name")] = e;
+    check(entities["Hero"]["skinnedMesh"]["states"]["go"]["clip"] == "walk" && entities["Hero"]["skinnedMesh"]["clip"] == "" &&
+              entities["Glass"]["meshRenderer"]["castShadows"] == false &&
+              entities["Glass"]["meshRenderer"]["material"]["transparent"] == true && entities["Sun"]["light"]["shadows"] == true,
+          "Save the new fields");
+    const auto& plain = entities["Plain"];
+    check(!plain["light"].contains("shadows") && !plain["meshRenderer"].contains("castShadows") &&
+              !plain["meshRenderer"]["material"].contains("transparent"), "Defaults stay out of files");
+}
+
 // 2000 columns, boxes and balls on a wide floor under a low sun. Not a test:
 // run `rendering-tests bench` to get the times for this computer.
 class Bench : public Stage {
@@ -582,7 +657,8 @@ int main(int argc, char** argv) {
         {"stepKeys", stepKeys}, {"missingShaders", missingShaders}, {"modelTextures", modelTextures},
         {"normalMaps", normalMaps}, {"sunShadow", sunShadow}, {"skinnedShadow", skinnedShadow}, {"spotShadow", spotShadow},
         {"portalShadow", portalShadow}, {"transparency", transparency}, {"particles", particles}, {"culling", culling},
-        {"manyLights", manyLights}, {"manyTextures", manyTextures}};
+        {"manyLights", manyLights}, {"manyTextures", manyTextures},
+        {"animationBlending", animationBlending}, {"sceneFields", sceneFields}};
     try {
         if (argc > 1 && !std::strcmp(argv[1], "bench")) {
             bench();

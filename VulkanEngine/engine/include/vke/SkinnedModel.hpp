@@ -30,6 +30,15 @@ struct SkinVertex {
     static std::array<VkVertexInputAttributeDescription, 2> attributeDescriptions();
 };
 
+// Where all joints are, each relative to its parent.
+struct SkeletonPose {
+    std::array<glm::vec3, MAX_JOINTS> t;
+    std::array<glm::quat, MAX_JOINTS> r;
+    std::array<glm::vec3, MAX_JOINTS> s;
+
+    void blend(const SkeletonPose& over, float weight); // 1 = replaced by `over`
+};
+
 // The keys of one channel. A CUBICSPLINE track holds three values per key and
 // is read as linear.
 template <class T>
@@ -79,6 +88,12 @@ public:
     int clipIndex(const std::string& name) const;          // -1 if unknown
     float clipDuration(int clip) const;                    // 0 for bad index
 
+    // The pose of `clip` at `time` seconds (clamped to the clip; a clip out of
+    // range gives the bind pose).
+    SkeletonPose pose(int clip, float time) const;
+    void computePalette(const SkeletonPose& pose, glm::mat4* palette) const;
+    glm::mat4 jointGlobal(const SkeletonPose& pose, int joint) const;
+
     // Writes MAX_JOINTS matrices (jointGlobal * inverseBind, identity-padded)
     // for the pose of `clip` at `time` seconds (clamped to the clip; clip out
     // of range gives the bind pose). `palette` must hold MAX_JOINTS mat4s.
@@ -95,7 +110,7 @@ public:
     void poseBounds(const glm::mat4* palette, glm::vec3& min, glm::vec3& max) const;
 
 private:
-    void sampleGlobals(int clip, float time, glm::mat4* globals) const;
+    void globals(const SkeletonPose& pose, glm::mat4* out) const;
 
     VulkanContext& ctx_;
 

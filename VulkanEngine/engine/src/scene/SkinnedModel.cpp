@@ -323,33 +323,49 @@ float SkinnedModel::clipDuration(int clip) const {
     return clips_[clip].duration;
 }
 
-void SkinnedModel::sampleGlobals(int clip, float time, glm::mat4* globals) const {
-    const AnimationClip* c =
-        clip >= 0 && clip < static_cast<int>(clips_.size()) ? &clips_[clip] : nullptr;
-    if (c) time = glm::clamp(time, 0.0f, c->duration);
-
-    for (int j : evalOrder_) {
-        glm::vec3 t = baseT_[j];
-        glm::quat r = baseR_[j];
-        glm::vec3 s = baseS_[j];
-        if (c) {
-            const AnimationClip::JointTrack& track = c->tracks[j];
-            t = sample(track.t, time, t);
-            r = sample(track.r, time, r);
-            s = sample(track.s, time, s);
-        }
-        const glm::mat4 local = glm::translate(glm::mat4{1.0f}, t) * glm::mat4_cast(r) *
-                                glm::scale(glm::mat4{1.0f}, s);
-        globals[j] = (parents_[j] < 0 ? rootPre_[j] : globals[parents_[j]]) * local;
+void SkeletonPose::blend(const SkeletonPose& over, float weight) {
+    for (int j = 0; j < MAX_JOINTS; ++j) {
+        t[j] = glm::mix(t[j], over.t[j], weight);
+        r[j] = glm::slerp(r[j], over.r[j], weight);
+        s[j] = glm::mix(s[j], over.s[j], weight);
     }
 }
 
-void SkinnedModel::computePalette(int clip, float time, glm::mat4* palette) const {
-    glm::mat4 globals[MAX_JOINTS];
-    sampleGlobals(clip, time, globals);
+SkeletonPose SkinnedModel::pose(int clip, float time) const {
+    SkeletonPose out;
+    out.r.fill(glm::quat(1, 0, 0, 0));
+    std::copy(baseT_.begin(), baseT_.end(), out.t.begin());
+    std::copy(baseR_.begin(), baseR_.end(), out.r.begin());
+    std::copy(baseS_.begin(), baseS_.end(), out.s.begin());
+    if (clip < 0 || clip >= static_cast<int>(clips_.size())) return out;
+    const AnimationClip& c = clips_[clip];
+    time = glm::clamp(time, 0.0f, c.duration);
+    for (int j = 0; j < jointCount(); ++j) {
+        out.t[j] = sample(c.tracks[j].t, time, out.t[j]);
+        out.r[j] = sample(c.tracks[j].r, time, out.r[j]);
+        out.s[j] = sample(c.tracks[j].s, time, out.s[j]);
+    }
+    return out;
+}
+
+void SkinnedModel::globals(const SkeletonPose& pose, glm::mat4* out) const {
+    for (int j : evalOrder_) {
+        const glm::mat4 local = glm::translate(glm::mat4{1.0f}, pose.t[j]) * glm::mat4_cast(pose.r[j]) *
+                                glm::scale(glm::mat4{1.0f}, pose.s[j]);
+        out[j] = (parents_[j] < 0 ? rootPre_[j] : out[parents_[j]]) * local;
+    }
+}
+
+void SkinnedModel::computePalette(const SkeletonPose& pose, glm::mat4* palette) const {
+    glm::mat4 joints[MAX_JOINTS];
+    globals(pose, joints);
     const int count = jointCount();
-    for (int j = 0; j < count; ++j) palette[j] = globals[j] * inverseBind_[j];
+    for (int j = 0; j < count; ++j) palette[j] = joints[j] * inverseBind_[j];
     for (int j = count; j < MAX_JOINTS; ++j) palette[j] = glm::mat4{1.0f};
+}
+
+void SkinnedModel::computePalette(int clip, float time, glm::mat4* palette) const {
+    computePalette(pose(clip, time), palette);
 }
 
 // A vertex is a mix of where its joints would put it, so it lies within the
@@ -367,11 +383,15 @@ void SkinnedModel::poseBounds(const glm::mat4* palette, glm::vec3& min, glm::vec
     }
 }
 
-glm::mat4 SkinnedModel::jointGlobal(int clip, float time, int joint) const {
+glm::mat4 SkinnedModel::jointGlobal(const SkeletonPose& pose, int joint) const {
     if (joint < 0 || joint >= jointCount()) return glm::mat4{1.0f};
-    glm::mat4 globals[MAX_JOINTS];
-    sampleGlobals(clip, time, globals);
-    return globals[joint];
+    glm::mat4 joints[MAX_JOINTS];
+    globals(pose, joints);
+    return joints[joint];
+}
+
+glm::mat4 SkinnedModel::jointGlobal(int clip, float time, int joint) const {
+    return jointGlobal(pose(clip, time), joint);
 }
 
 } // namespace vke
