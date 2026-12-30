@@ -19,13 +19,10 @@ For a rigged `.glb` (up to 63 joints). `vke schema skinnedMesh` lists all fields
   "scripts": [{ "type": "Hero" }] }
 ```
 
-- `clip` is the animation's name in the model. Loading the scene warns about
-  names the model does not have.
+- `clip` names an animation in the model. Loading warns about unknown names.
 - `fade` is the time to blend into the state, 0.2 seconds unless set.
-- `next` names the state that follows when a clip with `"loop": false` has
-  ended. Without it, the last pose stays.
-- `state` is the one to start in. `speed` of the component multiplies `speed`
-  of the state.
+- `next` follows a non-looping clip. Without it, the last pose stays.
+- `state` selects the initial state. Component and state speeds multiply.
 
 ## Switching from a script
 
@@ -44,24 +41,26 @@ public:
 };
 ```
 
-- Call `setState` as often as you like: a state that is already playing goes on.
-  It returns false for a name that is not in `states`. `look->current` is the
-  state being played.
+- Repeating `setState` keeps the clip running. Unknown states return false. Read `look->current` for the active state.
 - To match steps to movement, set `look->speed` from the velocity.
 
-Without a table, blend into any clip by name:
+Without a table, blend into any clip by name.
 
 ```cpp
 look->play("Wave", 0.3f);   // seconds to blend, false if there is no such clip
 ```
 
-`play(index)` with a clip index switches at once. Both leave the state table
-until the next `setState`.
+`play(index)` switches at once. Both leave the state table until the next `setState`.
+
+## Turning a bone
+
+`look->setBoneRotation("Head", {10, 25, 0});` adds local pitch, yaw and roll in degrees after blending. Each call replaces the previous offset. It persists across clips and affects descendants. Pass `{}` to clear it. A missing model or bone returns false.
+
+Choose **Bone offsets** in the Inspector or add `"bones": {"Head": {"rotation": [10, 25, 0]}}` inside `skinnedMesh`. Names match the model exactly. See `Scout.cpp` in First Person for a walking character that watches the player.
 
 ## Things in a hand
 
-`joint` gives a bone of the blended pose in the model's space. Do this in
-`onUpdate`, after switching states:
+`joint` gives the final bone transform in model space. Read it in `onUpdate` after switching states and aiming.
 
 ```cpp
 sword->setWorldMatrix(entity().worldMatrix() * look->joint("hand.R"));

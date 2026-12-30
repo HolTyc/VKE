@@ -133,7 +133,13 @@ inline void each(SkinnedMeshRendererComponent& c, auto visit) {
                 "Scripts switch with setState(name).", {.widget = Widget::Custom, .omitDefault = true}}, c.states);
     visit(Field{"state", "State", "State to start in. Replaces clip, speed counts on top.",
                 {.widget = Widget::Custom, .omitDefault = true}}, c.state);
+    visit(Field{"bones", "Bone offsets", "Local rotations by bone name, applied after blending clips.",
+                {.widget = Widget::Custom, .omitDefault = true}}, c.bones);
     visit(Field{"material", "Material", "Surface appearance.", {.widget = Widget::Custom}}, c.material);
+}
+
+inline void each(BoneOffset& c, auto visit) {
+    visit(Field{"rotation", "Rotation", "Pitch, yaw and roll relative to the animated pose.", {"degrees", -unlimited, unlimited, .5f}}, c.rotation);
 }
 
 inline void each(AnimationState& c, auto visit) {
@@ -167,6 +173,10 @@ inline void each(ColliderComponent& c, auto visit) {
     visit(Field{"offset", "Offset", "Local offset from the entity origin.",
                 {"units", -unlimited, unlimited, .02f}}, c.offset);
     visit(Field{"trigger", "Trigger", "Report contact instead of blocking."}, c.trigger);
+    visit(Field{"layer", "Layer", "Collision layer index. Rays select this layer by its bit.",
+                {.min = 0, .max = ColliderComponent::layerCount - 1, .step = 1, .omitDefault = true}}, c.layer);
+    visit(Field{"mask", "Mask", "Bit N includes layer N. Both colliders must include each other's layer.",
+                {.min = 0, .max = ColliderComponent::allLayers, .step = 1, .omitDefault = true}}, c.mask);
     visit(Field{"friction", "Friction", "Resistance to sliding.", {.min = 0, .step = .01f, .visible = !c.trigger}}, c.friction);
     visit(Field{"bounciness", "Bounciness", "Fraction of speed retained on a bounce.",
                 {.min = 0, .max = 1, .step = .01f, .visible = !c.trigger}}, c.bounciness);

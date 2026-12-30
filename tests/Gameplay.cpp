@@ -58,6 +58,46 @@ RigidBodyComponent& rb(Entity& e) { return *e.get<RigidBodyComponent>(); }
 vec3& at(Entity& e) { return e.transform().position; }
 bool near(float a, float b, float tolerance = .02f) { return std::abs(a - b) <= tolerance; }
 
+void layers(bool flat) {
+    using C = ColliderComponent;
+    World w(flat);
+    w.physics.gravity = {};
+    auto& crate = w.block("Crate", {2, 0, 0}, vec3(1));
+    auto& wall = w.block("Wall", {4, 0, 0}, vec3(1));
+    auto& front = *crate.get<C>();
+    front.layer = 15;
+    auto ray = [&](int mask) { return Physics::raycast(w.scene, {}, {1, 0, 0}, 6, nullptr, mask); };
+    check(ray(C::allLayers).entity == &crate && !ray(0), "All layers and no layers");
+    const auto hit = ray(C::layerBit(0));
+    check(hit.entity == &wall && near(hit.distance, 3.5f), "One ray skips the crate and measures from the original point");
+    front.mask = 0;
+    check(ray(C::layerBit(15)).entity == &crate, "Ray selection is independent of the contact mask");
+    auto& ball = w.body("Ball", {}, vec3(.5f), true);
+    auto& moving = *ball.get<C>();
+    moving.layer = 1;
+    moving.mask = C::layerBit(15);
+    rb(ball).velocity.x = 300;
+    w.run(step);
+    check(near(at(ball).x, 5) && w.physics.events().empty(), "Either side can veto a swept collision");
+    rb(ball).velocity = {};
+    at(ball) = at(crate);
+    front.trigger = true;
+    w.run(step);
+    check(w.physics.events().empty(), "An excluded trigger sends no events");
+    front.mask = C::layerBit(1);
+    w.run(step);
+    check(w.count(Type::TriggerEnter) == 1, "Mutual masks enable the trigger");
+    moving.mask = 0;
+    w.run(2 * step);
+    check(w.count(Type::TriggerExit) == 1 && w.physics.events().empty(), "Changing a mask ends contact exactly once");
+    moving.mask = C::layerBit(15);
+    front.trigger = false;
+    at(ball) = {};
+    rb(ball).velocity.x = 300;
+    w.run(step);
+    check(w.count(Type::CollisionEnter) == 1 && at(ball).x < 1.3f, "Allowed layers still stop fast bodies");
+}
+
 void resting(bool flat) {
     World w(flat);
     w.block("Ground", {0, -.5f, 0}, {20, 1, 20});
@@ -556,6 +596,7 @@ int main() {
     char pattern[] = "/tmp/vke-gameplay-XXXXXX";
     const std::filesystem::path dir = ::mkdtemp(pattern);
     for (const bool flat : {true, false}) {
+        layers(flat);
         resting(flat);
         fast(flat);
         tiles(flat);

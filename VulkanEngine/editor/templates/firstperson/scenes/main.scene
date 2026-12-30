@@ -411,42 +411,18 @@
           "entity": "000000000000a001"
         }
       },
-      "rigidBody": {}
-    },
-    {
-      "id": "000000000000a01b",
-      "name": "Body",
-      "parent": "000000000000a003",
-      "transform": {
-        "scale": [0.7, 1.4, 0.7]
+      "rigidBody": {},
+      "skinnedMesh": {
+        "model": "assets/Scout.glb",
+        "state": "idle",
+        "states": {
+          "idle": {"clip": "Idle"},
+          "walk": {"clip": "Walk"}
+        }
       },
-      "meshRenderer": {
-        "material": {
-          "albedo": [0.9, 0.4, 0.55, 1],
-          "shader": "basic",
-          "shininess": 64,
-          "specular": 0.5
-        },
-        "mesh": "primitive:sphere"
-      }
-    },
-    {
-      "id": "000000000000a01c",
-      "name": "Nose",
-      "parent": "000000000000a003",
-      "transform": {
-        "position": [0, 0.3, -0.33],
-        "scale": [0.18, 0.18, 0.18]
-      },
-      "meshRenderer": {
-        "material": {
-          "albedo": [1, 0.95, 0.85, 1],
-          "shader": "basic",
-          "shininess": 64,
-          "specular": 0.5
-        },
-        "mesh": "primitive:sphere"
-      }
+      "scripts": [
+        {"type": "Scout", "props": {"target": {"entity": "000000000000a002"}}}
+      ]
     }
   ]
 }

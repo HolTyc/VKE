@@ -568,6 +568,29 @@ bool EditorGUI::drawComponentFields(Application& app, Entity& target, float labe
                         }
                     }
                     ordinary(*smr);
+                    if (ImGui::TreeNode("Bone offsets")) {
+                        if (smr->model && ImGui::BeginCombo(field("Add bone"), "Select a joint")) {
+                            for (const auto& name : smr->model->jointNames())
+                                if (!name.empty() && !smr->bones.contains(name) && ImGui::Selectable(name.c_str()))
+                                    changed |= smr->bones.try_emplace(name).second;
+                            ImGui::EndCombo();
+                        }
+                        for (auto it = smr->bones.begin(); it != smr->bones.end();) {
+                            ImGui::PushID(it->first.c_str());
+                            ImGui::TextUnformatted(it->first.c_str());
+                            ImGui::SameLine();
+                            const bool remove = ImGui::SmallButton("Remove");
+                            if (!smr->model || smr->model->jointIndex(it->first) < 0)
+                                ImGui::TextDisabled("Missing bone");
+                            ordinary(it->second);
+                            ImGui::PopID();
+                            if (remove) {
+                                it = smr->bones.erase(it);
+                                changed = true;
+                            } else ++it;
+                        }
+                        ImGui::TreePop();
+                    }
                     if (ImGui::TreeNode("States")) {
                         if (ImGui::BeginCombo(field("Start in"), smr->state.empty() ? "None" : smr->state.c_str())) {
                             if (ImGui::Selectable("None", smr->state.empty())) smr->state.clear(), smr->current.clear(), changed = true;

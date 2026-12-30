@@ -35,7 +35,7 @@ class ScriptHost;
 
 // Bumped whenever Script / ScriptRegistry layout changes; the editor refuses
 // to load a scripts.so built against a different ABI.
-inline constexpr uint32_t VKE_SCRIPT_ABI = 14;
+inline constexpr uint32_t VKE_SCRIPT_ABI = 15;
 
 // Base class for game scripts. Subclass it, override the lifecycle hooks and
 // expose inspector-editable members with VKE_SCRIPT / VKE_PROPERTY:

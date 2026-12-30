@@ -49,9 +49,10 @@ public:
 
     // The first solid collider on a line. Triggers do not count, nor does
     // `ignore` with everything below it. Portals do not bend the line: see
-    // portalBetween().
+    // portalBetween(). Bit N of layerMask selects layer N, independently
+    // of the collider's own contact mask.
     static RayHit raycast(Scene& scene, const glm::vec3& origin, const glm::vec3& direction, float distance,
-                          const Entity* ignore = nullptr);
+                          const Entity* ignore = nullptr, int layerMask = -1);
 
     // The collider of an entity as lines in world space, for drawing it.
     static std::vector<std::pair<glm::vec3, glm::vec3>> outline(Scene& scene, Entity& entity);

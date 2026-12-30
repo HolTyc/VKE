@@ -64,11 +64,27 @@ void SkinnedMeshRendererComponent::advance(float dt) {
         setState(now->next);
 }
 
+bool SkinnedMeshRendererComponent::setBoneRotation(const std::string& name, glm::vec3 degrees) {
+    if (!model || name.empty() || model->jointIndex(name) < 0) return false;
+    if (degrees == glm::vec3(0)) bones.erase(name);
+    else bones[name].rotation = degrees;
+    return true;
+}
+
 SkeletonPose SkinnedMeshRendererComponent::pose() const {
-    if (fading.empty()) return model->pose(clip, time);
-    SkeletonPose out = model->pose(fading.front().clip, fading.front().time);
-    for (size_t i = 1; i < fading.size(); ++i) out.blend(model->pose(fading[i].clip, fading[i].time), fading[i].weight);
-    out.blend(model->pose(clip, time), weight);
+    auto out = fading.empty() ? model->pose(clip, time) : model->pose(fading.front().clip, fading.front().time);
+    if (!fading.empty()) {
+        for (size_t i = 1; i < fading.size(); ++i)
+            out.blend(model->pose(fading[i].clip, fading[i].time), fading[i].weight);
+        out.blend(model->pose(clip, time), weight);
+    }
+    for (const auto& [name, offset] : bones) {
+        const int index = model->jointIndex(name);
+        if (index < 0 || name.empty()) continue;
+        Transform turn;
+        turn.rotation = offset.rotation;
+        out.r[index] *= glm::quat_cast(turn.rotationMatrix());
+    }
     return out;
 }
 

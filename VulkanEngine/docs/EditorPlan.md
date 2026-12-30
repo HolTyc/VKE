@@ -66,8 +66,8 @@ The [implementation report](Progress.md) collected these requests from [Lantern 
 
 | Status | Wish | Acceptance check |
 | --- | --- | --- |
-| Open | Collision layers and ray filters (P2) | A ray ignores a filtered collider and hits the wall behind it. Excluded pairs produce no contacts. |
-| Open | Turn individual bones (A1) | Aim a character’s head while the walk cycle continues. |
+| Done | [Collision layers and ray filters](topics/physics.md#collision-layers-and-rays) (P2) | `gameplay` checks excluded contacts, triggers and filtered rays in 2D and 3D. The Portal gun sees the wall behind a loose cube. |
+| Done | [Turn individual bones](topics/animation.md#turning-a-bone) (A1) | The First Person scout watches the player while walking. `rendering` checks that the offset survives a clip transition without accumulating. |
 | Open | Switch an entity and its children off (S2) | Disabling a parent suspends child scripts, collisions, lights and drawing. Re-enabling it preserves each child’s own setting. |
 | Open | Pause and time scale (S4) | Pause gameplay while the menu responds, then resume at half speed and check movement after one second. |
 | Done | Positional one-shot sound with [`audio().playAt(clip, position)`](topics/audio.md) (S7) | `gameplay` checks that moving the camera away makes a fixed sound quieter and that the sound falls silent beyond its range. |

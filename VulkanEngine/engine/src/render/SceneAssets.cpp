@@ -41,6 +41,10 @@ void loadAssets(Renderer3D& renderer, Entity& e, std::vector<std::string>& warni
                 if (smr->model->clipIndex(state.clip) < 0)
                     warnings.push_back(e.name + " /skinnedMesh/states/" + name + "/clip: no clip named " + state.clip +
                                        " in " + smr->modelPath + ".");
+            for (const auto& [name, _] : smr->bones)
+                if (name.empty() || smr->model->jointIndex(name) < 0)
+                    warnings.push_back(e.name + " /skinnedMesh/bones/" + name + ": no such bone in " +
+                                       smr->modelPath + ". Pick a bone in the Inspector.");
             smr->advance(0); // into the first state
         });
         material(smr->material);

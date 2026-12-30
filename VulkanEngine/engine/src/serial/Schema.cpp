@@ -38,7 +38,8 @@ json number(float value) {
 template <class T>
 constexpr bool dictionary = std::is_same_v<T, std::map<std::string, Tile>> ||
                             std::is_same_v<T, std::map<std::string, SpriteClip>> ||
-                            std::is_same_v<T, std::map<std::string, AnimationState>>;
+                            std::is_same_v<T, std::map<std::string, AnimationState>> ||
+                            std::is_same_v<T, std::map<std::string, BoneOffset>>;
 template <class T>
 constexpr bool vector = std::is_same_v<T, glm::vec2> || std::is_same_v<T, glm::vec3> || std::is_same_v<T, glm::vec4>;
 

@@ -1,7 +1,6 @@
 Bodies, colliders, characters on stairs and slopes, moving platforms and rays.
 
-A `rigidBody` moves, a `collider` touches. A collider without a body on its entity
-or above it is part of the level and never moves by itself.
+A `rigidBody` moves, a `collider` touches. A collider without a body on its entity or above it is part of the static level.
 
 ```json
 {"name": "Player", "transform": {"position": [0, 1, 0]},
@@ -24,8 +23,7 @@ or above it is part of the level and never moves by itself.
 
 - All sizes are multiplied by the entity's scale. `offset` moves the collider.
 - `trigger: true` reports who enters and blocks nobody.
-- A mesh collider is a surface with two sides, not a solid. Two meshes never collide
-  with each other, so give moving things a simple shape.
+- A mesh collider is a two-sided surface. Two meshes never collide with each other.
 - `primitive:plane` has no thickness and cannot be a mesh collider. Use a flat box.
 - Events and triggers need a body on at least one side.
 - `vke shot --debug` draws every collider.
@@ -56,25 +54,27 @@ public:
 
 `character` makes a body with a capsule (or box) walk like a person:
 
-- It climbs steps up to `stepHeight`, at most half the collider's height, and follows
-  the ground down them. It stands still on slopes up to `maxSlope` and slides down
-  steeper ones. It rides moving platforms.
+- It climbs steps up to `stepHeight`, at most half the collider's height, and follows the ground down.
+- It stands on slopes up to `maxSlope`, slides down steeper ones and rides moving platforms.
 - While `grounded`, `velocity` is relative to the ground and stays horizontal. After a
   jump it is the velocity in the world, with that of the platform added.
 - There is no friction with the level. Set the velocity in every step, also to zero.
 - Its collider stays upright. With portals, set `rigidBody.keepUpright`.
 
-Every body knows what it stands on: `grounded`, `ground` (a uuid for
-`scene().findByUuid`), `groundNormal`, `groundVelocity`.
+Check `grounded`, `ground` (a UUID for `scene().findByUuid`), `groundNormal` and `groundVelocity` on any body.
 
-A moving platform is a body with `kinematic: true` whose script sets `velocity`.
-Setting its position instead leaves riders behind.
+A moving platform uses `kinematic: true` and `velocity`. Setting its position leaves riders behind.
 
-## Rays
+## Collision layers and rays
+
+Each collider has a `layer` index (0–15, default 0) and a `mask` (default 65535, all layers). Bit N selects layer N. Both masks must include the other collider's layer for blocking or trigger events. Solid tiles use layer 0.
+
+For example, `"collider": {"layer": 2, "mask": 3}` accepts layers 0 and 1. The Portal template puts loose cubes on layer 1 so the gun can select only walls and doors on layer 0.
 
 ```cpp
-const auto hit = vke::Physics::raycast(scene(), from, direction, 20, &entity());
+const int walls = vke::ColliderComponent::layerBit(0);
+const auto hit = vke::Physics::raycast(scene(), from, direction, 20, &entity(), walls);
 if (hit) vke::log(hit.entity->name + " at " + std::to_string(hit.distance));
 ```
 
-They hit solid colliders, also meshes, and ignore the last argument with its children.
+Rays hit solids including meshes, skip triggers and ignore the fifth argument and its children (`nullptr` skips none). The optional sixth argument selects layers independently of contact masks. Omit it for all layers, pass zero for none.

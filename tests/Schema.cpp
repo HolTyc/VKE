@@ -70,6 +70,23 @@ void schema() {
     check(s["sprite"]["fields"]["layer"]["type"] == "int", "Sprite layer type");
     check(s["light"]["fields"]["type"]["choices"] == json::array({"directional","point","spot"}), "Light types");
     check(s["skinnedMesh"]["fields"]["material"]["fields"]["shader"]["default"] == "skinned", "Skinned shader");
+    check(s["skinnedMesh"]["fields"]["bones"]["fields"]["rotation"]["type"] == "vec3", "Bone offset schema");
+    check(s["collider"]["fields"]["layer"]["max"] == 15 &&
+          s["collider"]["fields"]["mask"]["default"] == 65535, "Layer and mask range");
+    Scene scene;
+    auto& actor = scene.createEntity("Actor");
+    actor.add<SkinnedMeshRendererComponent>().bones["Head"].rotation = {10, 25, 0};
+    auto& collider = actor.add<ColliderComponent>();
+    collider.layer = 2;
+    collider.mask = 5;
+    SceneSerializer io(scene, fs::path{});
+    const auto saved = io.serialize();
+    std::string error;
+    check(io.deserialize(saved, error) && io.serialize() == saved, "Layer masks and bone offsets survive a save");
+    const auto* copy = scene.findByName("Actor");
+    check(copy && copy->get<ColliderComponent>()->mask == 5 && copy->get<ColliderComponent>()->layer == 2 &&
+          copy->get<SkinnedMeshRendererComponent>()->bones.at("Head").rotation == glm::vec3(10, 25, 0),
+          "Restore the selected layer, mask and named bone");
     check(s["tilemap"]["fields"]["legend"]["fields"]["solid"]["default"] == false, "Map item schema");
     check(s["animation"]["fields"]["clips"]["fields"]["count"]["min"] == 1, "Clip bounds");
     for (const auto& c : s) {

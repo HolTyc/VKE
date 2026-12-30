@@ -282,11 +282,16 @@ public:
 - Set velocities in `onFixedUpdate`, so that the game plays the same at every
   frame rate. Writing a body's position teleports it.
 - Check **Trigger** on a collider to be told about overlap instead of blocking.
+- Set collision `layer` and `mask` on each collider. Both must accept the other's layer. See [physics](topics/physics.md#collision-layers-and-rays) for ray filters.
 - A **Kinematic** body moves only by its velocity and carries what stands on it.
 - Bodies do not rotate by themselves. Turn them with `transform().rotation`.
 - One of the two entities needs a Rigid Body for any callback to happen.
 - Colliders on children belong to the parent's body, and its scripts are called
   too. The exit callbacks are not called when the other entity was destroyed.
+
+### Turning a bone
+
+Call `rig->setBoneRotation("Head", {0, 25, 0})` on a `SkinnedMeshRendererComponent` to turn a head while the character walks. The local offset applies after blending. Set it to `{}` to resume the original pose. See [animation](topics/animation.md#turning-a-bone).
 
 ### Portals
 

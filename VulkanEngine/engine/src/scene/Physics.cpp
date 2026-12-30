@@ -81,13 +81,14 @@ void Physics::reset() {
 }
 
 RayHit Physics::raycast(Scene& scene, const glm::vec3& origin, const glm::vec3& direction, float distance,
-                        const Entity* ignore) {
+                        const Entity* ignore, int layerMask) {
     RayHit best;
     best.distance = distance;
-    if (direction == glm::vec3(0)) return best;
+    if (!layerMask || direction == glm::vec3(0)) return best;
     const glm::vec3 d = glm::normalize(direction);
     forEachCollider(scene, [&](const Placed& c) {
-        if (c.collider.trigger || (ignore && (&c.entity == ignore || c.entity.isDescendantOf(*ignore)))) return;
+        if (c.collider.trigger || !(layerMask & ColliderComponent::layerBit(c.collider.layer))) return;
+        if (ignore && (&c.entity == ignore || c.entity.isDescendantOf(*ignore))) return;
         auto test = [&](const Shape& s) {
             float at;
             glm::vec3 normal{0};
@@ -311,6 +312,7 @@ void Physics::step(Scene& scene, float dt) {
             const int a = std::min(order[i], order[k]), b = std::max(order[i], order[k]);
             const Item &p = items[a], &q = items[b];
             if (p.body == q.body) continue; // both static, or parts of one body
+            if (!p.collider->collidesWith(*q.collider)) continue;
             if (!p.box.overlaps(q.box) || (p.mesh && q.mesh)) continue;
             const bool trigger = p.collider->trigger || q.collider->trigger;
             if (p.mesh || q.mesh) meshes.push_back({p.mesh ? b : a, p.mesh ? a : b, trigger});
@@ -329,7 +331,7 @@ void Physics::step(Scene& scene, float dt) {
     }
     // Four blocks stand in for the wall around the opening.
     for (size_t i = 0; i < realItems; ++i) {
-        if (items[i].opening < 0) continue;
+        if (items[i].opening < 0 || !items[i].collider->collidesWith(frameCollider)) continue;
         const Opening& o = openings[items[i].opening];
         constexpr float width = 2;
         for (int side = 0; side < 4; ++side) {

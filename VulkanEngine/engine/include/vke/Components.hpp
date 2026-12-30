@@ -228,6 +228,10 @@ struct AnimationState {
     std::string next;      // state that follows once a clip without loop has ended
 };
 
+struct BoneOffset {
+    glm::vec3 rotation{0}; // Local degrees, composed after clip blending.
+};
+
 // Rigged model + animation playback state. `time` advances automatically
 // every frame (dt * speed, wrapped when `loop`); set `clip`/`time` freely
 // from game code — play() is the usual way to switch. material.shader picks
@@ -244,6 +248,7 @@ struct SkinnedMeshRendererComponent : Component {
     bool  loop    = true;
     bool  playing = true;
     std::map<std::string, AnimationState> states; // such as idle, run and jump
+    std::map<std::string, BoneOffset> bones;
     std::string state;     // the one to start with, empty = just play the clip
 
     // Switches to a clip at once, restarting only when it actually changes.
@@ -256,6 +261,8 @@ struct SkinnedMeshRendererComponent : Component {
     // Blends into an entry of `states`. Nothing happens if it is already
     // playing, so this can be called every frame. False for unknown names.
     bool setState(const std::string& name);
+    // Replace a local offset. Zero restores the animated pose. False for an unknown bone.
+    bool setBoneRotation(const std::string& name, glm::vec3 degrees);
 
     // Runtime only.
     std::string current; // the state being played
@@ -291,6 +298,17 @@ inline void SkinnedMeshRendererComponent::fadeTo(int newClip, float seconds) {
 // above it, the collider is part of the static level. Colliders on children
 // belong to their parent's body.
 struct ColliderComponent : Component {
+    static constexpr int layerCount = 16;
+    static constexpr int allLayers = (1 << layerCount) - 1;
+    static constexpr int layerBit(int layer) {
+        return layer >= 0 && layer < layerCount ? 1 << layer : 0;
+    }
+    int layer = 0;
+    int mask = allLayers;
+    bool collidesWith(const ColliderComponent& other) const {
+        return (mask & layerBit(other.layer)) && (other.mask & layerBit(layer));
+    }
+
     enum class Shape { Box, Sphere, Capsule, Mesh };
     Shape shape = Shape::Box;   // a sphere is a circle in 2D
     glm::vec3 size{1.0f};       // box edges, before the entity's scale

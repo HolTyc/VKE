@@ -83,6 +83,7 @@ public:
 
     // ---- skeleton & clips ------------------------------------------------
     int jointCount() const { return static_cast<int>(parents_.size()); }
+    const std::vector<std::string>& jointNames() const { return jointNames_; }
     int jointIndex(const std::string& name) const;         // -1 if unknown
     const std::vector<AnimationClip>& clips() const { return clips_; }
     int clipIndex(const std::string& name) const;          // -1 if unknown

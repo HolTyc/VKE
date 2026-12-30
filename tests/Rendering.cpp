@@ -202,6 +202,25 @@ void stepKeys(Stage& stage) {
     check(x("slide", .5f) == .5f && x("slide", 1.25f) == 1.25f, "Linear keys are blended");
     check(x("jump", .5f) == 0 && x("jump", .99f) == 0 && x("jump", 1) == 1 && x("jump", 1.9f) == 1 && x("jump", 2) == 2,
           "STEP keys hold until the next key");
+    SkinnedMeshRendererComponent rig;
+    rig.model = model;
+    rig.play("jump", 0);
+    rig.play("slide", 1);
+    rig.advance(.5f);
+    check(!rig.setBoneRotation("missing", {1, 0, 0}) && rig.bones.empty(), "Unknown bones are rejected");
+    check(rig.setBoneRotation("bone", {0, 90, 0}), "Aim a bone halfway through a fade");
+    const auto aimed = rig.joint("bone");
+    check(std::abs(aimed[2].x - 1) < .001f && std::abs(aimed[3].x - .25f) < .001f,
+          "Apply the full turn after blending, preserving the blended position");
+    rig.setBoneRotation("bone", {0, 90, 0});
+    check(rig.joint("bone") == aimed, "Repeated aiming never accumulates a turn");
+    rig.advance(.75f);
+    glm::mat4 palette[MAX_JOINTS];
+    model->computePalette(rig.pose(), palette);
+    check(std::abs(palette[0][2].x - 1) < .001f && std::abs(palette[0][3].x - 1.25f) < .001f,
+          "The skin palette retains the turn as the animation continues");
+    rig.setBoneRotation("bone", {});
+    check(rig.bones.empty() && rig.joint("bone")[2].z == 1, "Clearing the offset restores the authored pose");
 }
 
 void missingShaders(Stage& stage) {

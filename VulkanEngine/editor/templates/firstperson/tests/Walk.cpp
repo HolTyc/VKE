@@ -37,8 +37,19 @@ VKE_TEST(ClimbToTheTerrace) {
 
 VKE_TEST(FollowerComes) {
     load();
-    run(9);
+    run(.1f);
+    const auto* rig = entity("Follower").get<vke::SkinnedMeshRendererComponent>();
+    expect(rig && rig->current == "walk" && !rig->fading.empty(), "The scout blends into its walk");
+    const glm::vec3 leg = rig->joint("Leg.L")[2];
+    expect(rig->bones.contains("Head") && std::abs(rig->joint("Head")[2].x) > .05f, "The head turns during the blend");
+    run(.25f);
+    expect(glm::distance(glm::vec3(rig->joint("Leg.L")[2]), leg) > .1f && rig->time > .2f, "Aiming leaves the walk cycle running");
+    run(8.65f);
     const float gap = glm::distance(entity("Follower").worldPosition(), entity("Player").worldPosition());
     expect(gap < 2.6f, "The follower comes down to the player, and is " + std::to_string(gap) + " away");
     expect(entity("Follower").get<vke::NavAgentComponent>()->state == vke::NavAgentComponent::State::Arrived, "It has arrived");
+    expect(rig->current == "idle" && rig->joint("Head")[2].y < 0, "The resting scout looks up at the player");
+    moveMouse(-225, 210);
+    run(1.f / 60);
+    shot("scout");
 }

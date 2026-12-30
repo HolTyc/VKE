@@ -17,12 +17,12 @@ Everything is in the namespace `vke` and comes with `#include <vke/Script.hpp>`,
 | `ui` | `UIComponent` | `follow` (entity UUID), `focus()`, `clicked`, `focused`, `hovered`, `texturePath`, `texture` |
 | `follow` | `CameraFollowComponent` | `target` is a `uint64_t`: `other.uuid()` |
 | `particles` | `ParticleEmitterComponent` | |
-| `collider` | `ColliderComponent` | `shape` is `ColliderComponent::Shape::Box` ... |
+| `collider` | `ColliderComponent` | `shape` is `ColliderComponent::Shape::Box` etc., `layer`, `mask`, `layerBit(index)` |
 | `rigidBody` | `RigidBodyComponent` | `grounded`, `ground`, `groundNormal`, `groundVelocity` |
 | `character` | `CharacterComponent` | |
 | `navAgent` | `NavAgentComponent` | `go(place)`, `follow(uuid)`, `stop()`, `state` |
 | `meshRenderer` | `MeshRendererComponent` | `material.albedo`, `material.texture` |
-| `skinnedMesh` | `SkinnedMeshRendererComponent` | `setState("run")`, `play("Wave", 0.3f)`, `current` |
+| `skinnedMesh` | `SkinnedMeshRendererComponent` | `setState("run")`, `play("Wave", 0.3f)`, `current`, `setBoneRotation("Head", {0, 25, 0})`, `joint("Head")` |
 | `audio` | `AudioSourceComponent` | `play()`, `stop()`, `playing()` |
 | `portal` | `PortalComponent` | |
 | `network` | `NetworkComponent` | `owner`, `remote`. In `<vke/Network.hpp>` |
@@ -58,7 +58,7 @@ bool mine();  void request(Entity& target, text);               // multiplayer
 float input().axis(action);  bool input().held(action);  pressed(action);  released(action);
 void audio().play(file, volume = 1, pitch = 1);
 void audio().playAt(file, glm::vec3 position, volume = 1, pitch = 1, range = 20);
-RayHit Physics::raycast(scene(), from, direction, distance, &entity());  // entity, point, normal, distance
+RayHit Physics::raycast(scene(), from, direction, distance, ignore = nullptr, layerMask = -1); // entity, point, normal, distance
 NavPath navigation().find(scene(), from, to);                   // found, points, length, problem
 float random();  void log(text);  void warn(text);
 ```
