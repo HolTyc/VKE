@@ -35,6 +35,8 @@ lists them all. Check the result with `vke shot`, or `--view all`.
   everything inside is dark. The same goes for sky domes.
 - The gun of a first-person view (`"visibility": "mainView"`) casts no shadow.
   The player's body (`"portalViews"`) does.
+- A point or spot light has `intensity` at its position and fades to nothing at `range`: half way 56% of it is left,
+  at 80% of the way 13%. There is no inverse square, so a large `range` lights a whole room evenly.
 - Any number of lights may exist, and each object is lit by the 8 that matter
   most to it. Split a floor under more than 8 lamps into several pieces.
 - Ambient light is set from scripts that include `<vke/Renderer3D.hpp>`:

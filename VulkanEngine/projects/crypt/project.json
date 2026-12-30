@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "name": "Candle Crypt",
+  "mainScene": "scenes/main.scene",
+  "gravity": [
+    0,
+    -12,
+    0
+  ],
+  "window": {
+    "width": 1920,
+    "height": 1080,
+    "fullscreen": false
+  },
+  "input": {
+    "move_x": {
+      "positive": [
+        "D",
+        "Right",
+        "PadRight",
+        "LeftStickRight"
+      ],
+      "negative": [
+        "A",
+        "Left",
+        "PadLeft",
+        "LeftStickLeft"
+      ]
+    },
+    "move_y": {
+      "positive": [
+        "W",
+        "Up",
+        "PadUp",
+        "LeftStickUp"
+      ],
+      "negative": [
+        "S",
+        "Down",
+        "PadDown",
+        "LeftStickDown"
+      ]
+    },
+    "look_x": {
+      "positive": [
+        "RightStickRight"
+      ],
+      "negative": [
+        "RightStickLeft"
+      ]
+    },
+    "look_y": {
+      "positive": [
+        "RightStickUp"
+      ],
+      "negative": [
+        "RightStickDown"
+      ]
+    },
+    "run": [
+      "LeftShift",
+      "PadLB",
+      "PadRT"
+    ],
+    "use": [
+      "E",
+      "Space",
+      "PadA"
+    ],
+    "candle": [
+      "F",
+      "MouseRight",
+      "PadX"
+    ],
+    "pause": [
+      "Escape",
+      "P",
+      "PadStart"
+    ]
+  },
+  "shaders": [
+    {
+      "name": "crypt",
+      "vert": "shaders/instanced.vert.spv",
+      "frag": "shaders/crypt.frag"
+    },
+    {
+      "name": "glow",
+      "vert": "shaders/instanced.vert.spv",
+      "frag": "shaders/glow.frag"
+    },
+    {
+      "name": "water",
+      "vert": "shaders/instanced.vert.spv",
+      "frag": "shaders/water.frag"
+    },
+    {
+      "name": "glass",
+      "vert": "shaders/instanced.vert.spv",
+      "frag": "shaders/glass.frag"
+    },
+    {
+      "name": "sky",
+      "vert": "shaders/instanced.vert.spv",
+      "frag": "shaders/sky.frag"
+    }
+  ],
+  "postProcess": {
+    "vert": "shaders/screen.vert",
+    "frag": "shaders/screen.frag",
+    "strength": 1,
+    "params": [
+      0,
+      0,
+      0,
+      0
+    ]
+  }
+}

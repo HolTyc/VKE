@@ -1,0 +1,775 @@
+{
+ "version": 2,
+ "entities": [
+  {
+   "id": "62d7d86880449ea2",
+   "name": "Overlay",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "scripts": [
+    {
+     "type": "Overlay",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "42daedf6afaf50ed",
+   "name": "Prompt back",
+   "parent": "62d7d86880449ea2",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "bar",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     110
+    ],
+    "size": [
+     430,
+     44
+    ],
+    "fontSize": 22,
+    "color": [
+     0.03,
+     0.035,
+     0.045,
+     0.78
+    ],
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "visible": false,
+    "text": "",
+    "value": 1
+   }
+  },
+  {
+   "id": "a4517188e594ce04",
+   "name": "Prompt",
+   "parent": "62d7d86880449ea2",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     110
+    ],
+    "size": [
+     430,
+     44
+    ],
+    "fontSize": 22,
+    "color": [
+     0.94,
+     0.89,
+     0.76,
+     1
+    ],
+    "background": [
+     0.03,
+     0.035,
+     0.045,
+     0.78
+    ],
+    "visible": false,
+    "text": "",
+    "order": 1
+   }
+  },
+  {
+   "id": "01c7121cd8335f0f",
+   "name": "Message back",
+   "parent": "62d7d86880449ea2",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "bar",
+    "anchor": [
+     0.5,
+     1
+    ],
+    "offset": [
+     0,
+     -36
+    ],
+    "size": [
+     1010,
+     46
+    ],
+    "fontSize": 21,
+    "color": [
+     0.03,
+     0.035,
+     0.045,
+     0.78
+    ],
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "visible": false,
+    "text": "",
+    "value": 1
+   }
+  },
+  {
+   "id": "11e7c57095f76b50",
+   "name": "Message",
+   "parent": "62d7d86880449ea2",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     1
+    ],
+    "offset": [
+     0,
+     -36
+    ],
+    "size": [
+     1010,
+     46
+    ],
+    "fontSize": 21,
+    "color": [
+     0.94,
+     0.89,
+     0.76,
+     1
+    ],
+    "background": [
+     0.03,
+     0.035,
+     0.045,
+     0.78
+    ],
+    "visible": false,
+    "text": "",
+    "order": 1
+   }
+  },
+  {
+   "id": "4551889d37b9b06f",
+   "name": "Carried back",
+   "parent": "62d7d86880449ea2",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "bar",
+    "anchor": [
+     0,
+     0
+    ],
+    "offset": [
+     24,
+     20
+    ],
+    "size": [
+     430,
+     38
+    ],
+    "fontSize": 19,
+    "color": [
+     0.03,
+     0.035,
+     0.045,
+     0.78
+    ],
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "visible": false,
+    "text": "",
+    "value": 1
+   }
+  },
+  {
+   "id": "99d7d8bf34723d20",
+   "name": "Carried",
+   "parent": "62d7d86880449ea2",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0,
+     0
+    ],
+    "offset": [
+     24,
+     20
+    ],
+    "size": [
+     430,
+     38
+    ],
+    "fontSize": 19,
+    "color": [
+     0.95,
+     0.74,
+     0.33,
+     1
+    ],
+    "background": [
+     0.03,
+     0.035,
+     0.045,
+     0.78
+    ],
+    "visible": false,
+    "text": "",
+    "order": 1
+   }
+  },
+  {
+   "id": "046641ac59c69079",
+   "name": "Title card",
+   "parent": "62d7d86880449ea2",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.32
+    ],
+    "offset": [
+     0,
+     0
+    ],
+    "size": [
+     900,
+     90
+    ],
+    "fontSize": 60,
+    "color": [
+     0.94,
+     0.89,
+     0.76,
+     1
+    ],
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "visible": false,
+    "text": ""
+   }
+  },
+  {
+   "id": "741d4f22a413b542",
+   "name": "Fade",
+   "parent": "62d7d86880449ea2",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "bar",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     0
+    ],
+    "size": [
+     4000,
+     3000
+    ],
+    "fontSize": 20,
+    "color": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "background": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "visible": false,
+    "text": "",
+    "order": 5,
+    "value": 1
+   }
+  },
+  {
+   "id": "419bf33dff22d9f3",
+   "name": "Pause panel",
+   "parent": "62d7d86880449ea2",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "bar",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     0
+    ],
+    "size": [
+     4000,
+     3000
+    ],
+    "fontSize": 20,
+    "color": [
+     0.01,
+     0.015,
+     0.02,
+     0.72
+    ],
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "visible": false,
+    "text": "",
+    "order": 6,
+    "value": 1
+   }
+  },
+  {
+   "id": "fc6928effa74f1c2",
+   "name": "Pause text",
+   "parent": "62d7d86880449ea2",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "text",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     -170
+    ],
+    "size": [
+     500,
+     80
+    ],
+    "fontSize": 54,
+    "color": [
+     0.94,
+     0.89,
+     0.76,
+     1
+    ],
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "visible": false,
+    "text": "Paused",
+    "order": 7
+   }
+  },
+  {
+   "id": "6d56d1e77e0cebfe",
+   "name": "Resume",
+   "parent": "62d7d86880449ea2",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "button",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     -70
+    ],
+    "size": [
+     380,
+     56
+    ],
+    "fontSize": 24,
+    "color": [
+     0.94,
+     0.89,
+     0.76,
+     1
+    ],
+    "background": [
+     0.16,
+     0.12,
+     0.09,
+     0.95
+    ],
+    "visible": false,
+    "text": "Go on",
+    "order": 8
+   }
+  },
+  {
+   "id": "18b32f59b3d5b3b1",
+   "name": "Restart",
+   "parent": "62d7d86880449ea2",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "button",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     -2
+    ],
+    "size": [
+     380,
+     56
+    ],
+    "fontSize": 24,
+    "color": [
+     0.94,
+     0.89,
+     0.76,
+     1
+    ],
+    "background": [
+     0.16,
+     0.12,
+     0.09,
+     0.95
+    ],
+    "visible": false,
+    "text": "Start this level again",
+    "order": 9
+   }
+  },
+  {
+   "id": "e25cc62e0d55184f",
+   "name": "Mouse",
+   "parent": "62d7d86880449ea2",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "button",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     66
+    ],
+    "size": [
+     380,
+     56
+    ],
+    "fontSize": 24,
+    "color": [
+     0.94,
+     0.89,
+     0.76,
+     1
+    ],
+    "background": [
+     0.16,
+     0.12,
+     0.09,
+     0.95
+    ],
+    "visible": false,
+    "text": "Mouse speed",
+    "order": 10
+   }
+  },
+  {
+   "id": "f167b44fd749de4f",
+   "name": "To title",
+   "parent": "62d7d86880449ea2",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "button",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     134
+    ],
+    "size": [
+     380,
+     56
+    ],
+    "fontSize": 24,
+    "color": [
+     0.94,
+     0.89,
+     0.76,
+     1
+    ],
+    "background": [
+     0.16,
+     0.12,
+     0.09,
+     0.95
+    ],
+    "visible": false,
+    "text": "Back to the title",
+    "order": 11
+   }
+  }
+ ]
+}

@@ -1,0 +1,4071 @@
+{
+ "version": 2,
+ "entities": [
+  {
+   "id": "1be61a74065d9764",
+   "name": "Camera",
+   "transform": {
+    "position": [
+     2.5,
+     2.3,
+     13
+    ],
+    "rotation": [
+     3,
+     7,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "camera": {
+    "fov": 60,
+    "near": 0.1,
+    "far": 400,
+    "primary": true
+   },
+   "scripts": [
+    {
+     "type": "Screen",
+     "props": {
+      "ending": true,
+      "ambient": [
+       0.3,
+       0.27,
+       0.3
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "417b00b90d620ee1",
+   "name": "Sky",
+   "transform": {
+    "position": [
+     0,
+     -4,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     180,
+     180,
+     180
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/dome.glb",
+    "material": {
+     "shader": "sky",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    },
+    "castShadows": false
+   }
+  },
+  {
+   "id": "e17b4b90145ddb7c",
+   "name": "Sun",
+   "transform": {
+    "position": [
+     0,
+     20,
+     0
+    ],
+    "rotation": [
+     -20,
+     160,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "light": {
+    "type": "directional",
+    "color": [
+     1,
+     0.72,
+     0.45
+    ],
+    "intensity": 1.9,
+    "shadows": true
+   }
+  },
+  {
+   "id": "bc407240a2becb17",
+   "name": "hills",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/hills.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "b82b48d4f36bf3b9",
+   "name": "Tower",
+   "transform": {
+    "position": [
+     -15,
+     0,
+     -17
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": "355aba805f59ce76",
+   "name": "wall_a",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     4,
+     0,
+     -6
+    ],
+    "rotation": [
+     0,
+     180,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_a.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "5fa4deb8cf18af53",
+   "name": "wall_b",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     0,
+     0,
+     -6
+    ],
+    "rotation": [
+     0,
+     180,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_b.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "91e45c26e5d44e2f",
+   "name": "wall_b",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     -4,
+     0,
+     -6
+    ],
+    "rotation": [
+     0,
+     180,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_b.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "4111e35b88153ef9",
+   "name": "wall_a",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     6,
+     0,
+     -4
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_a.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "264f5f91a194b9a3",
+   "name": "wall_a",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     6,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_a.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "da72ee574db3cc61",
+   "name": "wall_c",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     6,
+     0,
+     4
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_c.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "f2f736c268c919ba",
+   "name": "wall_a",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     -4,
+     0,
+     6
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_a.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "b83e59dda1cc450c",
+   "name": "wall_a",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     0,
+     0,
+     6
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_a.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "4e29aa6c6b32d4c0",
+   "name": "wall_a",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     4,
+     0,
+     6
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_a.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "e78c0a375578b57a",
+   "name": "wall_a",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     -6,
+     0,
+     4
+    ],
+    "rotation": [
+     0,
+     -90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_a.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "8b5924ca1750b90d",
+   "name": "wall_c",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     -6,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     -90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_c.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "ef7162ab5e86952d",
+   "name": "wall_a",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     -6,
+     0,
+     -4
+    ],
+    "rotation": [
+     0,
+     -90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_a.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "47284a8a92899269",
+   "name": "wall_b",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     4,
+     4,
+     -6
+    ],
+    "rotation": [
+     0,
+     180,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_b.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "657f6bde894283d1",
+   "name": "window",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     0,
+     4,
+     -6
+    ],
+    "rotation": [
+     0,
+     180,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/window.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "40711832d7f145d1",
+   "name": "panes",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     0.0,
+     4,
+     -5.9
+    ],
+    "rotation": [
+     0,
+     180,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/panes.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      0.8,
+      0.8,
+      0.9,
+      1
+     ],
+     "texture": "assets/textures/panes.png"
+    }
+   }
+  },
+  {
+   "id": "54f8fe49a8c466ff",
+   "name": "wall_c",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     -4,
+     4,
+     -6
+    ],
+    "rotation": [
+     0,
+     180,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_c.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "ba6f8b3849d9f67b",
+   "name": "wall_a",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     6,
+     4,
+     -4
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_a.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "1eae80bd23bde30b",
+   "name": "window",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     6,
+     4,
+     0
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/window.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "215799d1b5f95090",
+   "name": "panes",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     5.9,
+     4,
+     0.0
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/panes.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      0.8,
+      0.8,
+      0.9,
+      1
+     ],
+     "texture": "assets/textures/panes.png"
+    }
+   }
+  },
+  {
+   "id": "0d68e65f48e39812",
+   "name": "wall_b",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     6,
+     4,
+     4
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_b.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "4d4f58d6c7552b12",
+   "name": "wall_b",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     -4,
+     4,
+     6
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_b.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "f20a2e032f20f830",
+   "name": "window",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     0,
+     4,
+     6
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/window.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "11e10f9502aa5d82",
+   "name": "panes",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     0.0,
+     4,
+     5.9
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/panes.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      0.8,
+      0.8,
+      0.9,
+      1
+     ],
+     "texture": "assets/textures/panes.png"
+    }
+   }
+  },
+  {
+   "id": "7679a3fc44156cc0",
+   "name": "wall_b",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     4,
+     4,
+     6
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_b.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "ccd9de2c43fbefdf",
+   "name": "wall_b",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     -6,
+     4,
+     4
+    ],
+    "rotation": [
+     0,
+     -90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_b.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "67e94a4f6d0c0afa",
+   "name": "window",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     -6,
+     4,
+     0
+    ],
+    "rotation": [
+     0,
+     -90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/window.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "5648965613c9d67d",
+   "name": "panes",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     -5.9,
+     4,
+     0.0
+    ],
+    "rotation": [
+     0,
+     -90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/panes.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      0.8,
+      0.8,
+      0.9,
+      1
+     ],
+     "texture": "assets/textures/panes.png"
+    }
+   }
+  },
+  {
+   "id": "867304053fde8cc6",
+   "name": "wall_b",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     -6,
+     4,
+     -4
+    ],
+    "rotation": [
+     0,
+     -90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_b.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "1c2588082ec07d7c",
+   "name": "wall_c",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     4,
+     8,
+     -6
+    ],
+    "rotation": [
+     0,
+     180,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_c.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "e7352b6864a6bb92",
+   "name": "window",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     0,
+     8,
+     -6
+    ],
+    "rotation": [
+     0,
+     180,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/window.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "af88b92b46d10c8b",
+   "name": "panes",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     0.0,
+     8,
+     -5.9
+    ],
+    "rotation": [
+     0,
+     180,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/panes.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      0.8,
+      0.8,
+      0.9,
+      1
+     ],
+     "texture": "assets/textures/panes.png"
+    }
+   }
+  },
+  {
+   "id": "a95d907db2d5565c",
+   "name": "wall_a",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     -4,
+     8,
+     -6
+    ],
+    "rotation": [
+     0,
+     180,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_a.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "80a8a0fee7d2dbeb",
+   "name": "wall_b",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     6,
+     8,
+     -4
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_b.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "8330df5da8f43728",
+   "name": "window",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     6,
+     8,
+     0
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/window.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "ee0667ab881113a5",
+   "name": "panes",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     5.9,
+     8,
+     0.0
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/panes.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      0.8,
+      0.8,
+      0.9,
+      1
+     ],
+     "texture": "assets/textures/panes.png"
+    }
+   }
+  },
+  {
+   "id": "509e922aef6516c3",
+   "name": "wall_a",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     6,
+     8,
+     4
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_a.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "da1e2b55757cca80",
+   "name": "wall_b",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     -4,
+     8,
+     6
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_b.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "fcd146aa58be6b1a",
+   "name": "window",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     0,
+     8,
+     6
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/window.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "f67f190af273b775",
+   "name": "panes",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     0.0,
+     8,
+     5.9
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/panes.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      0.8,
+      0.8,
+      0.9,
+      1
+     ],
+     "texture": "assets/textures/panes.png"
+    }
+   }
+  },
+  {
+   "id": "d5be52678f20c824",
+   "name": "wall_a",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     4,
+     8,
+     6
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_a.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "1127f143daa55fe4",
+   "name": "wall_a",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     -6,
+     8,
+     4
+    ],
+    "rotation": [
+     0,
+     -90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_a.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "7765234736ff80fa",
+   "name": "window",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     -6,
+     8,
+     0
+    ],
+    "rotation": [
+     0,
+     -90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/window.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "3db744552125c3ef",
+   "name": "panes",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     -5.9,
+     8,
+     0.0
+    ],
+    "rotation": [
+     0,
+     -90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/panes.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      0.8,
+      0.8,
+      0.9,
+      1
+     ],
+     "texture": "assets/textures/panes.png"
+    }
+   }
+  },
+  {
+   "id": "92eede330ed73ebd",
+   "name": "wall_c",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     -6,
+     8,
+     -4
+    ],
+    "rotation": [
+     0,
+     -90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_c.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "4bc5d8fc457cfa0a",
+   "name": "pillar",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     -5.2,
+     12,
+     -5.2
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1.2,
+     1,
+     1.2
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/pillar.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "id": "b84125f45bda872b",
+   "name": "pillar",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     -5.2,
+     12,
+     5.2
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1.2,
+     1,
+     1.2
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/pillar.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "id": "aecbc0b8859c05a3",
+   "name": "pillar",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     5.2,
+     12,
+     -5.2
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1.2,
+     1,
+     1.2
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/pillar.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "id": "2e819cfd348ba88d",
+   "name": "pillar",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     5.2,
+     12,
+     5.2
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1.2,
+     1,
+     1.2
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/pillar.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "id": "0f8d6c1cf420dd98",
+   "name": "floor",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     0,
+     12,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     12.6,
+     0.4,
+     12.6
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "primitive:cube",
+    "material": {
+     "shader": "basic",
+     "albedo": [
+      0.35,
+      0.32,
+      0.3,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "id": "64138848a8d8e74c",
+   "name": "bell",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     0,
+     15.6,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/bell.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "ffd211d734eb1f1b",
+   "name": "roof",
+   "parent": "b82b48d4f36bf3b9",
+   "transform": {
+    "position": [
+     0,
+     16,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.7,
+     0.8,
+     0.7
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/roof.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "77652abcb0a7d6f1",
+   "name": "tree",
+   "transform": {
+    "position": [
+     29.4759,
+     -0.4788,
+     -3.0916
+    ],
+    "rotation": [
+     0,
+     324.7431,
+     0
+    ],
+    "scale": [
+     1.4791,
+     1.4791,
+     1.4791
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "c5037b0644b87db6",
+   "name": "tree",
+   "transform": {
+    "position": [
+     16.3818,
+     0.6233,
+     18.8968
+    ],
+    "rotation": [
+     0,
+     356.9769,
+     0
+    ],
+    "scale": [
+     1.1631,
+     1.1631,
+     1.1631
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "7bec0f83b198919e",
+   "name": "tree",
+   "transform": {
+    "position": [
+     -30.2187,
+     0.9815,
+     -11.7563
+    ],
+    "rotation": [
+     0,
+     233.8997,
+     0
+    ],
+    "scale": [
+     2.0014,
+     2.0014,
+     2.0014
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "19d8e3d21e3c7d23",
+   "name": "tree",
+   "transform": {
+    "position": [
+     18.2227,
+     1.9238,
+     42.5932
+    ],
+    "rotation": [
+     0,
+     175.9201,
+     0
+    ],
+    "scale": [
+     1.2939,
+     1.2939,
+     1.2939
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "f3b887635c6dd1a0",
+   "name": "tree",
+   "transform": {
+    "position": [
+     -11.7214,
+     2.0021,
+     32.9235
+    ],
+    "rotation": [
+     0,
+     262.4189,
+     0
+    ],
+    "scale": [
+     1.981,
+     1.981,
+     1.981
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "55c1ee55e44fd802",
+   "name": "tree",
+   "transform": {
+    "position": [
+     27.3622,
+     -0.2617,
+     -6.208
+    ],
+    "rotation": [
+     0,
+     316.1075,
+     0
+    ],
+    "scale": [
+     1.235,
+     1.235,
+     1.235
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "c40a8080b2b1fa09",
+   "name": "tree",
+   "transform": {
+    "position": [
+     -19.9497,
+     -0.651,
+     1.7478
+    ],
+    "rotation": [
+     0,
+     248.4653,
+     0
+    ],
+    "scale": [
+     1.8021,
+     1.8021,
+     1.8021
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "741ecf8422eb3d6f",
+   "name": "tree",
+   "transform": {
+    "position": [
+     -13.4577,
+     2.015,
+     40.9959
+    ],
+    "rotation": [
+     0,
+     181.3037,
+     0
+    ],
+    "scale": [
+     1.2976,
+     1.2976,
+     1.2976
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "0ece376c4479b73d",
+   "name": "tree",
+   "transform": {
+    "position": [
+     27.0237,
+     2.0392,
+     19.6121
+    ],
+    "rotation": [
+     0,
+     183.5247,
+     0
+    ],
+    "scale": [
+     1.1714,
+     1.1714,
+     1.1714
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "c4f0514b1becc3bb",
+   "name": "tree",
+   "transform": {
+    "position": [
+     -18.7757,
+     2.6865,
+     26.809
+    ],
+    "rotation": [
+     0,
+     252.4661,
+     0
+    ],
+    "scale": [
+     1.32,
+     1.32,
+     1.32
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "bb6b9c5a0f1996f7",
+   "name": "tree",
+   "transform": {
+    "position": [
+     17.3561,
+     0.0731,
+     0.6805
+    ],
+    "rotation": [
+     0,
+     123.5633,
+     0
+    ],
+    "scale": [
+     1.3668,
+     1.3668,
+     1.3668
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "82487f7c74b68e86",
+   "name": "tree",
+   "transform": {
+    "position": [
+     13.3128,
+     0.3123,
+     -25.4083
+    ],
+    "rotation": [
+     0,
+     300.3538,
+     0
+    ],
+    "scale": [
+     1.9915,
+     1.9915,
+     1.9915
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "b076443fcda6df2d",
+   "name": "tree",
+   "transform": {
+    "position": [
+     26.1059,
+     0.7326,
+     13.2682
+    ],
+    "rotation": [
+     0,
+     59.8254,
+     0
+    ],
+    "scale": [
+     1.7632,
+     1.7632,
+     1.7632
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "82ee43846d5acab9",
+   "name": "tree",
+   "transform": {
+    "position": [
+     -3.7316,
+     0.0582,
+     22.9547
+    ],
+    "rotation": [
+     0,
+     275.9309,
+     0
+    ],
+    "scale": [
+     1.4,
+     1.4,
+     1.4
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "39aba7796d503f54",
+   "name": "tree",
+   "transform": {
+    "position": [
+     18.6831,
+     0.3925,
+     -12.1289
+    ],
+    "rotation": [
+     0,
+     156.8186,
+     0
+    ],
+    "scale": [
+     1.3317,
+     1.3317,
+     1.3317
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "9a58a0cd85744110",
+   "name": "tree",
+   "transform": {
+    "position": [
+     16.5358,
+     0.9916,
+     -26.0175
+    ],
+    "rotation": [
+     0,
+     150.4662,
+     0
+    ],
+    "scale": [
+     1.6885,
+     1.6885,
+     1.6885
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "b0b9b62c85e0ffa1",
+   "name": "tree",
+   "transform": {
+    "position": [
+     19.3647,
+     0.0105,
+     -4.7906
+    ],
+    "rotation": [
+     0,
+     30.6921,
+     0
+    ],
+    "scale": [
+     1.2065,
+     1.2065,
+     1.2065
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "3526843dbaf8580a",
+   "name": "tree",
+   "transform": {
+    "position": [
+     -3.6495,
+     0.1151,
+     -27.9276
+    ],
+    "rotation": [
+     0,
+     290.7719,
+     0
+    ],
+    "scale": [
+     1.6049,
+     1.6049,
+     1.6049
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "c9c0bc0ed7a4d047",
+   "name": "tree",
+   "transform": {
+    "position": [
+     -45.7278,
+     2.4435,
+     -12.4115
+    ],
+    "rotation": [
+     0,
+     22.6706,
+     0
+    ],
+    "scale": [
+     1.1169,
+     1.1169,
+     1.1169
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "b6c8b78df0b5a3f7",
+   "name": "tree",
+   "transform": {
+    "position": [
+     22.3637,
+     1.3107,
+     18.4253
+    ],
+    "rotation": [
+     0,
+     206.5216,
+     0
+    ],
+    "scale": [
+     1.8438,
+     1.8438,
+     1.8438
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "f088f92b0c0a2fd3",
+   "name": "tree",
+   "transform": {
+    "position": [
+     37.7335,
+     2.8077,
+     -27.8763
+    ],
+    "rotation": [
+     0,
+     1.0585,
+     0
+    ],
+    "scale": [
+     1.9357,
+     1.9357,
+     1.9357
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "aa050f6495cc3e31",
+   "name": "tree",
+   "transform": {
+    "position": [
+     42.7424,
+     1.9892,
+     10.9814
+    ],
+    "rotation": [
+     0,
+     11.9237,
+     0
+    ],
+    "scale": [
+     2.0652,
+     2.0652,
+     2.0652
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "0003120459eeed4a",
+   "name": "tree",
+   "transform": {
+    "position": [
+     -47.6281,
+     4.0165,
+     2.6941
+    ],
+    "rotation": [
+     0,
+     208.8028,
+     0
+    ],
+    "scale": [
+     1.2778,
+     1.2778,
+     1.2778
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "e13287bf93c2b996",
+   "name": "tree",
+   "transform": {
+    "position": [
+     -5.8681,
+     0.6161,
+     30.1209
+    ],
+    "rotation": [
+     0,
+     30.0077,
+     0
+    ],
+    "scale": [
+     1.7054,
+     1.7054,
+     1.7054
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "09b0307ffabc6054",
+   "name": "tree",
+   "transform": {
+    "position": [
+     17.1478,
+     0.3519,
+     11.7419
+    ],
+    "rotation": [
+     0,
+     209.0651,
+     0
+    ],
+    "scale": [
+     1.5527,
+     1.5527,
+     1.5527
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "680afbec60c05ed9",
+   "name": "tree",
+   "transform": {
+    "position": [
+     21.8424,
+     1.6666,
+     21.4648
+    ],
+    "rotation": [
+     0,
+     261.1887,
+     0
+    ],
+    "scale": [
+     1.8155,
+     1.8155,
+     1.8155
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "938d98060d17bb57",
+   "name": "tree",
+   "transform": {
+    "position": [
+     18.4253,
+     0.6053,
+     -15.365
+    ],
+    "rotation": [
+     0,
+     71.1025,
+     0
+    ],
+    "scale": [
+     1.5462,
+     1.5462,
+     1.5462
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "8443c2275053b06f",
+   "name": "tree",
+   "transform": {
+    "position": [
+     24.8056,
+     3.1939,
+     30.7132
+    ],
+    "rotation": [
+     0,
+     254.9956,
+     0
+    ],
+    "scale": [
+     1.7115,
+     1.7115,
+     1.7115
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "8296487164f8cd73",
+   "name": "tree",
+   "transform": {
+    "position": [
+     8.2205,
+     -0.0343,
+     -18.1155
+    ],
+    "rotation": [
+     0,
+     348.4028,
+     0
+    ],
+    "scale": [
+     1.8556,
+     1.8556,
+     1.8556
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "5f314ad3b50b29f1",
+   "name": "tree",
+   "transform": {
+    "position": [
+     22.9591,
+     -0.0436,
+     7.3683
+    ],
+    "rotation": [
+     0,
+     189.2667,
+     0
+    ],
+    "scale": [
+     1.844,
+     1.844,
+     1.844
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "a88099cae342b1aa",
+   "name": "tree",
+   "transform": {
+    "position": [
+     -29.4156,
+     2.4105,
+     -34.2848
+    ],
+    "rotation": [
+     0,
+     267.5844,
+     0
+    ],
+    "scale": [
+     2.0276,
+     2.0276,
+     2.0276
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "e437fbcea3eda8d7",
+   "name": "tree",
+   "transform": {
+    "position": [
+     32.5422,
+     0.4609,
+     -9.7364
+    ],
+    "rotation": [
+     0,
+     351.6493,
+     0
+    ],
+    "scale": [
+     1.4693,
+     1.4693,
+     1.4693
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "71d09900d6fffa90",
+   "name": "tree",
+   "transform": {
+    "position": [
+     -15.7238,
+     2.2262,
+     40.4139
+    ],
+    "rotation": [
+     0,
+     185.8587,
+     0
+    ],
+    "scale": [
+     1.7251,
+     1.7251,
+     1.7251
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "cf6b21d78244c951",
+   "name": "tree",
+   "transform": {
+    "position": [
+     -11.1263,
+     1.9036,
+     39.7538
+    ],
+    "rotation": [
+     0,
+     106.4977,
+     0
+    ],
+    "scale": [
+     1.9457,
+     1.9457,
+     1.9457
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "c29d4896871c1e7f",
+   "name": "tree",
+   "transform": {
+    "position": [
+     26.8247,
+     0.1464,
+     9.5355
+    ],
+    "rotation": [
+     0,
+     345.0901,
+     0
+    ],
+    "scale": [
+     1.9471,
+     1.9471,
+     1.9471
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "4747f39e37b37d41",
+   "name": "tree",
+   "transform": {
+    "position": [
+     24.0673,
+     0.1824,
+     -9.851
+    ],
+    "rotation": [
+     0,
+     220.692,
+     0
+    ],
+    "scale": [
+     1.9426,
+     1.9426,
+     1.9426
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tree.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "230aa71901cfa89c",
+   "name": "grave",
+   "transform": {
+    "position": [
+     -1.6,
+     -0.05,
+     6
+    ],
+    "rotation": [
+     0,
+     10,
+     -2
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/grave.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "a4bce0f2b1a9afb3",
+   "name": "grave",
+   "transform": {
+    "position": [
+     0.2,
+     -0.05,
+     3.2
+    ],
+    "rotation": [
+     0,
+     -8,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/grave.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "7c7b249c9bbb035c",
+   "name": "grave",
+   "transform": {
+    "position": [
+     5.6,
+     -0.05,
+     5
+    ],
+    "rotation": [
+     0,
+     -14,
+     -1
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/grave.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "8bf3a76e4860ec25",
+   "name": "grave",
+   "transform": {
+    "position": [
+     7.4,
+     -0.05,
+     1.5
+    ],
+    "rotation": [
+     0,
+     6,
+     -1
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/grave.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "3ccc638d05e97c51",
+   "name": "grave",
+   "transform": {
+    "position": [
+     4.4,
+     -0.05,
+     -2
+    ],
+    "rotation": [
+     0,
+     3,
+     1
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/grave.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "b889e3d16c555d20",
+   "name": "grave",
+   "transform": {
+    "position": [
+     -2.4,
+     -0.05,
+     0
+    ],
+    "rotation": [
+     0,
+     16,
+     -1
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/grave.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "6cc7f2ec8a0258f3",
+   "name": "grave",
+   "transform": {
+    "position": [
+     8.6,
+     -0.05,
+     7.6
+    ],
+    "rotation": [
+     0,
+     -20,
+     -2
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/grave.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "be73d0c8812d5c28",
+   "name": "grave",
+   "transform": {
+    "position": [
+     1.7,
+     -0.05,
+     -5
+    ],
+    "rotation": [
+     0,
+     0,
+     -2
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/grave.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "d4336a7523db1c94",
+   "name": "candles",
+   "transform": {
+    "position": [
+     3.1,
+     0.0,
+     9.6
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1.3,
+     1.3,
+     1.3
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/candles.glb",
+    "material": {
+     "shader": "basic",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "d3f58f73860d9472",
+   "name": "Pollen",
+   "transform": {
+    "position": [
+     3,
+     1.2,
+     6
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "particles": {
+    "color": [
+     1,
+     0.85,
+     0.55,
+     0.5
+    ],
+    "gravity": [
+     0,
+     0.01,
+     0
+    ],
+    "lifetime": 8,
+    "rate": 14,
+    "size": 0.03,
+    "spread": 0.7,
+    "velocity": [
+     0.15,
+     0.05,
+     0
+    ]
+   }
+  },
+  {
+   "id": "e31628ae4e563646",
+   "name": "Name",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "text",
+    "text": "Morning",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     0,
+     70
+    ],
+    "size": [
+     900,
+     120
+    ],
+    "fontSize": 84,
+    "color": [
+     1,
+     0.97,
+     0.9,
+     1
+    ],
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "id": "89a748861d401e99",
+   "name": "Result",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "text",
+    "text": "",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     0,
+     185
+    ],
+    "size": [
+     900,
+     46
+    ],
+    "fontSize": 24,
+    "color": [
+     1,
+     0.97,
+     0.9,
+     1
+    ],
+    "background": [
+     0.1,
+     0.07,
+     0.06,
+     0.55
+    ]
+   }
+  },
+  {
+   "id": "917497608914d304",
+   "name": "Again",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "button",
+    "text": "Back to the title",
+    "anchor": [
+     0.5,
+     1
+    ],
+    "offset": [
+     0,
+     -108
+    ],
+    "size": [
+     320,
+     58
+    ],
+    "fontSize": 26,
+    "color": [
+     0.94,
+     0.89,
+     0.76,
+     1
+    ],
+    "background": [
+     0.16,
+     0.12,
+     0.09,
+     0.92
+    ],
+    "order": 1
+   }
+  },
+  {
+   "id": "873e5eca5dccbce7",
+   "name": "Quit",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "button",
+    "text": "Quit",
+    "anchor": [
+     0.5,
+     1
+    ],
+    "offset": [
+     0,
+     -44
+    ],
+    "size": [
+     320,
+     50
+    ],
+    "fontSize": 22,
+    "color": [
+     0.94,
+     0.89,
+     0.76,
+     1
+    ],
+    "background": [
+     0.16,
+     0.12,
+     0.09,
+     0.92
+    ],
+    "order": 2
+   }
+  },
+  {
+   "id": "85c4473a51f272aa",
+   "name": "Credit",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "text",
+    "text": "Skeletons, crates and pillars: KayKit by Kay Lousberg (CC0)",
+    "anchor": [
+     0,
+     1
+    ],
+    "offset": [
+     16,
+     -10
+    ],
+    "size": [
+     520,
+     28
+    ],
+    "fontSize": 15,
+    "color": [
+     1,
+     0.97,
+     0.9,
+     0.9
+    ],
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "id": "834c1e383232b770",
+   "name": "Fade",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "bar",
+    "text": "",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     0
+    ],
+    "size": [
+     4000,
+     3000
+    ],
+    "fontSize": 20,
+    "color": [
+     1,
+     0.93,
+     0.8,
+     1
+    ],
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "order": 9,
+    "value": 1
+   }
+  },
+  {
+   "id": "f96257d70b20d353",
+   "name": "Sound dawn",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "audio": {
+    "clip": "assets/sounds/dawn.wav",
+    "volume": 0.6,
+    "loop": true,
+    "playOnStart": true
+   }
+  },
+  {
+   "id": "7b7566c20e4505dc",
+   "name": "Sound wind",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "audio": {
+    "clip": "assets/sounds/wind.wav",
+    "volume": 0.25,
+    "loop": true,
+    "playOnStart": true
+   }
+  }
+ ]
+}

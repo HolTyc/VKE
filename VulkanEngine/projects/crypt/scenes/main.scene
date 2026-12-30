@@ -1,0 +1,2769 @@
+{
+ "version": 2,
+ "entities": [
+  {
+   "id": "a95a0676d8d2adf2",
+   "name": "floor_b",
+   "transform": {
+    "position": [
+     8,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/floor_b.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     0.4,
+     4
+    ],
+    "offset": [
+     0,
+     -0.2,
+     0
+    ]
+   }
+  },
+  {
+   "id": "e00b3617d7cedb23",
+   "name": "ceiling",
+   "transform": {
+    "position": [
+     8,
+     3.55,
+     0
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/ceiling.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "fe560abc8bea595c",
+   "name": "wall_c",
+   "transform": {
+    "position": [
+     8,
+     0,
+     -2
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_c.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     4,
+     0.4
+    ],
+    "offset": [
+     0,
+     2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "73bcd2817b64217a",
+   "name": "wall_a",
+   "transform": {
+    "position": [
+     6,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_a.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     4,
+     0.4
+    ],
+    "offset": [
+     0,
+     2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "643756c67b0d3bd5",
+   "name": "floor_a",
+   "transform": {
+    "position": [
+     8,
+     0,
+     4
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/floor_a.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     0.4,
+     4
+    ],
+    "offset": [
+     0,
+     -0.2,
+     0
+    ]
+   }
+  },
+  {
+   "id": "aa8da07f89238182",
+   "name": "ceiling",
+   "transform": {
+    "position": [
+     8,
+     3.55,
+     4
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/ceiling.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "40624774eba804ff",
+   "name": "wall_niche",
+   "transform": {
+    "position": [
+     6,
+     0,
+     4
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_niche.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     4,
+     0.4
+    ],
+    "offset": [
+     0,
+     2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "2a394012673bfad0",
+   "name": "floor_b",
+   "transform": {
+    "position": [
+     8,
+     0,
+     8
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/floor_b.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     0.4,
+     4
+    ],
+    "offset": [
+     0,
+     -0.2,
+     0
+    ]
+   }
+  },
+  {
+   "id": "7c0df0edb2c1e398",
+   "name": "ceiling",
+   "transform": {
+    "position": [
+     8,
+     3.55,
+     8
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/ceiling.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "454db9514484dc15",
+   "name": "wall_b",
+   "transform": {
+    "position": [
+     6,
+     0,
+     8
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_b.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     4,
+     0.4
+    ],
+    "offset": [
+     0,
+     2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "cff70459b2329604",
+   "name": "floor_a",
+   "transform": {
+    "position": [
+     8,
+     0,
+     12
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/floor_a.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     0.4,
+     4
+    ],
+    "offset": [
+     0,
+     -0.2,
+     0
+    ]
+   }
+  },
+  {
+   "id": "b1795daba9b58474",
+   "name": "ceiling",
+   "transform": {
+    "position": [
+     8,
+     3.55,
+     12
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/ceiling.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "14862161f0c3441c",
+   "name": "wall_b",
+   "transform": {
+    "position": [
+     8,
+     0,
+     14
+    ],
+    "rotation": [
+     0,
+     180,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_b.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     4,
+     0.4
+    ],
+    "offset": [
+     0,
+     2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "8eed537597ca12eb",
+   "name": "wall_niche",
+   "transform": {
+    "position": [
+     6,
+     0,
+     12
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_niche.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     4,
+     0.4
+    ],
+    "offset": [
+     0,
+     2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "1e141c2f1d314232",
+   "name": "floor_a",
+   "transform": {
+    "position": [
+     12,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/floor_a.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     0.4,
+     4
+    ],
+    "offset": [
+     0,
+     -0.2,
+     0
+    ]
+   }
+  },
+  {
+   "id": "c4062573773c996a",
+   "name": "ceiling",
+   "transform": {
+    "position": [
+     12,
+     3.55,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/ceiling.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "fefd2fc405775e12",
+   "name": "arch",
+   "transform": {
+    "position": [
+     12,
+     0,
+     -2
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/arch.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "f2a755dc1aaeef93",
+   "name": "arch side",
+   "transform": {
+    "position": [
+     12,
+     0,
+     -2
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     0.8,
+     4,
+     0.7
+    ],
+    "offset": [
+     -1.6,
+     2,
+     0
+    ]
+   }
+  },
+  {
+   "id": "3cc89ecfb726e6b9",
+   "name": "arch side",
+   "transform": {
+    "position": [
+     12,
+     0,
+     -2
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     0.8,
+     4,
+     0.7
+    ],
+    "offset": [
+     1.6,
+     2,
+     0
+    ]
+   }
+  },
+  {
+   "id": "e044a941524697f7",
+   "name": "floor_c",
+   "transform": {
+    "position": [
+     12,
+     0,
+     4
+    ],
+    "rotation": [
+     0,
+     270,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/floor_c.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     0.4,
+     4
+    ],
+    "offset": [
+     0,
+     -0.2,
+     0
+    ]
+   }
+  },
+  {
+   "id": "54e2f41a2d177ec3",
+   "name": "ceiling",
+   "transform": {
+    "position": [
+     12,
+     3.55,
+     4
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/ceiling.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "dfd908790a184199",
+   "name": "floor_c",
+   "transform": {
+    "position": [
+     12,
+     0,
+     8
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/floor_c.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     0.4,
+     4
+    ],
+    "offset": [
+     0,
+     -0.2,
+     0
+    ]
+   }
+  },
+  {
+   "id": "16603dfc95400504",
+   "name": "ceiling",
+   "transform": {
+    "position": [
+     12,
+     3.55,
+     8
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/ceiling.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "4e4ae05322342ea1",
+   "name": "floor_c",
+   "transform": {
+    "position": [
+     12,
+     0,
+     12
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/floor_c.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     0.4,
+     4
+    ],
+    "offset": [
+     0,
+     -0.2,
+     0
+    ]
+   }
+  },
+  {
+   "id": "d609fe710df77fbe",
+   "name": "ceiling",
+   "transform": {
+    "position": [
+     12,
+     3.55,
+     12
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/ceiling.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "c24a3a0ecdf813d0",
+   "name": "wall_a",
+   "transform": {
+    "position": [
+     12,
+     0,
+     14
+    ],
+    "rotation": [
+     0,
+     180,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_a.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     4,
+     0.4
+    ],
+    "offset": [
+     0,
+     2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "336e9c6c85cf57ee",
+   "name": "floor_a",
+   "transform": {
+    "position": [
+     16,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/floor_a.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     0.4,
+     4
+    ],
+    "offset": [
+     0,
+     -0.2,
+     0
+    ]
+   }
+  },
+  {
+   "id": "14caaf71065941b0",
+   "name": "ceiling",
+   "transform": {
+    "position": [
+     16,
+     3.55,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/ceiling.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "bd1b0e8bb71d7095",
+   "name": "wall_b",
+   "transform": {
+    "position": [
+     16,
+     0,
+     -2
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_b.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     4,
+     0.4
+    ],
+    "offset": [
+     0,
+     2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "d5bf30d820e62c4d",
+   "name": "wall_niche",
+   "transform": {
+    "position": [
+     18,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     -90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_niche.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     4,
+     0.4
+    ],
+    "offset": [
+     0,
+     2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "47eda0541272fb72",
+   "name": "floor_b",
+   "transform": {
+    "position": [
+     16,
+     0,
+     4
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/floor_b.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     0.4,
+     4
+    ],
+    "offset": [
+     0,
+     -0.2,
+     0
+    ]
+   }
+  },
+  {
+   "id": "e56e462ec86643a5",
+   "name": "ceiling",
+   "transform": {
+    "position": [
+     16,
+     3.55,
+     4
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/ceiling.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "a7115483dde1214b",
+   "name": "wall_c",
+   "transform": {
+    "position": [
+     18,
+     0,
+     4
+    ],
+    "rotation": [
+     0,
+     -90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_c.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     4,
+     0.4
+    ],
+    "offset": [
+     0,
+     2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "30d4a22b542d5dfe",
+   "name": "floor_c",
+   "transform": {
+    "position": [
+     16,
+     0,
+     8
+    ],
+    "rotation": [
+     0,
+     180,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/floor_c.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     0.4,
+     4
+    ],
+    "offset": [
+     0,
+     -0.2,
+     0
+    ]
+   }
+  },
+  {
+   "id": "64ff6a7b06d5d6df",
+   "name": "ceiling",
+   "transform": {
+    "position": [
+     16,
+     3.55,
+     8
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/ceiling.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "80cf659bdeafca2b",
+   "name": "wall_niche",
+   "transform": {
+    "position": [
+     18,
+     0,
+     8
+    ],
+    "rotation": [
+     0,
+     -90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_niche.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     4,
+     0.4
+    ],
+    "offset": [
+     0,
+     2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "0047c5871dfa5e14",
+   "name": "floor_a",
+   "transform": {
+    "position": [
+     16,
+     0,
+     12
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/floor_a.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     0.4,
+     4
+    ],
+    "offset": [
+     0,
+     -0.2,
+     0
+    ]
+   }
+  },
+  {
+   "id": "f5c183cea1da3e59",
+   "name": "ceiling",
+   "transform": {
+    "position": [
+     16,
+     3.55,
+     12
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/ceiling.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "d8164fb2e62a9ef8",
+   "name": "wall_a",
+   "transform": {
+    "position": [
+     18,
+     0,
+     12
+    ],
+    "rotation": [
+     0,
+     -90,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_a.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     4,
+     0.4
+    ],
+    "offset": [
+     0,
+     2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "679ff3a1fb2257a0",
+   "name": "wall_a",
+   "transform": {
+    "position": [
+     16,
+     0,
+     14
+    ],
+    "rotation": [
+     0,
+     180,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/wall_a.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     4,
+     4,
+     0.4
+    ],
+    "offset": [
+     0,
+     2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "fc0bbd8f14d6b19a",
+   "name": "Camera",
+   "transform": {
+    "position": [
+     12,
+     1.45,
+     12.5
+    ],
+    "rotation": [
+     -1,
+     6,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "camera": {
+    "fov": 58,
+    "near": 0.05,
+    "far": 100,
+    "primary": true
+   },
+   "scripts": [
+    {
+     "type": "Screen",
+     "props": {
+      "ambient": [
+       0.055,
+       0.068,
+       0.085
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "450efa5969d3ea6f",
+   "name": "tomb",
+   "transform": {
+    "position": [
+     8.4,
+     0,
+     7.6
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/tomb.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     1.3,
+     1.2,
+     2.6
+    ],
+    "offset": [
+     0,
+     0.6,
+     0
+    ]
+   }
+  },
+  {
+   "id": "043a1b2e315ed1f0",
+   "name": "altar",
+   "transform": {
+    "position": [
+     13.5,
+     0,
+     8.4
+    ],
+    "rotation": [
+     0,
+     -12,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/altar.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   },
+   "collider": {
+    "shape": "box",
+    "size": [
+     1.9,
+     1.05,
+     1.3
+    ],
+    "offset": [
+     0,
+     0.525,
+     0
+    ]
+   }
+  },
+  {
+   "id": "57d3f962d44153a8",
+   "name": "bones",
+   "transform": {
+    "position": [
+     16.8,
+     0,
+     4.5
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/bones.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "960bc90c0f798ef9",
+   "name": "rubble",
+   "transform": {
+    "position": [
+     7.2,
+     0,
+     4.6
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/rubble.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "bf09d7b42ed84252",
+   "name": "candles",
+   "transform": {
+    "position": [
+     13.4,
+     1.09,
+     8.3
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/candles.glb",
+    "material": {
+     "shader": "crypt",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "texture": "assets/textures/atlas.png"
+    }
+   }
+  },
+  {
+   "id": "bd6346364681b13f",
+   "name": "Altar flame",
+   "transform": {
+    "position": [
+     13.4,
+     1.39,
+     8.3
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.3,
+     0.3,
+     0.3
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/flame.glb",
+    "material": {
+     "shader": "glow",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      0.5,
+      0.14,
+      1
+     ],
+     "texture": "assets/textures/atlas.png",
+     "transparent": true
+    },
+    "castShadows": false
+   }
+  },
+  {
+   "id": "a3042556c46e366b",
+   "name": "Altar flame",
+   "transform": {
+    "position": [
+     13.53,
+     1.27,
+     8.35
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.3,
+     0.24,
+     0.3
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/flame.glb",
+    "material": {
+     "shader": "glow",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      0.5,
+      0.14,
+      1
+     ],
+     "texture": "assets/textures/atlas.png",
+     "transparent": true
+    },
+    "castShadows": false
+   }
+  },
+  {
+   "id": "2faff9d40283951e",
+   "name": "Altar flame",
+   "transform": {
+    "position": [
+     13.3,
+     1.21,
+     8.39
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     0.3,
+     0.225,
+     0.3
+    ]
+   },
+   "meshRenderer": {
+    "mesh": "model:assets/models/crypt/flame.glb",
+    "material": {
+     "shader": "glow",
+     "specular": 0.12,
+     "shininess": 14,
+     "albedo": [
+      1,
+      0.5,
+      0.14,
+      1
+     ],
+     "texture": "assets/textures/atlas.png",
+     "transparent": true
+    },
+    "castShadows": false
+   }
+  },
+  {
+   "id": "aa0764ea68661620",
+   "name": "Altar light",
+   "transform": {
+    "position": [
+     13.4,
+     1.9,
+     8.9
+    ],
+    "rotation": [
+     -8,
+     15,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "light": {
+    "type": "spot",
+    "color": [
+     1,
+     0.64,
+     0.32
+    ],
+    "intensity": 3.4,
+    "range": 14,
+    "innerAngle": 40,
+    "outerAngle": 74,
+    "shadows": true
+   }
+  },
+  {
+   "id": "e5397171ff05c3e8",
+   "name": "Altar glow",
+   "transform": {
+    "position": [
+     13.4,
+     1.7,
+     8.5
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "light": {
+    "type": "point",
+    "color": [
+     1,
+     0.62,
+     0.3
+    ],
+    "intensity": 1.5,
+    "range": 5
+   }
+  },
+  {
+   "id": "38e21a8c8fe52dbd",
+   "prefab": "prefabs/Torch.prefab",
+   "overrides": {
+    "d8b17f0578659be2": {
+     "name": "Torch",
+     "transform": {
+      "position": [
+       6.05,
+       2.05,
+       0.0
+      ],
+      "rotation": [
+       0,
+       90,
+       0
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "3f94da3346767f40",
+   "prefab": "prefabs/Torch.prefab",
+   "overrides": {
+    "d8b17f0578659be2": {
+     "name": "Torch",
+     "transform": {
+      "position": [
+       17.95,
+       2.05,
+       0.0
+      ],
+      "rotation": [
+       0,
+       -90,
+       0
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "3f62e902042d9c9c",
+   "name": "Dust",
+   "transform": {
+    "position": [
+     12,
+     1.6,
+     4
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "particles": {
+    "color": [
+     0.75,
+     0.68,
+     0.55,
+     0.3
+    ],
+    "gravity": [
+     0,
+     -0.015,
+     0
+    ],
+    "lifetime": 9,
+    "rate": 8.0,
+    "size": 0.018,
+    "spread": 0.32,
+    "velocity": [
+     0.05,
+     0.02,
+     0.03
+    ]
+   }
+  },
+  {
+   "id": "634b41f2cb93c92c",
+   "name": "Dust",
+   "transform": {
+    "position": [
+     12,
+     1.6,
+     8
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "particles": {
+    "color": [
+     0.75,
+     0.68,
+     0.55,
+     0.3
+    ],
+    "gravity": [
+     0,
+     -0.015,
+     0
+    ],
+    "lifetime": 9,
+    "rate": 8.0,
+    "size": 0.018,
+    "spread": 0.32,
+    "velocity": [
+     0.05,
+     0.02,
+     0.03
+    ]
+   }
+  },
+  {
+   "id": "0012a97c83d461f1",
+   "name": "Passer-by",
+   "transform": {
+    "position": [
+     7.4,
+     0,
+     0.2
+    ],
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "scale": [
+     0.83,
+     0.83,
+     0.83
+    ]
+   },
+   "skinnedMesh": {
+    "model": "assets/models/Skeleton_Minion.glb",
+    "clip": "Walking_D_Skeletons",
+    "speed": 0.8,
+    "material": {
+     "shader": "skinned",
+     "specular": 0.15
+    }
+   },
+   "scripts": [
+    {
+     "type": "Stroll",
+     "props": {
+      "to": [
+       9.4,
+       0,
+       0
+      ],
+      "seconds": 9.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "5ca3bf33f46874d6",
+   "name": "Name",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "text",
+    "text": "Candle Crypt",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     0,
+     90
+    ],
+    "size": [
+     900,
+     130
+    ],
+    "fontSize": 96,
+    "color": [
+     0.94,
+     0.89,
+     0.76,
+     1
+    ],
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "id": "d20832e9cbafca8c",
+   "name": "Line",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "text",
+    "text": "The dead hunt what moves. Hold still, and the light holds them.",
+    "anchor": [
+     0.5,
+     0
+    ],
+    "offset": [
+     0,
+     215
+    ],
+    "size": [
+     900,
+     44
+    ],
+    "fontSize": 23,
+    "color": [
+     0.8,
+     0.74,
+     0.62,
+     1
+    ],
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "id": "2a48749bb18e32f7",
+   "name": "Start",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "button",
+    "text": "Wake up",
+    "anchor": [
+     0,
+     1
+    ],
+    "offset": [
+     70,
+     -118
+    ],
+    "size": [
+     280,
+     60
+    ],
+    "fontSize": 28,
+    "color": [
+     0.94,
+     0.89,
+     0.76,
+     1
+    ],
+    "background": [
+     0.16,
+     0.12,
+     0.09,
+     0.92
+    ],
+    "order": 1
+   }
+  },
+  {
+   "id": "8b54c2408edaa24e",
+   "name": "Quit",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "button",
+    "text": "Quit",
+    "anchor": [
+     0,
+     1
+    ],
+    "offset": [
+     70,
+     -48
+    ],
+    "size": [
+     280,
+     52
+    ],
+    "fontSize": 22,
+    "color": [
+     0.94,
+     0.89,
+     0.76,
+     1
+    ],
+    "background": [
+     0.16,
+     0.12,
+     0.09,
+     0.92
+    ],
+    "order": 2
+   }
+  },
+  {
+   "id": "c2f373bb7694a8df",
+   "name": "Keys 1",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "text",
+    "text": "W A S D  walk      Shift  run      E  use      F  candle      Esc  pause",
+    "anchor": [
+     1,
+     1
+    ],
+    "offset": [
+     -50,
+     -84
+    ],
+    "size": [
+     760,
+     34
+    ],
+    "fontSize": 18,
+    "color": [
+     0.72,
+     0.68,
+     0.58,
+     1
+    ],
+    "background": [
+     0.03,
+     0.035,
+     0.045,
+     0.6
+    ]
+   }
+  },
+  {
+   "id": "0759a06a764382c7",
+   "name": "Keys 2",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "text",
+    "text": "Gamepad:  sticks      LB  run      A  use      X  candle      Start  pause",
+    "anchor": [
+     1,
+     1
+    ],
+    "offset": [
+     -50,
+     -48
+    ],
+    "size": [
+     760,
+     34
+    ],
+    "fontSize": 18,
+    "color": [
+     0.72,
+     0.68,
+     0.58,
+     1
+    ],
+    "background": [
+     0.03,
+     0.035,
+     0.045,
+     0.6
+    ]
+   }
+  },
+  {
+   "id": "fd303365c1fcdf11",
+   "name": "Fade",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "ui": {
+    "kind": "bar",
+    "text": "",
+    "anchor": [
+     0.5,
+     0.5
+    ],
+    "offset": [
+     0,
+     0
+    ],
+    "size": [
+     4000,
+     3000
+    ],
+    "fontSize": 20,
+    "color": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "order": 9,
+    "value": 1
+   }
+  },
+  {
+   "id": "7b557ec0a2ab37a6",
+   "name": "Sound title",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "audio": {
+    "clip": "assets/sounds/title.wav",
+    "volume": 0.5,
+    "loop": true,
+    "playOnStart": true
+   }
+  },
+  {
+   "id": "c92170b187123c4c",
+   "name": "Sound crypt",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "audio": {
+    "clip": "assets/sounds/crypt.wav",
+    "volume": 0.3,
+    "loop": true,
+    "playOnStart": true
+   }
+  }
+ ]
+}

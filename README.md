@@ -133,8 +133,9 @@ agent's own sandbox and permission settings.
 | `netdemo` | Host or join by PIN and move one synced cube per player. |
 
 Editor projects to open with `vke-editor`: `VulkanEngine/projects/moebius/`, a
-3D puzzle with portals, and `VulkanEngine/projects/lantern/`, a small 2D game that
-an AI agent made from a one-page description.
+3D puzzle with portals, and three small games that AI agents made from one-page
+descriptions: `lantern/` (2D), `snowfort/` (2 to 4 players) and `crypt/` (first
+person, 3D).
 
 ## Build and launch on Linux
 

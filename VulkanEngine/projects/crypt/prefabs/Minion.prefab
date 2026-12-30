@@ -1,0 +1,150 @@
+{
+ "version": 2,
+ "entities": [
+  {
+   "id": "b52d6bbec76cd4f1",
+   "name": "Minion",
+   "transform": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "rigidBody": {
+    "keepUpright": true
+   },
+   "collider": {
+    "shape": "capsule",
+    "radius": 0.35,
+    "height": 1.7,
+    "friction": 0
+   },
+   "character": {
+    "stepHeight": 0.35,
+    "maxSlope": 45
+   },
+   "navAgent": {
+    "speed": 1.35,
+    "stopDistance": 0.5,
+    "turnSpeed": 420
+   },
+   "scripts": [
+    {
+     "type": "Skeleton",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "b7b0fc2bff385497",
+   "name": "Minion look",
+   "parent": "b52d6bbec76cd4f1",
+   "transform": {
+    "position": [
+     0,
+     -0.85,
+     0
+    ],
+    "rotation": [
+     0,
+     180,
+     0
+    ],
+    "scale": [
+     0.83,
+     0.83,
+     0.83
+    ]
+   },
+   "skinnedMesh": {
+    "model": "assets/models/Skeleton_Minion.glb",
+    "state": "idle",
+    "material": {
+     "shader": "skinned",
+     "specular": 0.15,
+     "shininess": 12
+    },
+    "states": {
+     "idle": {
+      "clip": "Idle",
+      "fade": 0.25
+     },
+     "walk": {
+      "clip": "Walking_D_Skeletons",
+      "fade": 0.25
+     },
+     "run": {
+      "clip": "Running_C",
+      "fade": 0.2
+     },
+     "alert": {
+      "clip": "Idle_Combat",
+      "fade": 0.25
+     },
+     "shield": {
+      "clip": "Blocking",
+      "fade": 0.3
+     },
+     "grab": {
+      "clip": "Unarmed_Melee_Attack_Punch_A",
+      "fade": 0.12,
+      "speed": 1.3
+     },
+     "sleep": {
+      "clip": "Skeletons_Inactive_Floor_Pose",
+      "fade": 0.25
+     },
+     "wake": {
+      "clip": "Skeletons_Awaken_Floor",
+      "fade": 0.25,
+      "loop": false,
+      "next": "alert"
+     }
+    }
+   }
+  },
+  {
+   "id": "adfb0d4656a13946",
+   "name": "Minion eyes",
+   "parent": "b52d6bbec76cd4f1",
+   "transform": {
+    "position": [
+     0,
+     0.62,
+     -0.42
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "light": {
+    "type": "point",
+    "color": [
+     0.45,
+     0.85,
+     1
+    ],
+    "intensity": 0.45,
+    "range": 2.2
+   }
+  }
+ ]
+}

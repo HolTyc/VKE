@@ -2,7 +2,7 @@
 
 Make VKE an engine where AI agents do most of the work on a game, and a person directs, adjusts and takes over in the editor at any time.
 
-Status: proposal, 2026-12-29. Nothing below is implemented unless it is listed under "Already there".
+Status: implemented on 2026-12-30, apart from the points that need the owner or many paid benchmark runs. [Progress.md](../../Progress.md) says what was built, how it was checked and what is open. The text below is the plan as it was written.
 
 ## Is it a good idea?
 

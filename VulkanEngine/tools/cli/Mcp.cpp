@@ -115,6 +115,10 @@ json call(const Tool& tool, const json& args, const fs::path& dir) {
         } else words.push_back(value.is_string() ? value.get<std::string>() : value.dump());
     }
     auto result = invoke(words, dir);
+    if (result.contains("task") && result["task"].is_object() && result["task"].value("entities", json::array()).size() > 50) {
+        auto& entities = result["task"]["entities"];
+        entities = {{"count", entities.size()}}; // a list this long only fills the agent's memory
+    }
     json parts = json::array({{{"type","text"}, {"text", result.dump(-1, ' ', false, json::error_handler_t::replace)}}});
     if (result.contains("pictures")) {
         for (const auto& pic : result.at("pictures")) {

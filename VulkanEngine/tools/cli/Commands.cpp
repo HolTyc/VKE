@@ -306,6 +306,8 @@ json run(const Options& op, const fs::path& dir) {
     if (compiled.contains("library")) options["library"] = compiled.at("library");
     auto result = vke::runGame(root, options, seconds);
     for (const auto& d : compiled["diagnostics"]) result["diagnostics"].push_back(d);
+    // Whoever asks for a picture does not want every entity in numbers.
+    if (command == "shot") result.erase("entities"), result.erase("events");
     return result;
 }
 } // namespace
@@ -343,7 +345,15 @@ std::string plain(const json& result) {
                 text << "  " << e.at("color").get<std::string>() << " " << e.at("name").get<std::string>()
                      << " " << e.at("pixels") << " pixels\n";
         }
-    if (result.contains("ticks"))
+    if (result.contains("task") && result.at("task").is_object()) {
+        const auto& task = result.at("task");
+        text << task.value("title", "") << ": " << task.at("files").size() << " files, " << task.at("entities").size() << " entities\n";
+        size_t shown = 0;
+        for (const auto& file : task.at("files"))
+            if (++shown <= 20) text << "  " << file.get<std::string>() << "\n";
+        if (shown > 20) text << "  and " << shown - 20 << " more, see --json\n";
+    }
+    if (result.contains("ticks") && result.contains("entities"))
         text << result.at("ticks") << " ticks, " << result.at("entities").size() << " entities, "
              << result.at("events").size() << " events, " << result.at("warnings").size() << " warnings\n";
     if (result.contains("warnings")) for (const auto& w : result.at("warnings")) text << w.get<std::string>() << "\n";
