@@ -385,6 +385,8 @@ struct Check {
                         }
                     }
                     if (roots != 1) prefab.error = path + " needs a single root.";
+                    for (const auto& warning : io.warnings())
+                        if (warning.starts_with("Missing prefab: ")) prefab.error = warning.substr(16);
                 }
             }
             if (!prefab.error.empty()) {

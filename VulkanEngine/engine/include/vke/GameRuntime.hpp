@@ -2,6 +2,8 @@
 
 #include "Input.hpp"
 
+#include <glm/glm.hpp>
+
 namespace vke {
 
 class Application;
@@ -32,6 +34,14 @@ private:
     Application& app_;
     ScriptHost& scripts_;
     Input uiInput_;
+    // What scripts may change outside the scene, as it was before start().
+    struct {
+        glm::vec4 clearColor, postParams;
+        glm::vec3 ambientLight;
+        float postStrength;
+        int portalDepth;
+        std::function<float(const std::string&)> inputSource;
+    } before_{};
     float remaining_ = 0;
     int steps_ = 0;
 };

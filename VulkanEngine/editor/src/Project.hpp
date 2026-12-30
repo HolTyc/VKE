@@ -54,6 +54,8 @@ struct Project {
     static bool load(const std::filesystem::path& dir, Project& out, std::string& error);
 
     // Template directories under `templatesRoot`, sorted by order then title.
+    // Names of the documentation topics (*.md) in a folder, sorted.
+    static std::vector<std::string> docTopics(const std::filesystem::path& folder);
     static std::vector<ProjectTemplate> listTemplates(
         const std::filesystem::path& templatesRoot);
 

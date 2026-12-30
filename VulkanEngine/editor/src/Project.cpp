@@ -139,6 +139,15 @@ bool Project::saveSettings(std::string& error) const {
     return vke::writeFileAtomic(dir / "project.json", j.dump(2) + "\n", error);
 }
 
+std::vector<std::string> Project::docTopics(const fs::path& folder) {
+    std::vector<std::string> topics;
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(folder, ec))
+        if (entry.path().extension() == ".md") topics.push_back(entry.path().stem().string());
+    std::sort(topics.begin(), topics.end());
+    return topics;
+}
+
 std::vector<ProjectTemplate> Project::listTemplates(const fs::path& templatesRoot) {
     std::vector<ProjectTemplate> out;
     std::error_code ec;
@@ -221,15 +230,19 @@ bool Project::scaffold(const fs::path& dir, const std::string& name,
         error = "Cannot read project template: " + ec.message();
         return false;
     }
-    const fs::path instructions = templateDir.parent_path().parent_path().parent_path() / "AGENTS.md";
+    const fs::path docs = templateDir.parent_path().parent_path().parent_path() / "docs";
     for (const auto* file : {"AGENTS.md", "CLAUDE.md", "GAME.md", "ENGINE_REQUESTS.md", "art/STYLE.md"}) {
         if (fs::exists(dir / file)) continue;
         std::string text;
         if (std::string_view(file) == "AGENTS.md") {
-            if (!readFile(instructions, text)) {
-                error = "Missing engine project instructions at " + instructions.string();
+            if (!readFile(docs / "ProjectAgents.md", text)) {
+                error = "Missing engine project instructions in " + docs.string();
                 return false;
             }
+            std::string topics;
+            for (const auto& topic : docTopics(docs / "topics")) topics += (topics.empty() ? "" : ", ") + topic;
+            replaceAll(text, "{{NAME}}", name);
+            replaceAll(text, "{{TOPICS}}", topics);
         } else if (std::string_view(file) == "CLAUDE.md") text = "@AGENTS.md\n";
         else if (std::string_view(file) == "GAME.md")
             text = "# " + name + "\n\nDescribe the player's goal, controls, levels and how to prove a win here.\n";

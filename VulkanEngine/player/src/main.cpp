@@ -4,13 +4,12 @@
 
 #include "Project.hpp"
 
+#include <vke/GameUI.hpp>
 #include <vke/ScriptHost.hpp>
 #include <vke/SceneSerializer.hpp>
 #include <vke/vke.hpp>
 
 #include <GLFW/glfw3.h>
-#include <imgui.h>
-#include <imgui_impl_vulkan.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -48,11 +47,7 @@ public:
 
 private:
     void onStart() override {
-        if (const auto font = vke::assetPath("fonts/Roboto-Medium.ttf"); fs::exists(font)) {
-            ImGui::GetIO().Fonts->AddFontFromFileTTF(font.c_str(), 36);
-            ImGui_ImplVulkan_CreateFontsTexture();
-        }
-        ImGui::GetIO().IniFilename = nullptr;
+        vke::loadGameFont(vke::assetPath("fonts/Roboto-Medium.ttf"));
         renderer().setAssetRoot(project_.dir.string());
         for (const auto& s : project_.shaders)
             if (!s.name.empty()) renderer().registerShader(s.name, s.vert, s.frag);

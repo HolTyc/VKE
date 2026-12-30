@@ -1,0 +1,49 @@
+C++ classes in `scripts/*.cpp` that give entities their behaviour.
+
+```cpp
+#include <vke/Script.hpp>
+
+class Patrol : public vke::Script {
+public:
+    float speed = 2;
+    vke::EntityRef target;
+
+    void onStart() override { home_ = transform().position; }
+    void onFixedUpdate(float dt) override {              // 60 times per second: move things here
+        if (auto* b = body()) b->velocity.x = speed;
+    }
+    void onUpdate(float dt) override {}                  // once per picture: visuals and UI
+    void onTriggerEnter(vke::Entity& other) override {
+        if (other.name != "Player") return;
+        vke::log("caught");
+        scene().destroyEntity(entity().id());
+    }
+
+private:
+    glm::vec3 home_{0};
+    VKE_SCRIPT(Patrol, VKE_PROPERTY(speed), VKE_PROPERTY(target))
+};
+```
+
+Attach it with `"scripts": [{"type": "Patrol", "props": {"speed": 3}}]`. `VKE_SCRIPT` comes last in the class. Properties can be `float`, `int`, `bool`, `glm::vec3`, `std::string` and `vke::EntityRef`. Shared code goes into `scripts/*.hpp`.
+
+| Call | Use |
+| --- | --- |
+| `entity()`, `transform()`, `body()` | This entity, its transform, the rigid body that moves it (or null) |
+| `entity().get<vke::SpriteComponent>()` | A component or null. Also `add`, `has`, `remove` |
+| `entity().worldPosition()`, `setWorldPosition(p)` | For entities with a parent |
+| `scene().findByName("Door")`, `target.get(scene())` | Another entity or null |
+| `scene().forEach<vke::LightComponent>([](vke::Entity& e, vke::LightComponent& l) {})` | Everything with a component |
+| `spawn(prefab, position)`, `scene().destroyEntity(id)` | Create and destroy |
+| `input()`, `audio()`, `physics()`, `network()` | See the topics input, audio, physics, multiplayer |
+| `loadScene(path)`, `session()` | See the topic levels |
+| `drawText("Score 3", {0.5f, 0.05f}, 32)` | Text for one frame, positions from 0 to 1 |
+| `vke::log(text)`, `vke::warn(text)` | Shown in the Console and in the report of `vke play` |
+| `vke::random()` | From 0 to 1. The same in every test run, unlike `rand()` |
+
+Other hooks: `onCollisionEnter(const vke::Collision&)`, `onCollisionExit`, `onTriggerExit`, `onTeleport`, `onDestroy`.
+
+- Keep the `id()` or an `EntityRef`, never a pointer, from one frame to the next. Entities can be destroyed.
+- Multiply by `dt` whatever changes in `onUpdate`.
+- `vke build` reports errors with file and line. A crash in `vke play` or `vke test` names the script, hook, entity and line.
+- Scripts are native code and run with the user's rights.

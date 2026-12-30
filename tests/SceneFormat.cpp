@@ -272,6 +272,69 @@ void prefabs(const fs::path& dir) {
     check(!io.instantiate("two.prefab", error), "A prefab needs one root");
 }
 
+void nestedPrefabs(const fs::path& dir) {
+    Scene scene;
+    SceneSerializer io(scene, dir);
+    std::string error, text;
+    auto reload = [&](const std::string& json) {
+        check(!json.empty() && io.deserialize(json, error) && io.warnings().empty(), "Reload nested prefabs");
+        const auto saved = io.serialize();
+        check(io.deserialize(saved, error) && io.serialize() == saved, "Nested prefabs are stable");
+    };
+    auto lamp = [&](Entity& car, size_t i) -> LightComponent& { return *car.children().at(i)->children().at(0)->get<LightComponent>(); };
+
+    // A lamp with a bulb, twice inside a car, twice inside the scene.
+    Entity& stand = scene.createEntity("Stand");
+    Entity& bulb = scene.createEntity("Bulb");
+    bulb.add<LightComponent>().intensity = 2;
+    scene.setParent(bulb, &stand, false);
+    reload(io.createPrefab(stand, "lamp.prefab", error));
+    Entity& body = scene.createEntity("Car");
+    scene.setParent(*scene.findByName("Stand"), &body, false);
+    scene.setParent(*scene.find(io.instantiate("lamp.prefab", error)), &body, false);
+    lamp(body, 1).range = 7;
+    pointAt(body, *body.children().at(1)->children().at(0));
+    reload(io.createPrefab(body, "car.prefab", error));
+    check(readFile(dir / "car.prefab", text) && text.find("\"lamp.prefab\"") != std::string::npos &&
+              text.find("Bulb") == std::string::npos, "The file keeps instances, not copies");
+    const uint64_t first = scene.findByName("Car")->uuid();
+    const uint64_t second = scene.find(io.instantiate("car.prefab", error))->uuid();
+    auto car = [&](uint64_t id) -> Entity& { return *scene.findByUuid(id); };
+    check(scene.entities().size() == 10, "Two cars with two lamps each");
+    check(lamp(car(second), 0).range == 10 && lamp(car(second), 1).range == 7, "Overrides inside the prefab");
+    check(targetOf(car(second)).get(scene) == car(second).children().at(1)->children().at(0), "References reach nested entities");
+
+    // The innermost file changes every car. Overrides on each level win.
+    lamp(car(first), 0).intensity = 9;
+    const auto before = io.serialize();
+    Scene edit;
+    SceneSerializer inner(edit, dir);
+    check(inner.loadFromFile(dir / "lamp.prefab", error), "Open the inner prefab");
+    edit.findByName("Bulb")->get<LightComponent>()->intensity = 4;
+    edit.findByName("Bulb")->get<LightComponent>()->range = 30;
+    check(inner.saveToFile(dir / "lamp.prefab", error), "Save the inner prefab");
+    reload(before);
+    check(lamp(car(second), 0).intensity == 4 && lamp(car(second), 0).range == 30, "Inner changes arrive");
+    check(lamp(car(first), 0).intensity == 9 && lamp(car(second), 1).range == 7, "Overrides win on both levels");
+
+    // Applying keeps the nesting and reaches the other car.
+    check(io.apply(car(first), error) && readFile(dir / "car.prefab", text) &&
+              text.find("\"lamp.prefab\"") != std::string::npos && text.find("Bulb") == std::string::npos,
+          "Apply keeps instances inside the file");
+    check(io.deserialize(io.serialize(), error) && lamp(car(second), 0).intensity == 9 &&
+              lamp(car(second), 1).intensity == 4, "Applied to the other car");
+    check(readFile(dir / "lamp.prefab", text) && text.find("9.0") == std::string::npos, "The inner file is untouched");
+
+    // Files that contain each other are reported and lose nothing.
+    check(inner.loadFromFile(dir / "lamp.prefab", error) &&
+              edit.setParent(*edit.find(inner.instantiate("car.prefab", error)), edit.findByName("Stand"), false) &&
+              inner.saveToFile(dir / "lamp.prefab", error), "Build a cycle");
+    check(io.deserialize(before, error) && !io.warnings().empty() &&
+              io.warnings().at(0).find("contains itself") != std::string::npos, "Report a cycle");
+    fs::remove(dir / "lamp.prefab");
+    fs::remove(dir / "car.prefab");
+}
+
 void saving(const fs::path& dir) {
     const fs::path file = dir / "main.scene";
     std::string error, text;
@@ -368,6 +431,7 @@ int main() {
     migration();
     copies();
     prefabs(dir);
+    nestedPrefabs(dir);
     saving(dir / "saving");
     references(dir / "references");
     fs::remove_all(dir);

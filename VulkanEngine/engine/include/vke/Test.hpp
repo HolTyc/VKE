@@ -4,6 +4,7 @@
 // worker and are never compiled into a shipped game.
 #include "Script.hpp"
 
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -49,9 +50,17 @@ public:
     void run(float seconds) { driver_.run(seconds); }
     void shot(const std::string& name) { driver_.shot(name); }
     void expect(bool ok, const std::string& reason) {
-        if (!ok) throw std::runtime_error(reason);
+        if (ok) return;
+        std::string text = reason + " (at " + std::to_string(time()) + " s";
+        for (const auto& name : asked_)
+            if (auto* e = scene().findByName(name)) {
+                const auto p = e->worldPosition();
+                text += ", " + name + " at " + std::to_string(p.x) + " " + std::to_string(p.y) + " " + std::to_string(p.z);
+            } else text += ", " + name + " is gone";
+        throw std::runtime_error(text + ")");
     }
     Entity& entity(const std::string& name) {
+        asked_.insert(name);
         if (auto* e = scene().findByName(name)) return *e;
         throw std::runtime_error("Missing entity " + name);
     }
@@ -63,6 +72,7 @@ public:
     void disconnect(bool announce = true) { driver_.disconnect(announce); }
 private:
     detail::TestDriver& driver_;
+    std::set<std::string> asked_; // reported when an expectation fails
 };
 } // namespace vke
 

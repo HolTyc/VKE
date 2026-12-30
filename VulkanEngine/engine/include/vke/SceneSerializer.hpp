@@ -5,7 +5,8 @@
 // property values only — instances are recreated afterwards by ScriptHost.
 //
 // A .prefab file has the same format as a scene, with one top-level entity.
-// Scenes store an instance as the prefab's path plus explicit overrides.
+// Scenes store an instance as the prefab's path plus explicit overrides. A
+// prefab may hold instances of others; an instance of it has all their entities.
 
 #include <cstdint>
 #include <filesystem>
@@ -100,6 +101,7 @@ private:
     std::filesystem::path root_;
     std::vector<std::string> warnings_;
     std::unordered_map<std::string, std::shared_ptr<const PrefabSource>> prefabs_;
+    std::vector<std::string> nesting_; // prefab files being read, outermost first
 };
 
 } // namespace vke

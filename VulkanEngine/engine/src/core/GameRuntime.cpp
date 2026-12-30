@@ -2,6 +2,8 @@
 
 #include "vke/Application.hpp"
 #include "vke/GameUI.hpp"
+#include "vke/Network.hpp"
+#include "vke/Renderer3D.hpp"
 #include "vke/SceneSerializer.hpp"
 #include "vke/ScriptHost.hpp"
 #include "vke/Trace.hpp"
@@ -60,6 +62,9 @@ void GameRuntime::start() {
     app_.input().reset();
     app_.session().clear();
     app_.pendingScene_.clear();
+    const auto& renderer = app_.renderer();
+    before_ = {renderer.clearColor, renderer.postProcessParams, renderer.ambientLight,
+               renderer.postProcessStrength, renderer.portalDepth, app_.input().source};
     uiInput_.setActions({{"next", {"Tab", "Down", "Right", "PadDown", "PadRight", "LeftStickDown", "LeftStickRight"}, {}},
                          {"previous", {"Up", "Left", "PadUp", "PadLeft", "LeftStickUp", "LeftStickLeft"}, {}},
                          {"accept", {"Enter", "Space", "PadA"}, {}},
@@ -141,6 +146,18 @@ void GameRuntime::stop() {
     app_.physics().reset();
     app_.pendingScene_.clear();
     app_.session().clear();
+    auto& renderer = app_.renderer();
+    renderer.clearColor = before_.clearColor;
+    renderer.postProcessParams = before_.postParams;
+    renderer.ambientLight = before_.ambientLight;
+    renderer.postProcessStrength = before_.postStrength;
+    renderer.portalDepth = before_.portalDepth;
+    // Functions from a script library must not outlive it.
+    app_.input().source = before_.inputSource;
+    auto& network = app_.network();
+    network.onMessage = {};
+    network.onPeerJoined = network.onPeerLeft = {};
+    network.onConnected = network.onDisconnected = {};
 }
 
 void GameRuntime::dispatchContacts() {
