@@ -555,9 +555,9 @@ void Renderer3D::invalidateAssets(const std::vector<std::string>& paths) {
 }
 
 void Renderer3D::removeShader(const std::string& name) {
-    if (name == "basic" || name == "tiled") return;
     waitIdle();
-    shaders_.erase(name);
+    if (name != "basic" && name != "tiled") shaders_.erase(name);
+    if (name != "skinned") skinnedShaders_.erase(name);
 }
 
 std::shared_ptr<Mesh> Renderer3D::primitive(Primitive p) {

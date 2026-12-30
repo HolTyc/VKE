@@ -29,6 +29,7 @@ struct ProjectTemplate {
 struct Project {
     struct ShaderEntry {
         std::string name, vert, frag; // .spv paths, project-relative
+        bool skinned = false;         // for animated models
     };
 
     std::filesystem::path dir;

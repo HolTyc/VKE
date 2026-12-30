@@ -219,6 +219,12 @@ void details(const fs::path& dir) {
     auto result = vke(project, {"play", "--input", (dir / "run.json").string()});
     check(result.at("ok") && result.at("ticks") == 60 && result.at("pictures").size() == 1, "Events may be in any order");
 
+    auto settings = json::parse(read(project / "project.json"));
+    settings["shaders"] = json::parse(R"([{"name":"a","vert":"shaders/instanced.vert","frag":"shaders/basic.frag"},
+                                          {"name":"b","vert":"shaders/skinned.vert","frag":"shaders/basic.frag","skinned":true}])");
+    write(project / "project.json", settings.dump());
+    check(vke(project, {"check"}).at("ok"), "Shaders of the engine can be used by their source name");
+
     write(project / "scripts/Unfinished.cpp", "#include <vke/Script.hpp>\nclass Unfinished {");
     result = vke(project, {"scene", "edit", R"([{"create":{"name":"Mark"}}])"});
     check(result.at("ok") && result.at("diagnostics").size() == 1 && vke(project, {"scene", "get", "Mark"}).at("ok"),

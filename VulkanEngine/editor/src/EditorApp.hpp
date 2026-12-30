@@ -35,6 +35,8 @@ public:
     }
     void setStartupProject(std::filesystem::path dir) { startupProject_ = std::move(dir); }
 
+    void close() override;
+
 protected:
     void onStart() override;
     void onUpdate(float dt) override;
@@ -152,6 +154,7 @@ private:
     nlohmann::json versions_, activity_, directions_, conflicts_, showAfterOpen_;
     bool notesTab_ = false, focusNote_ = false, pinPosition_ = false;
     std::vector<std::string> registeredShaders_;
+    bool stopRequested_ = false; // by the game
     std::unique_ptr<Thumbnails> thumbnails_;
     Selection selection_;
     uint32_t inspected_ = 0;

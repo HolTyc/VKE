@@ -49,6 +49,11 @@ void EditorApp::onStart() {
     if (!startupProject_.empty()) openProject(startupProject_);
 }
 
+void EditorApp::close() {
+    if (state_ == State::Play) stopRequested_ = true; // a script is still running
+    else Application::close();
+}
+
 void EditorApp::onUpdate(float dt) {
     if (window().shouldClose() && dirty()) {
         glfwSetWindowShouldClose(window().handle(), GLFW_FALSE);
@@ -65,7 +70,7 @@ void EditorApp::onUpdate(float dt) {
             runtime_.update(step);
             renderer().postProcessTime += step;
         }
-        if (window().keyDown(vke::Key::Escape)) stopPlay();
+        if (std::exchange(stopRequested_, false) || window().keyDown(vke::Key::Escape)) stopPlay();
     } else if (state_ == State::Edit) {
         watchProject(dt);
         editorGui()->processInput(*this, dt);
@@ -150,7 +155,7 @@ void EditorApp::proceed() {
         openScene(pendingPath_);
         break;
     case Action::Quit:
-        close();
+        Application::close();
         break;
     case Action::None:
         break;
@@ -604,6 +609,7 @@ void EditorApp::enterPlay() {
     }
     input().setActions(project_.input);
     physics().gravity = project_.gravity;
+    stopRequested_ = false;
     runtime_.start(currentScene_.generic_string());
     state_ = State::Play;
 }

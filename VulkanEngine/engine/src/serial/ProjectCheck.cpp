@@ -111,7 +111,7 @@ struct Check {
     fs::path project, file;
     const json& scripts;
     json issues = json::array(), entity = nullptr;
-    Names shaders = {"basic", "tiled"};
+    Names shaders = {"basic", "tiled"}, skinnedShaders = {"skinned"};
     std::unordered_set<uint64_t> ids;
     std::map<uint64_t, uint64_t> parents;
     std::map<std::string, Prefab> prefabs;
@@ -299,7 +299,7 @@ struct Check {
             const auto& material = c["material"];
             if (!material.contains("shader") || !material["shader"].is_string()) return;
             const auto shader = text(material, "shader");
-            const Names choices = key == "skinnedMesh" ? Names{"skinned"} : shaders;
+            const Names choices = key == "skinnedMesh" ? skinnedShaders : shaders;
             if (std::find(choices.begin(), choices.end(), shader) == choices.end())
                 error("unknown-shader", at + "/material/shader", "Unknown shader '" + shader + "'",
                       suggest(shader, choices, "Use " + choices.front() + " or register the shader."));
@@ -630,15 +630,17 @@ struct Check {
             if (post) {
                 if (known(key, {"vert", "frag", "strength", "params"}, at, "postProcess"))
                     type(value, key == "strength" ? "float" : "vec4", sub(at, key));
-            } else known(key, {"name", "vert", "frag"}, at, "shader");
+            } else if (known(key, {"name", "vert", "frag", "skinned"}, at, "shader") && key == "skinned")
+                type(value, "bool", sub(at, key));
         }
         if (!post) {
             const auto name = text(pair, "name");
+            Names& names = pair.value("skinned", json(false)) == true ? skinnedShaders : shaders;
             if (name.empty())
                 error("missing-name", at + "/name", "Shader has no name.", "Choose a unique shader name.");
-            else if (std::find(shaders.begin(), shaders.end(), name) != shaders.end())
+            else if (std::find(names.begin(), names.end(), name) != names.end())
                 error("duplicate-shader", at + "/name", "Duplicate shader name.", "Give the shader a unique name.");
-            else shaders.push_back(name);
+            else names.push_back(name);
         }
         for (const std::string stage : {"vert", "frag"}) {
             const std::string path = text(pair, stage);
@@ -647,7 +649,7 @@ struct Check {
             if (path.empty() || (!compiled && !path.ends_with("." + stage)))
                 error("invalid-shader", where, "Invalid " + stage + " shader path.",
                       "Use a ." + stage + " source or compiled .spv file.");
-            else if (!exists(path) && !(compiled && exists(path.substr(0, path.size() - 4))))
+            else if (!exists(path) && !(compiled ? exists(path.substr(0, path.size() - 4)) : exists(path + ".spv")))
                 error("missing-asset", where, "Cannot find " + path, "Provide the shader source or its .spv file.");
         }
     }

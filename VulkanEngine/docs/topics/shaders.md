@@ -28,6 +28,7 @@ void main() {
 - `lighting.glsl` has `albedoTex`, `shade()`, `shadow(light, position, N)` for lighting of your own, and `display()`, which every final color needs.
 - `push.params` is shininess, specular, texture scale and the alpha below which pixels are cut out. `ubo` has `view`, `proj`, `camPos`, `ambient`, `lights` and `lightCount`.
 - `shaders/instanced.vert` is the engine's vertex shader, which draws copies of a mesh together.
+- For animated models register it with `"vert": "shaders/skinned.vert", "skinned": true` and the same fragment shader, then use its name in `skinnedMesh`. The tint is in `push.albedo` there.
 - With a vertex shader of your own, include `vke.glsl`, start from the engine's `assets/shaders/basic.vert` and place vertices with `push.model`. The tint is then in `push.albedo`. Its meshes are drawn one by one and never skipped, as it may move them anywhere.
 - Shaders without the includes can declare set 0, 2 and the push constants themselves as in `basic.vert`. They cast shadows but do not receive them.
 

@@ -124,5 +124,7 @@ Made by a subagent, reviewed and merged. All 38 tests pass, and seven windowless
 Fresh agents make games from one-page descriptions with nothing but a new project and the `vke` tool. They note every gap in the game's `ENGINE_REQUESTS.md`. Gaps in the documentation get fixed, wishes for features stay there for the owner to decide.
 
 - **Lantern Moth** (2D, title, three gardens, end screen): finished in 17 minutes without any engine source. 15 playtests, one of them plays the whole game. In `VulkanEngine/projects/lantern`. It adds 32 MB to the repository, mostly painted light.
-- **Snow Fort** (2 to 4 players) and **Candle Crypt** (first person, three levels): in progress.
+- **Snow Fort** (snowball fight for 2 to 4 players, lobby with PIN, rounds, rematch): finished in 31 minutes. 10 playtests with 2 to 5 players, each run ten times by the agent, half of them with 100 ms delay and 3% loss, with equal results. In `VulkanEngine/projects/snowfort`.
+- **Candle Crypt** (first person, three levels): in progress.
+- Bugs in VKE that the games uncovered, all fixed: sprites showed their opposite edge as a thin line, `session().get` silently ignored a number of another type, a game that quits closed the whole editor, custom shaders on animated models were silently ignored, `vke check` rejected a shader path from the documentation, `vke play` dropped events that were not in order.
 - Fixed because of their lists: a topic with the whole C++ API, component classes in `vke schema`, a complete post-process example, sharing values between scripts and tests, all key names, overriding one script value of a prefab, timelines in any order, choosing tests by a part of their name, editing scenes while a script does not compile.

@@ -812,6 +812,11 @@ public:
     renderer.ambientLight = {1, 0, 0};
     renderer.clearColor = {0, 1, 0, 1};
     editor->network().onMessage = [](uint8_t, uint8_t, const std::string&) {};
+    editor->close(); // what a Quit button in the game calls
+    editor.frames(2);
+    check(!editor.playing(), "Quitting the game stops Play and leaves the editor open");
+    editor.play();
+    renderer.ambientLight = {1, 0, 0};
     editor.stop();
     check(renderer.ambientLight == ambient && renderer.clearColor == clear && !editor->network().onMessage,
           "Stop restores light and background, and forgets callbacks of scripts");

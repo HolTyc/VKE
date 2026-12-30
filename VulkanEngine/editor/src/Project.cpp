@@ -81,7 +81,8 @@ bool Project::load(const fs::path& dir, Project& out, std::string& error) try {
 
     if (j.contains("shaders"))
         for (const json& s : j["shaders"])
-            out.shaders.push_back({s.value("name", ""), shader(s.value("vert", "")), shader(s.value("frag", ""))});
+            out.shaders.push_back({s.value("name", ""), shader(s.value("vert", "")), shader(s.value("frag", "")),
+                                   s.value("skinned", false)});
 
     if (auto g = j.find("gravity"); g != j.end() && g->is_array() && g->size() >= 3)
         for (int i = 0; i < 3; ++i)

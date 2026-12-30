@@ -12,7 +12,8 @@ void registerShaders(vke::Renderer3D& renderer, const Project& project, Report r
     for (const auto& s : project.shaders) {
         if (s.name.empty()) continue;
         try {
-            renderer.registerShader(s.name, s.vert, s.frag);
+            if (s.skinned) renderer.registerSkinnedShader(s.name, s.vert, s.frag);
+            else renderer.registerShader(s.name, s.vert, s.frag);
         } catch (const std::exception& ex) {
             report("Cannot register shader " + s.name + ": " + ex.what());
         }

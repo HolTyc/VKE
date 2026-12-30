@@ -48,7 +48,8 @@ public:
 
     // Blocks until the window closes: start(), step() in a loop, finish().
     void run();
-    void close() { running_ = false; }
+    // Ends the program after this frame. In the editor a game only stops Play.
+    virtual void close() { running_ = false; }
 
     // The same loop one frame at a time, for tools and tests. A positive dt
     // replaces the measured frame time. step() returns false once closed.

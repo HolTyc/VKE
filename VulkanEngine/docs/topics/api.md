@@ -61,6 +61,8 @@ NavPath navigation().find(scene(), from, to);                   // found, points
 float random();  void log(text);  void warn(text);
 ```
 
+`app().close()` in `<vke/Application.hpp>` ends the game, for a Quit button. In the editor it stops Play.
+
 A ray hits solid colliders in 2D and 3D, tilemaps too, but no triggers. `physics().gravity` can be changed while playing.
 
 `network()` in `<vke/Network.hpp>`: `bool host()`, `void join(text)`, `void disconnect()`, `std::string pin()`, `NetState state()` (`Idle`, `Hosting`, `Searching`, `Connecting`, `Connected`, `Failed`), `std::string failReason()`, `bool inSession()`, `bool isHost()`, `uint8_t peerId()`, `std::vector<uint8_t> peers()`, `float rttMs(peer)`.
