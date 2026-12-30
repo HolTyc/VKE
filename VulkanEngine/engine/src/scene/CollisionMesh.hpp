@@ -90,7 +90,7 @@ public:
     int triangles() const { return int(triangles_.size() / 3); }
     const glm::vec3& corner(int triangle, int k) const { return positions_[triangles_[triangle * 3 + k]]; }
     const BoxTree& tree() const { return tree_; }
-    const std::vector<std::pair<uint32_t, uint32_t>>& edges() const { return edges_; } // for drawing
+    const std::vector<std::pair<uint32_t, uint32_t>>& edges() const { return edges_; } // for drawing, without those inside flat faces
     const std::vector<glm::vec3>& positions() const { return positions_; }
 
 private:

@@ -1,6 +1,8 @@
 #include "Viewport.hpp"
 #include "EditorStyle.hpp"
 
+#include <vke/Physics.hpp>
+
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <cstdio>
@@ -97,46 +99,19 @@ std::optional<vec2> onScreen(const mat4& transform, vec3 local, vec2 pos, vec2 s
 }
 
 // Colliders do not have to match what is drawn, so show their own shape.
-void colliderOutline(ImDrawList* dl, const Entity& e, bool is2D, const mat4& pv, vec2 pos, vec2 size) {
+void colliderOutline(ImDrawList* dl, Scene& scene, Entity& e, const mat4& pv, vec2 pos, vec2 size) {
     const auto* c = e.get<ColliderComponent>();
     if (!c) return;
     const ImU32 color = c->trigger ? IM_COL32(248, 193, 110, 210) : IM_COL32(98, 222, 182, 210);
-    const mat4 model = e.worldMatrix(is2D);
-    auto line = [&](const mat4& transform, vec3 from, vec3 to) {
-        const auto a = onScreen(transform, from, pos, size), b = onScreen(transform, to, pos, size);
+    for (const auto& [from, to] : Physics::outline(scene, e)) {
+        const auto a = onScreen(pv, from, pos, size), b = onScreen(pv, to, pos, size);
         if (a && b) dl->AddLine(screen(*a), screen(*b), color, 1.5f);
-    };
-    if (c->shape == ColliderComponent::Shape::Sphere) {
-        // Spheres stay round when the entity is stretched.
-        const Transform pose = Transform::fromMatrix(model, {});
-        const vec3 s = abs(pose.scale);
-        const float radius = c->radius * std::max({s.x, s.y, is2D ? 0.f : s.z});
-        const mat4 transform = pv * translate(mat4(1), vec3(model * vec4(c->offset, 1)));
-        for (int axis = is2D ? 2 : 0; axis < 3; ++axis)
-            for (int i = 0; i < 40; ++i) {
-                vec3 points[2]{};
-                for (int k = 0; k < 2; ++k) {
-                    const float a = two_pi<float>() * (i + k) / 40;
-                    points[k][(axis + 1) % 3] = std::cos(a) * radius;
-                    points[k][(axis + 2) % 3] = std::sin(a) * radius;
-                }
-                line(transform, points[0], points[1]);
-            }
-        return;
     }
-    const mat4 transform = pv * model;
-    for (int i = 0; i < (is2D ? 4 : 8); ++i)
-        for (int bit = 1; bit < (is2D ? 4 : 8); bit *= 2)
-            if (!(i & bit)) {
-                auto corner = [&](int n) {
-                    return c->offset + c->size * vec3(n & 1 ? .5f : -.5f, n & 2 ? .5f : -.5f, is2D ? 0 : n & 4 ? .5f : -.5f);
-                };
-                line(transform, corner(i), corner(i | bit));
-            }
 }
 
-void selectionBounds(ImDrawList* dl, Entity& e, bool is2D, bool active, const mat4& pv, vec2 pos, vec2 size) {
-    colliderOutline(dl, e, is2D, pv, pos, size);
+void selectionBounds(ImDrawList* dl, Scene& scene, Entity& e, bool active, const mat4& pv, vec2 pos, vec2 size) {
+    colliderOutline(dl, scene, e, pv, pos, size);
+    const bool is2D = scene.is2D;
     const auto bounds = boundsOf(e, is2D);
     if (!bounds) return;
     const auto [lo, hi] = *bounds;
@@ -445,7 +420,7 @@ bool Viewport::draw(Renderer3D& renderer, Scene& scene, Entity& camera, Selectio
     else
         compass(dl, pos + vec2(size.x - 56, 56), cam);
     for (uint32_t id : selection.ids())
-        if (auto* e = scene.find(id)) selectionBounds(dl, *e, flat, id == selection.active(), view.pv, pos, size);
+        if (auto* e = scene.find(id)) selectionBounds(dl, scene, *e, id == selection.active(), view.pv, pos, size);
 
     if (!dragging()) group_.begin(scene, selection, local || tool == Tool::Scale);
     const Handle hot = group_.empty() ? None : drawHandles(view, hovered && !dragging());

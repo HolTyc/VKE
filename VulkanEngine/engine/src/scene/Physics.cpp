@@ -106,6 +106,47 @@ RayHit Physics::raycast(Scene& scene, const glm::vec3& origin, const glm::vec3& 
     return best;
 }
 
+std::vector<std::pair<glm::vec3, glm::vec3>> Physics::outline(Scene& scene, Entity& entity) {
+    std::vector<std::pair<glm::vec3, glm::vec3>> lines;
+    auto* collider = entity.get<ColliderComponent>();
+    if (!collider) return lines;
+    const Placed placed = place(scene, entity, *collider);
+    const Shape& s = placed.shape;
+    if (collider->shape == ColliderComponent::Shape::Mesh) {
+        if (!placed.mesh) return lines;
+        const auto& p = placed.mesh->positions();
+        for (const auto& [a, b] : placed.mesh->edges())
+            lines.emplace_back(placed.world * glm::vec4(p[a], 1), placed.world * glm::vec4(p[b], 1));
+    } else if (s.kind == Shape::Kind::Box) {
+        const int corners = scene.is2D ? 4 : 8;
+        auto corner = [&](int i) {
+            return s.center + s.axes * (s.half * glm::vec3(i & 1 ? 1 : -1, i & 2 ? 1 : -1, scene.is2D ? 0 : i & 4 ? 1 : -1));
+        };
+        for (int i = 0; i < corners; ++i)
+            for (int bit = 1; bit < corners; bit *= 2)
+                if (!(i & bit)) lines.emplace_back(corner(i), corner(i | bit));
+    } else {
+        // Circles around each axis. Along the spine they come apart into halves.
+        constexpr int parts = 40;
+        for (int axis = scene.is2D ? 2 : 0; axis < 3; ++axis)
+            for (int i = 0; i < parts; ++i) {
+                auto ring = [&](float n) {
+                    const float angle = 6.2831853f * n / parts;
+                    return s.axes[(axis + 1) % 3] * std::cos(angle) + s.axes[(axis + 2) % 3] * std::sin(angle);
+                };
+                const glm::vec3 a = s.center + ring(float(i)) * s.radius, b = s.center + ring(i + 1.f) * s.radius;
+                const float end = glm::dot(ring(i + .5f), s.axes[1]) < -1e-3f ? -1.f : 1.f;
+                lines.emplace_back(a + s.spine * end, b + s.spine * end);
+                if (axis == 1 && s.spine != glm::vec3(0)) lines.emplace_back(a - s.spine, b - s.spine);
+            }
+        if (s.spine != glm::vec3(0))
+            for (int axis = 0; axis < (scene.is2D ? 1 : 3); axis += 2)
+                for (const float side : {-s.radius, s.radius})
+                    lines.emplace_back(s.center + s.axes[axis] * side - s.spine, s.center + s.axes[axis] * side + s.spine);
+    }
+    return lines;
+}
+
 void Physics::prepare(Scene& scene) {
     scene.forEach<RigidBodyComponent>([](Entity& e, RigidBodyComponent& body) {
         const glm::vec3 position = e.worldPosition();
@@ -524,7 +565,6 @@ void Physics::step(Scene& scene, float dt) {
         for (Pair& pair : pairs) {
             if (pair.walker != static_cast<int>(i) || !pair.steps) continue;
             const int other = w.item == pair.a ? pair.b : pair.a;
-            if (!w.walking && glm::dot(velocity(w.item) - velocity(other), up) > .1f) continue; // jumping
             const Hit hit = sweep(feet, at(items[other].shape, other), -up * most, 1, flat);
             if (const float rise = glm::dot(hit.normal, up); hit.found && rise > .15f)
                 supports.push_back({&pair, hit.normal, rise, hit.time * most});
@@ -537,6 +577,9 @@ void Physics::step(Scene& scene, float dt) {
             // The edge of a step counts while walking up or down it. At a
             // cliff there is no lower ground, so the character falls.
             const bool edge = !ground.frame && !faces(ground.shape, s.normal);
+            const float falling = glm::dot(velocity(other) - velocity(w.item), up);
+            const bool jumping = !w.walking && falling < -.1f;
+            if (jumping && (edge || s.down >= w.lift)) continue; // only a hill that rises faster
             if (s.rise < w.level && !(edge && (level || glm::dot(w.wish, s.normal) < -1e-3f))) continue;
             if ((w.walking || s.rise < w.level) && tooHigh(w, ground.shape, s.normal, s.down)) continue;
             glm::vec3 way = up * (w.lift - s.down);
@@ -548,14 +591,13 @@ void Physics::step(Scene& scene, float dt) {
                     if (hit.found && glm::dot(hit.normal, up) < -.15f) way = w.carried * dt - moved[w.body];
                 }
             moved[w.body] += way;
-            Body& body = bodies[w.body];
-            const float falling = glm::dot(velocity(other) - body.velocity, up);
+            if (jumping) break;
             if (!s.pair->met) {
                 s.pair->met = true;
                 s.pair->normal = w.item == s.pair->a ? s.normal : -s.normal;
                 s.pair->speed = std::max(falling, 0.f);
             }
-            body.velocity += up * falling;
+            bodies[w.body].velocity += up * falling;
             stand(w.body, other, s.rise >= w.level ? s.normal : up);
             break;
         }

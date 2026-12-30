@@ -455,6 +455,23 @@ void slopes() {
 }
 
 void platforms() {
+    {
+        World w;
+        w.block("Floor", {0, -.5f, 0}, {10, 1, 10});
+        auto& e = walker(w, {0, 3, 0});
+        int enter = 0, leave = 0;
+        float speed = 0;
+        w.run(2, [&] {
+            rb(e).velocity.x = rb(e).grounded ? 1 : 0;
+            for (auto& event : w.physics.events()) {
+                enter += event.type == ContactEvent::Type::CollisionEnter;
+                leave += event.type == ContactEvent::Type::CollisionExit;
+                speed = std::max(speed, event.speed);
+            }
+        });
+        check(enter == 1 && leave == 0 && near(speed, std::sqrt(2 * 9.81f * 2.1f), .2f), "One event for landing, with its speed");
+        check(Physics::outline(w.scene, e).size() == 40 * 4 + 4, "Draw a capsule");
+    }
     World w;
     w.block("Floor", {0, -.5f, 0}, {10, 1, 10});
     auto& lift = w.block("Lift", {0, .1f, 20}, {4, .2f, 4});
@@ -519,7 +536,6 @@ vec3 wander(const std::string& file, float speed, unsigned seed, float& lowest, 
         const vec3 p = e.transform().position;
         distance += glm::length(glm::vec2(p.x - last.x, p.z - last.z));
         last = p;
-        // Deeper than the edge of a step can be means inside the ground.
         lowest = std::min(lowest, p.y - .9f - height(w, p, &e));
     });
     return e.transform().position;
@@ -556,7 +572,7 @@ void meshLevel() {
         for (unsigned seed = 1; seed <= 6; ++seed) {
             float lowest = 0, distance = 0;
             const vec3 end = wander(file, speed, seed, lowest, distance);
-            check(lowest > -.4f && std::abs(end.x) < size && std::abs(end.z) < size, "Never through a mesh level");
+            check(lowest > -.2f && std::abs(end.x) < size && std::abs(end.z) < size, "Never through a mesh level");
             if (distance < speed * 5) std::cerr << "speed " << speed << " seed " << seed << " only " << distance << '\n', ++failures;
             if (std::getenv("VERBOSE")) std::cerr << speed << " " << seed << " lowest " << lowest << " walked " << distance << '\n';
         }

@@ -87,29 +87,10 @@ void overlay(Application& game) {
         }
         auto* c = e.get<ColliderComponent>();
         if (!c) continue;
-        auto line = [&](glm::vec3 a, glm::vec3 b) {
+        for (const auto& [a, b] : Physics::outline(game.scene(), e)) {
             ImVec2 p, q;
-            if (point(glm::vec3(model * glm::vec4(c->offset + a, 1)), p) &&
-                point(glm::vec3(model * glm::vec4(c->offset + b, 1)), q))
+            if (point(a, p) && point(b, q))
                 dl->AddLine(p, q, c->trigger ? IM_COL32(255,191,56,255) : IM_COL32(100,255,140,255), 1.5f);
-        };
-        if (c->shape == ColliderComponent::Shape::Sphere) {
-            for (int plane = 0; plane < (flat ? 1 : 3); ++plane) {
-                auto circle = [&](float angle) {
-                    glm::vec3 v(0);
-                    v[plane] = std::cos(angle) * c->radius;
-                    v[(plane + 1) % 3] = std::sin(angle) * c->radius;
-                    return v;
-                };
-                for (int i = 0; i < 32; ++i) line(circle(i * .19634954f), circle((i+1) * .19634954f));
-            }
-        } else {
-            auto vertex = [&](int mask) {
-                return .5f * c->size * glm::vec3(mask & 1 ? 1 : -1, mask & 2 ? 1 : -1, flat ? 0 : mask & 4 ? 1 : -1);
-            };
-            for (int i = 0; i < (flat ? 4 : 8); ++i)
-                for (int bit = 1; bit <= (flat ? 2 : 4); bit *= 2)
-                    if (!(i & bit)) line(vertex(i), vertex(i | bit));
         }
     }
 }

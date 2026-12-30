@@ -50,13 +50,20 @@ void BoxTree::split(const std::vector<Aabb>& boxes, int node, int first, int cou
 CollisionMesh::CollisionMesh(std::vector<glm::vec3> positions, std::vector<uint32_t> triangles)
     : positions_(std::move(positions)), triangles_(std::move(triangles)) {
     std::vector<Aabb> boxes(triangles_.size() / 3);
-    for (size_t i = 0; i < triangles_.size(); ++i) {
-        boxes[i / 3].add(positions_[triangles_[i]]);
-        const uint32_t a = triangles_[i], b = triangles_[i % 3 == 2 ? i - 2 : i + 1];
-        edges_.emplace_back(std::min(a, b), std::max(a, b));
+    std::map<std::pair<uint32_t, uint32_t>, glm::vec3> open; // edges with the normal of their first triangle
+    for (size_t t = 0; t < boxes.size(); ++t) {
+        const uint32_t* v = &triangles_[t * 3];
+        const glm::vec3 n = glm::cross(positions_[v[1]] - positions_[v[0]], positions_[v[2]] - positions_[v[0]]);
+        for (int k = 0; k < 3; ++k) {
+            boxes[t].add(positions_[v[k]]);
+            const auto [it, fresh] = open.try_emplace(std::minmax(v[k], v[(k + 1) % 3]), n);
+            if (fresh) continue;
+            const float both = glm::length(n) * glm::length(it->second);
+            if (glm::dot(n, it->second) < .999f * both) edges_.push_back(it->first);
+            open.erase(it);
+        }
     }
-    std::sort(edges_.begin(), edges_.end());
-    edges_.erase(std::unique(edges_.begin(), edges_.end()), edges_.end());
+    for (const auto& [edge, n] : open) edges_.push_back(edge);
     tree_ = BoxTree(boxes);
 }
 
