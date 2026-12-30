@@ -125,6 +125,45 @@ Fresh agents make games from one-page descriptions with nothing but a new projec
 
 - **Lantern Moth** (2D, title, three gardens, end screen): finished in 17 minutes without any engine source. 15 playtests, one of them plays the whole game. In `VulkanEngine/projects/lantern`. It adds 32 MB to the repository, mostly painted light.
 - **Snow Fort** (snowball fight for 2 to 4 players, lobby with PIN, rounds, rematch): finished in 31 minutes. 10 playtests with 2 to 5 players, each run ten times by the agent, half of them with 100 ms delay and 3% loss, with equal results. In `VulkanEngine/projects/snowfort`.
-- **Candle Crypt** (first person, three levels): in progress.
+- **Candle Crypt** (first person, title, three levels, ending; skeletons that hunt whoever moves): finished in 27 minutes. 12 playtests, one plays the whole game in 4:24. In `VulkanEngine/projects/crypt`. At 1920x1080 the starting views of the three levels run at 303 to 636 fps on the RTX 5070 and 166 to 373 fps on the integrated Radeon. Other places were not measured. The goal was 60.
 - Bugs in VKE that the games uncovered, all fixed: sprites showed their opposite edge as a thin line, `session().get` silently ignored a number of another type, a game that quits closed the whole editor, custom shaders on animated models were silently ignored, `vke check` rejected a shader path from the documentation, `vke play` dropped events that were not in order.
+- The agents had to guess about 12, 55 and 10 times. The first two worked before `vke docs api` existed, the third had it.
 - Fixed because of their lists: a topic with the whole C++ API, component classes in `vke schema`, a complete post-process example, sharing values between scripts and tests, all key names, overriding one script value of a prefab, timelines in any order, choosing tests by a part of their name, editing scenes while a script does not compile.
+
+## Final checks
+
+- `main` builds without errors, and all 39 test suites pass, also from a clean checkout. At the start of the day there were 18.
+- A Debug build of the merged engine ran the rendering, portal, model, character and packaging tests and three games without a Vulkan validation message.
+- After the physics merge, seven windowless test runs were clean under the address and undefined-behaviour sanitizers.
+- All 52 code examples in the documentation were compiled or checked. What remains are snippets that continue an earlier one or name files that do not exist.
+
+## Open · needs the owner
+
+1. **Play the games.** Tests prove that they can be finished, not that they are fun. Nobody has listened to the sounds, used a real gamepad or played with a mouse. Difficulty, pace and the feeling of movement are yours to judge.
+2. **Accept or reject the art.** Courier's ten redrawn pictures wait under **View → Art review**.
+3. **Direct an agent with notes only**, as phase 6 describes. The tools are tested, the way of working is not.
+4. **Two real computers.** Multiplayer ran between processes on one computer. The rendezvous server was not tried with the new protocol version.
+
+## Open · not done
+
+- **The full benchmark** (30 Codex runs for each phase). There are two baseline runs of one task, so nothing is known about the goals "8 of 10 tasks" and "half the tokens".
+- **One agent against three on the same job.** Not measured.
+- Bodies do not tumble and there are no joints. Shadows from point lights, metal, roughness and glow maps are missing. A script that crashes during Play still ends the editor, unsaved work is recovered on the next start.
+
+## Wishes of the game agents
+
+Not built, because the owner decides about engine features. Details are in the `ENGINE_REQUESTS.md` of each game. The number says how many of the three games asked.
+
+| Wish | Games |
+| --- | --- |
+| Reach another script directly, or pass values to something just spawned | 2 |
+| Move the mouse in playtests | 1 |
+| Lights and shadows in 2D, pictures for tiles | 1 |
+| Music and other things that survive a change of scene | 1 |
+| Set the focus of a button, outlines and panels for text | 2 |
+| Turn a place in the world into a place on the screen | 1 |
+| Tell `vke level` about gates and lifts | 1 |
+| A command that measures the speed of a scene | 1 |
+| `vke new --2d` for an empty 2D project | 1 |
+
+From the Moebius list also open: collision layers, turning single bones, an `active` switch for entities, pause and time scale, `playAt`, attaching things to bones.
