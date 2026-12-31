@@ -391,6 +391,8 @@ void EditorApp::drawCreateMenu(uint32_t parent) {
     ImGui::Separator();
     if (scene().is2D) {
         if (ImGui::MenuItem("Sprite")) add("Sprite").add<SpriteComponent>();
+        if (ImGui::MenuItem("Light")) add("Light").add<LightComponent>().shadows = true;
+        ui::hint("The scene gets dark where no light shines");
     } else {
         for (auto [name, primitive] : {std::pair{"Cube", Primitive::Cube},
                                        {"Sphere", Primitive::Sphere},
@@ -425,6 +427,7 @@ void EditorApp::drawSelectionMenu() {
         ImGui::EndMenu();
     }
     if (ImGui::MenuItem("Move to top level", nullptr, false, active && active->parent())) reparentSelection(nullptr);
+    if (ImGui::MenuItem(active && !active->activeSelf() ? "Switch on" : "Switch off")) switchSelection(active && !active->activeSelf());
     ImGui::Separator();
     if (ImGui::MenuItem("Copy", "Ctrl+C")) copySelection();
     if (ImGui::MenuItem("Duplicate", "Ctrl+D")) duplicateSelection();
@@ -538,7 +541,8 @@ void EditorApp::drawHierarchyRow(Entity& e, int depth, bool tree) {
     const bool scripted = e.has<ScriptComponent>();
     const auto* link = e.get<PrefabLink>();
     dl->PushClipRect({x + 30, p.y}, {p.x + width - (scripted ? 28 : 0), p.y + 25}, true);
-    dl->AddText({x + 30, p.y + 4}, !link ? ui::ink : link->base ? ui::blue : ui::coral,
+    const ImU32 color = !link ? ui::ink : link->base ? ui::blue : ui::coral;
+    dl->AddText({x + 30, p.y + 4}, e.active() ? color : (color & 0xffffff) | 0x70000000, // off, itself or above
                 e.name.empty() ? "Unnamed" : e.name.c_str());
     dl->PopClipRect();
     if (scripted) ui::icon(Icon::Code, {p.x + width - 12, p.y + 12}, ui::muted);
@@ -573,6 +577,10 @@ void EditorApp::drawInspector() {
         ImGui::SetKeyboardFocusHere();
         rename_ = false;
     }
+    if (bool on = e->activeSelf(); ImGui::Checkbox("##active", &on)) switchSelection(on);
+    ui::hint(e->active() == e->activeSelf() ? "Active. Switched off, it takes no part in the game, nor does anything below it"
+                                            : "Off, because an entity above it is switched off");
+    ImGui::SameLine();
     ImGui::SetNextItemWidth(-1);
     editing_ |=
         ImGui::InputTextWithHint("##name", "Entity name", &e->name, ImGuiInputTextFlags_AutoSelectAll);
@@ -805,6 +813,12 @@ void EditorApp::deleteSelection() {
     renderer().waitIdle();
     for (uint32_t id : std::vector(selection_.ids())) scene().destroyEntity(id);
     selection_.clear();
+    commitEdit();
+}
+
+void EditorApp::switchSelection(bool on) {
+    for (uint32_t id : selection_.ids())
+        if (Entity* e = scene().find(id)) e->setActive(on);
     commitEdit();
 }
 

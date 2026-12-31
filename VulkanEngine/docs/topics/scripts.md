@@ -33,10 +33,11 @@ Attach it with `"scripts": [{"type": "Patrol", "props": {"speed": 3}}]`. `VKE_SC
 | `entity().get<vke::SpriteComponent>()` | A component or null. Also `add`, `has`, `remove` |
 | `entity().worldPosition()`, `setWorldPosition(p)` | For entities with a parent |
 | `scene().findByName("Door")`, `target.get(scene())` | Another entity or null |
-| `scene().forEach<vke::LightComponent>([](vke::Entity& e, vke::LightComponent& l) {})` | Everything with a component |
+| `scene().forEach<vke::LightComponent>([](vke::Entity& e, vke::LightComponent& l) {})` | Everything with a component that is switched on |
 | `spawn(prefab, position)`, `scene().destroyEntity(id)` | Create and destroy |
 | `input()`, `audio()`, `physics()`, `network()` | See the topics input, audio, physics, multiplayer. All signatures are in the topic api |
 | `loadScene(path)`, `session()` | See the topic levels |
+| `entity.setActive(false)`, `setPaused(true)`, `setTimeScale(0.5f)` | See the topic pause |
 | `drawText("Score 3", {0.5f, 0.05f}, 32)` | Text for one frame, positions from 0 to 1 |
 | `vke::log(text)`, `vke::warn(text)` | Shown in the Console and in the report of `vke play` |
 | `vke::random()` | From 0 to 1. The same in every test run, unlike `rand()` |

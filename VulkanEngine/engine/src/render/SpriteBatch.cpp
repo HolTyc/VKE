@@ -50,7 +50,7 @@ void SpriteBatch::Begin(VkCommandBuffer cmd, uint32_t frame, VkPipelineLayout la
     vkCmdBindVertexBuffers(cmd, 0, 1, &m_Vertices[frame].handle, &offset);
     vkCmdBindIndexBuffer(cmd, m_Indices.handle, 0, VK_INDEX_TYPE_UINT32);
     m_BatchStartQuad = 0;
-    m_Texture = VK_NULL_HANDLE;
+    m_Texture = m_Second = VK_NULL_HANDLE;
     m_WarnedFull = false;
     m_Stats = {};
 }
@@ -100,6 +100,13 @@ void SpriteBatch::Flush() {
     vkCmdDrawIndexed(m_Cmd, count * 6, 1, m_BatchStartQuad * 6, 0, 0);
     ++m_Stats.DrawCalls;
     m_BatchStartQuad = m_Stats.QuadCount;
+}
+
+void SpriteBatch::SetSecondTexture(VkDescriptorSet texture) {
+    if (!m_Cmd || texture == m_Second) return;
+    Flush();
+    m_Second = texture;
+    vkCmdBindDescriptorSets(m_Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Layout, 1, 1, &m_Second, 0, nullptr);
 }
 
 void SpriteBatch::End() {

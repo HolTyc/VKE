@@ -114,6 +114,7 @@ struct Check {
     Names shaders = {"basic", "tiled"}, skinnedShaders = {"skinned"};
     std::unordered_set<uint64_t> ids;
     std::map<uint64_t, uint64_t> parents;
+    std::unordered_set<uint64_t> rigs; // entities with an animated model
     std::map<std::string, Prefab> prefabs;
     std::set<std::string> multiplayerScripts; // checked already
     bool structureOnly = false;
@@ -335,6 +336,12 @@ struct Check {
                 if (symbol.size() != 1 || symbol[0] < ' ' || symbol[0] > '~')
                     error("invalid-symbol", sub(at + "/legend", symbol), "Invalid tile symbol.",
                           "Use a single printable ASCII character.");
+                auto whole = [&](const char* name, int fallback) -> int64_t {
+                    return it->is_object() && it->contains(name) && matches((*it)[name], "int") ? (*it)[name].get<int>() : fallback;
+                };
+                if (whole("frame", 0) >= std::max<int64_t>(whole("columns", 1) * whole("rows", 1), 1))
+                    error("invalid-frame", sub(at + "/legend", symbol) + "/frame", "The frame is beyond the sprite sheet.",
+                          "Keep frame < columns * rows of this tile.");
             }
             if (!c.contains("rows") || !matches(c["rows"], "string[]")) return;
             std::set<char> missing;
@@ -357,20 +364,25 @@ struct Check {
     }
 
     void components(const json& item, const std::string& at) {
-        const auto& schema = componentSchema();
+        const auto &schema = componentSchema(), &own = entitySchema();
         for (const auto& [key, value] : item.items()) {
             const auto path = sub(at, key);
-            if (key == "id" || key == "parent") continue;
-            if (key == "name") {
-                type(value, "string", path);
+            if (key == "id" || key == "parent") continue; // checked with the hierarchy
+            if (own.contains(key)) {
+                type(value, own[key]["type"], path);
             } else if (key == "scripts") {
                 slots(value, path);
             } else if (!schema.contains(key)) {
+                Names known = keys(schema);
+                for (const auto& name : keys(own)) known.push_back(name);
                 error("unknown-component", path, "Unknown component '" + key + "'",
-                      suggest(key, keys(schema), "Remove the component or see vke schema."));
+                      suggest(key, known, "Remove the component or see vke schema."));
             } else if (type(value, "object", path)) {
                 fields(value, schema[key]["fields"], path, key);
                 relationship(key, value, path);
+                if (key == "attach" && !structureOnly && !rigs.contains(idFrom(text(item, "parent"))))
+                    error("no-bones", path, "The parent of this entity has no animated model to attach to.",
+                          "Make it a child of the entity with the skinnedMesh.");
                 if (key == "collider" && text(value, "shape") == "mesh") {
                     auto source = text(value, "mesh");
                     if (source.empty() && item.contains("meshRenderer")) source = text(item["meshRenderer"], "mesh");
@@ -450,6 +462,12 @@ struct Check {
                     error("duplicate-id", "/id", "Prefab child id is already in use.", "Choose a unique instance id.");
                 if (parent) parents[mapping.at(source)] = mapping.at(parent);
             }
+            for (json member : prefab.data) {
+                const auto source = text(member, "id");
+                const auto patches = item.value("overrides", json::object());
+                if (patches.is_object() && patches.contains(source) && patches[source].is_object()) patchEntity(member, patches[source]);
+                if (member.contains("skinnedMesh")) rigs.insert(mapping.at(idFrom(source)));
+            }
             return;
         }
 
@@ -490,6 +508,7 @@ struct Check {
         entity = nullptr;
         ids.clear();
         parents.clear();
+        rigs.clear();
         if (!type(root, "object", "")) return;
         for (auto it = root.begin(); it != root.end(); ++it) known(it.key(), {"version", "entities"}, "", "scene");
         if (!root.contains("entities") || !root["entities"].is_array()) {
@@ -522,6 +541,7 @@ struct Check {
                 error("duplicate-id", "/id", "Duplicate id " + idText(id), "Choose a unique id and update references.");
             if (e.contains("parent")) parents[id] = idFrom(e["parent"]);
             else ++roots;
+            if (e.contains("skinnedMesh")) rigs.insert(id);
             if (!structureOnly && e.contains("prefab")) inspectPrefab(e, true);
         }
         entity = nullptr;

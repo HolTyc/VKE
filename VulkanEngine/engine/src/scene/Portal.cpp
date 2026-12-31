@@ -13,7 +13,7 @@ Entity* portalExit(Scene& scene, const Entity& portal) {
     if (!here || here->open <= 0 || !here->target) return nullptr;
     Entity* exit = scene.findByUuid(here->target);
     const auto* there = exit && exit != &portal ? exit->get<PortalComponent>() : nullptr;
-    return there && there->open > 0 ? exit : nullptr;
+    return there && there->open > 0 && exit->active() ? exit : nullptr;
 }
 
 glm::mat4 portalPassage(const Entity& entry, const Entity& exit) {

@@ -55,12 +55,12 @@ struct Audio::Engine {
 struct AudioVoice {
     std::shared_ptr<void> engine; // outlives the sound
     ma_sound sound{};
-    bool ready = false;
+    bool ready = false, held = false; // held: waits for the end of a pause
 
     ~AudioVoice() {
         if (ready) ma_sound_uninit(&sound);
     }
-    bool playing() const { return ready && ma_sound_is_playing(&sound) && !ma_sound_at_end(&sound); }
+    bool playing() const { return ready && (held || ma_sound_is_playing(&sound)) && !ma_sound_at_end(&sound); }
 
     void place(const glm::vec3& p, bool flat, float range) {
         ma_sound_set_position(&sound, p.x, p.y, flat ? 0 : p.z);
@@ -143,8 +143,13 @@ void Audio::updateListener(Scene& scene) {
 
 void Audio::update(Scene& scene) {
     updateListener(scene);
-    scene.forEach<AudioSourceComponent>([&](Entity& e, AudioSourceComponent& source) {
+    scene.forAll<AudioSourceComponent>([&](Entity& e, AudioSourceComponent& source) {
         using Command = AudioSourceComponent::Command;
+        if (!e.active()) {
+            source.voice.reset();
+            source.command = Command::Start;
+            return;
+        }
         Command command = std::exchange(source.command, Command::None);
         if (command == Command::Start && source.playOnStart) command = Command::Play;
         if (command == Command::Play || command == Command::Stop) source.voice.reset();
@@ -164,9 +169,33 @@ void Audio::update(Scene& scene) {
 
 void Audio::stopAll(Scene& scene) {
     once_.clear();
-    scene.forEach<AudioSourceComponent>([](Entity&, AudioSourceComponent& source) {
+    scene.forAll<AudioSourceComponent>([](Entity&, AudioSourceComponent& source) {
         source.voice.reset();
         source.command = AudioSourceComponent::Command::Start;
+    });
+}
+
+void Audio::changeScene(Scene& from, Scene& to) {
+    const auto file = [](const AudioSourceComponent& source) { return std::filesystem::path(source.clip).lexically_normal(); };
+    to.forEach<AudioSourceComponent>([&](Entity&, AudioSourceComponent& next) {
+        if (!next.persistent || next.voice) return;
+        from.forAll<AudioSourceComponent>([&](Entity&, AudioSourceComponent& source) {
+            if (next.voice || !source.persistent || !source.playing() || file(source) != file(next)) return;
+            next.voice = std::move(source.voice);
+            next.command = AudioSourceComponent::Command::None;
+        });
+    });
+    stopAll(from);
+}
+
+void Audio::hold(Scene& scene, bool on) {
+    const auto wait = [on](AudioVoice& voice) {
+        if (on && voice.playing()) ma_sound_stop(&voice.sound), voice.held = true;
+        else if (!on && std::exchange(voice.held, false)) ma_sound_start(&voice.sound); // where it was
+    };
+    for (auto& voice : once_) wait(*voice);
+    scene.forAll<AudioSourceComponent>([&](Entity&, AudioSourceComponent& source) {
+        if (source.voice && !source.persistent) wait(*source.voice);
     });
 }
 

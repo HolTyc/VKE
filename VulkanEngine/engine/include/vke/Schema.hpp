@@ -14,6 +14,10 @@ class Entity;
 // Defaults come from the same C++ members used to create an entity.
 const nlohmann::json& componentSchema();
 
+// The same for what every entity has beside components: id, name, parent and
+// active.
+const nlohmann::json& entitySchema();
+
 // A stable field order, short arrays on one line. Used wherever a scene or
 // prefab is rewritten, including automated edits and reference updates.
 std::string formatScene(const nlohmann::json& document);

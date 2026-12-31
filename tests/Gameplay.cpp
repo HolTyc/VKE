@@ -7,6 +7,7 @@
 #include <vke/Physics.hpp>
 #include <vke/Portal.hpp>
 #include <vke/Scene.hpp>
+#include <vke/Trace.hpp>
 #include <vke/Window.hpp>
 
 #include <cmath>
@@ -571,6 +572,66 @@ void sounds(const std::filesystem::path& dir) {
     check(effects.render(.05f) == 0, "Double pitch finishes the one-shot in half the time");
     effects.playAt("tone.wav", {40, 0, 0}, 1, 1, 0);
     check(effects.render(.05f) == 0, "An invalid range does not start a sound");
+
+    // Music goes on in the next scene, and through a pause.
+    {
+        int started = 0;
+        setTraceSink([&](std::string_view kind, std::string_view, const Entity*, const Entity*) { started += kind == "sound"; });
+        Audio music([&](const std::string& path) { return (dir / path).string(); });
+        const auto speaker = [](Scene& s, const char* clip, bool persistent) -> AudioSourceComponent& {
+            auto& c = s.createEntity(clip).add<AudioSourceComponent>();
+            c.clip = clip;
+            c.volume = persistent ? .25f : 1;
+            c.loop = true;
+            c.persistent = persistent;
+            return c;
+        };
+        Scene garden, next, silent;
+        auto& tune = speaker(garden, "tone.wav", true);
+        speaker(garden, "tone.wav", false); // the same file, but part of the scene
+        music.update(garden);
+        music.play("tone.wav");
+        music.render(.05f);
+        check(started == 3 && music.render(.1f) > .9f, "Music, wind and an effect");
+        const auto* voice = tune.voice.get();
+        auto& goesOn = speaker(next, "./tone.wav", true);
+        goesOn.playOnStart = false;
+        music.changeScene(garden, next);
+        music.update(next);
+        music.render(.05f);
+        check(started == 3 && goesOn.voice.get() == voice && goesOn.playing() && !tune.voice, "The same music goes on once");
+        check(near(music.render(.1f), .12f, .03f), "and everything else is silent");
+
+        auto& wind = speaker(next, "tone.wav", false);
+        music.update(next);
+        music.play("tone.wav");
+        music.hold(next, true);
+        music.update(next);
+        music.render(.05f);
+        check(wind.playing() && near(music.render(.1f), .12f, .03f), "Only music plays in a pause");
+        music.play("tone.wav", .5f);
+        music.render(.05f);
+        check(music.render(.1f) > .3f, "with the sounds of the menu");
+        music.render(1);
+        music.hold(next, false);
+        music.render(.05f);
+        check(music.render(.1f) > .9f && started == 6, "Then the others go on where they were");
+
+        next.findByName("tone.wav")->setActive(false);
+        music.render(1);
+        music.update(next);
+        music.render(.05f);
+        check(!wind.playing() && near(music.render(.1f), .12f, .03f), "What is switched off is silent");
+        next.findByName("tone.wav")->setActive(true);
+        music.update(next);
+        music.render(.05f);
+        check(wind.playing() && started == 7 && music.render(.1f) > .5f, "and starts again");
+        speaker(silent, "other.wav", true).playOnStart = false;
+        music.changeScene(next, silent);
+        music.update(silent);
+        check(music.render(.1f) == 0, "Another scene without this music ends it");
+        setTraceSink({});
+    }
 
     audio.play("tone.wav", .5f);
     check(near(audio.render(.1f), .25f, .03f), "Play a sound once");

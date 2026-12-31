@@ -111,6 +111,7 @@ file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS
     ${PROJECT_SOURCE_DIR}/engine/src/tools/*.cpp)
 foreach(name IN ITEMS core/Core core/File core/Input core/Trace scene/Scene
                       scene/Physics scene/Portal scene/CollisionMesh scene/Shapes scene/Navigation
+                      scene/SpriteShadows
                       script/ScriptHost script/ScriptSchema script/GameProcess
                       net/Lockstep game/SpriteAnimation)
     list(APPEND CORE_SOURCES ${PROJECT_SOURCE_DIR}/engine/src/${name}.cpp)

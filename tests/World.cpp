@@ -3,6 +3,7 @@
 #include "Check.hpp"
 
 #include "scene/Shapes.hpp"
+#include "scene/SpriteShadows.hpp"
 
 #include <vke/Assets.hpp>
 #include <vke/File.hpp>
@@ -114,7 +115,126 @@ struct Quitter : Script {
     void onTeleport(Entity&, Entity&) override { quit(); }
 };
 
+// Writes down which hooks ran, and how much time passed for it.
+struct Diary : Script {
+    std::string hooks;
+    float time = 0;
+    bool own = false, once = false;
+    void note(const char* hook) {
+        hooks += hook;
+        if (once) entity().setActive(false);
+    }
+    void onStart() override { note("s"); }
+    void onFixedUpdate(float) override { note("f"); }
+    void onUpdate(float dt) override { note("u"), time += dt; }
+    void onTriggerEnter(Entity&) override { note("+"); }
+    void onTriggerExit(Entity&) override { note("-"); }
+    bool realTime() const override { return own; }
+};
+Diary& diary(World& w, Entity& e) {
+    static const ScriptClassDesc desc{"Diary", nullptr, nullptr, nullptr, 0, __FILE__, __LINE__};
+    auto* scripts = e.has<ScriptComponent>() ? e.get<ScriptComponent>() : &e.add<ScriptComponent>();
+    ScriptSlot& slot = scripts->slots.emplace_back();
+    slot.type = "Diary";
+    slot.instance = std::unique_ptr<Script, ScriptDeleter>(new Diary);
+    slot.desc = &desc;
+    slot.instance->_bind(nullptr, &w.scene, &e);
+    return static_cast<Diary&>(*slot.instance);
+}
+
+// Entity::setActive for everything that needs no renderer.
+void switchedOff() {
+    World w;
+    ScriptHost scripts;
+    w.physics.gravity = vec3(0);
+    auto& room = w.scene.createEntity("Room");
+    auto& lamp = w.scene.createEntity("Lamp");
+    lamp.add<LightComponent>();
+    lamp.add<CameraComponent>();
+    auto& spare = w.scene.createEntity("Spare lamp");
+    spare.add<LightComponent>();
+    spare.setActive(false);
+    auto& wall = w.block("Wall", {3, 0, 0}, {1, 4, 4});
+    auto& zone = w.block("Zone", {0, 0, 0}, vec3(1));
+    zone.get<ColliderComponent>()->trigger = true;
+    for (Entity* e : {&lamp, &spare, &wall, &zone}) w.scene.setParent(*e, &room);
+    auto& visitor = w.block("Visitor", {0, 0, 0}, vec3(.5f));
+    visitor.add<RigidBodyComponent>();
+    Diary &shining = diary(w, lamp), &waiting = diary(w, spare), &inside = diary(w, zone), &guest = diary(w, visitor);
+    const auto lights = [&](bool all) {
+        int count = 0;
+        const auto add = [&](Entity&, LightComponent&) { ++count; };
+        if (all) w.scene.forAll<LightComponent>(add);
+        else w.scene.forEach<LightComponent>(add);
+        return count;
+    };
+    const auto frame = [&] {
+        scripts.fixedUpdate(w.scene, step);
+        w.physics.step(w.scene, step);
+        for (const auto& event : w.physics.events())
+            for (const bool swapped : {false, true})
+                scripts.contact(*w.scene.findByUuid(swapped ? event.b : event.a), *w.scene.findByUuid(swapped ? event.a : event.b),
+                                event.type, event.normal, event.speed);
+        scripts.update(w.scene, step, step, false);
+    };
+    const auto blocked = [&] { return Physics::raycast(w.scene, vec3(0, 0, 0), {1, 0, 0}, 9, &visitor).entity == &wall; };
+    scripts.start(w.scene);
+    frame();
+    check(shining.hooks == "sfu" && waiting.hooks.empty(), "onStart waits until its entity is switched on");
+    check(lights(false) == 1 && lights(true) == 2 && w.scene.primaryCamera() == &lamp && blocked(), "What is on");
+    check(inside.hooks == "sf+u" && guest.hooks == "sf+u", "Touching at the start");
+
+    room.setActive(false);
+    check(!lamp.active() && lamp.activeSelf() && !spare.activeSelf() && lights(false) == 0 && !w.scene.primaryCamera() && !blocked(),
+          "A parent switches off what is below it");
+    check(w.scene.findByName("Lamp") == &lamp && lights(true) == 2, "but it can still be found");
+    rb(visitor).velocity.x = 6;
+    frame();
+    check(inside.hooks == "sf+u-" && guest.hooks == "sf+uf-u", "Both sides learn that they no longer touch");
+    for (int i = 0; i < 90; ++i) frame();
+    check(visitor.transform().position.x > 8 && shining.hooks == "sfu" && inside.hooks == "sf+u-", "and then nothing happens in there");
+
+    room.setActive(true);
+    check(lamp.active() && !spare.active() && lights(false) == 1 && blocked(), "Switched on again, each has its own setting");
+    frame();
+    check(shining.hooks == "sfufu" && waiting.hooks.empty(), "Scripts go on without another onStart");
+    spare.setActive(true);
+    frame();
+    check(waiting.hooks == "sfu", "The first time on is the start");
+
+    auto& cellar = w.scene.createEntity("Cellar");
+    cellar.setActive(false);
+    check(w.scene.setParent(lamp, &cellar) && !lamp.active() && w.scene.setParent(lamp, nullptr) && lamp.active(), "The new parent counts");
+
+    // A script that switches its entity off ends the turn of those after it.
+    auto& bomb = w.scene.createEntity("Bomb");
+    diary(w, bomb).once = true;
+    diary(w, bomb);
+    auto& slots = bomb.get<ScriptComponent>()->slots;
+    frame();
+    check(static_cast<Diary&>(*slots[0].instance).hooks == "s" && static_cast<Diary&>(*slots[1].instance).hooks.empty(), "At once");
+}
+
+// Pause and time scale, as ScriptHost sees them.
+void ownTime() {
+    World w;
+    ScriptHost scripts;
+    Diary &game = diary(w, w.scene.createEntity("Game")), &menu = diary(w, w.scene.createEntity("Menu"));
+    menu.own = true;
+    scripts.start(w.scene);
+    scripts.update(w.scene, .25f, .5f, false);
+    check(game.time == .25f && menu.time == .5f, "Slow motion, and a script in real time");
+    Diary& late = diary(w, w.scene.createEntity("Late"));
+    scripts.update(w.scene, 0, .5f, true);
+    check(game.hooks == "su" && menu.hooks == "suu" && menu.time == 1, "Only scripts in real time go on in a pause");
+    check(late.hooks.empty(), "What was added in the pause starts after it");
+    scripts.update(w.scene, .5f, .5f, false);
+    check(game.time == .75f && late.hooks == "su", "The rest goes on where it was");
+}
+
 void callbacks() {
+    switchedOff();
+    ownTime();
     {
         // A body moved by a callback, after the step and before it is shown.
         World w;
@@ -335,7 +455,106 @@ void meshes() {
     check(loadCollisionMesh(fs::path(VKE_TEST_MODEL), error) == knight, "once");
 }
 
+// ------------------------------------------------------------ shadows in 2D
+
+bool dark(const std::vector<vec3>& shadows, const glm::vec2& at) {
+    for (size_t i = 0; i < shadows.size(); i += 3) {
+        const glm::mat3 corners(shadows[i], shadows[i + 1], shadows[i + 2]);
+        if (std::abs(glm::determinant(corners)) < 1e-12f) continue;
+        const vec3 parts = glm::inverse(corners) * vec3(at, 1);
+        if (std::min({parts.x, parts.y, parts.z}) >= 0) return true;
+    }
+    return false;
+}
+
+void darkness() {
+    using glm::vec2;
+    World w;
+    w.scene.is2D = true;
+    auto& garden = w.scene.createEntity("Garden");
+    auto& map = garden.add<TilemapComponent>();
+    map.rows = {"..........", "...####...", ".........."};
+    map.legend["#"].solid = true;
+    garden.transform().position = {-5, 3, 0}; // the hedge from -2.5 to 1.5, at a height of 1.5 to 2.5
+    const auto from = [&](vec2 light) { return spriteShadows(w.scene, light, 20); };
+    auto shadow = from({0, 0});
+    check(!dark(shadow, {0, 1.4f}) && !dark(shadow, {0, 2}) && !dark(shadow, {-2.4f, 1.6f}), "Light reaches the hedge and lights it");
+    check(dark(shadow, {0, 2.6f}) && dark(shadow, {0, 15}) && dark(shadow, {-5, 9}), "Behind it, it is dark without an end");
+    check(!dark(shadow, {4, 3}) && !dark(shadow, {-6, 3}), "Beside it, it is not");
+    shadow = from({6, 0});
+    check(!dark(shadow, {4, 3}) && dark(shadow, {-5, 4}) && !dark(shadow, {0, 6}), "The shadow moves with the light");
+    shadow = from({0, 2});
+    check(!dark(shadow, {.4f, 2.7f}) && dark(shadow, {-4, 2.9f}), "A light in a tile shines out of it");
+    map.legend["#"].castShadows = false;
+    check(from({0, 0}).empty(), "Water is solid and casts no shadow");
+    map.legend["#"].castShadows = true;
+    garden.setActive(false);
+    check(from({0, 0}).empty(), "Nor does what is switched off");
+
+    auto& pillar = w.scene.createEntity("Pillar");
+    pillar.transform().position = {4, 0, 0};
+    pillar.transform().scale = {2, 2, 1};
+    auto& sprite = pillar.add<SpriteComponent>();
+    check(from({0, 0}).empty(), "Sprites cast shadows only when asked");
+    sprite.castShadows = true;
+    check(dark(from({0, 0}), {9, 2.8f}) && !dark(from({0, 0}), {4, .9f}), "The rectangle of a sprite");
+    pillar.add<ColliderComponent>().shape = ColliderComponent::Shape::Sphere;
+    check(!dark(from({0, 0}), {9, 2.8f}) && dark(from({0, 0}), {9, 2}), "or its round collider");
+    check(from({4.3f, .2f}).empty(), "What holds the light is not in its way");
+    sprite.castShadows = false;
+
+    // Any maze, turned and scaled, against walking along each ray.
+    garden.setActive(true);
+    std::mt19937 dice(5);
+    std::uniform_real_distribution<float> part(0, 1);
+    int differences = 0, darker = 0, compared = 0;
+    for (int round = 0; round < 12; ++round) {
+        map.rows.assign(12, std::string(16, '.'));
+        for (auto& row : map.rows)
+            for (char& c : row) c = part(dice) < .22f ? '#' : '.';
+        map.tileSize = .5f + part(dice);
+        garden.transform().rotation.z = round % 3 ? part(dice) * 360 : 0;
+        garden.transform().scale = {.7f + part(dice), round % 4 ? .7f + part(dice) : -1.f, 1};
+        const glm::mat4 pose = garden.worldMatrix(true), toMap = glm::inverse(pose);
+        const auto cell = [&](const vec2& p) {
+            const vec2 at = vec2(toMap * glm::vec4(p, 0, 1)) / map.tileSize + .5f;
+            return glm::ivec2(glm::floor(vec2(at.x, 1 - at.y)));
+        };
+        const auto place = [&] {
+            return vec2(pose * glm::vec4((part(dice) * 18 - 1.5f) * map.tileSize, (1.5f - part(dice) * 14) * map.tileSize, 0, 1));
+        };
+        const vec2 light = place();
+        const glm::ivec2 own = cell(light);
+        const auto solid = [&](const vec2& p) {
+            const glm::ivec2 c = cell(p);
+            return c != own && c.y >= 0 && c.y < 12 && c.x >= 0 && c.x < 16 && map.rows[size_t(c.y)][size_t(c.x)] == '#';
+        };
+        const auto shadows = spriteShadows(w.scene, light, 100);
+        for (int i = 0; i < 400; ++i) {
+            const vec2 p = place(), way = p - light;
+            // Rays that only just touch a corner may go either way.
+            const vec2 side = glm::normalize(vec2(-way.y, way.x)) * .01f;
+            int result[3] = {};
+            for (int k = 0; k < 3; ++k) {
+                bool in = false;
+                for (int n = 0; n <= 4000 && !result[k]; ++n) {
+                    const bool now = solid(light + (way + side * float(k - 1)) * (float(n) / 4000));
+                    result[k] = in && !now;
+                    in = now;
+                }
+            }
+            if (result[0] != result[1] || result[1] != result[2] || solid(p + side) != solid(p - side)) continue;
+            ++compared;
+            darker += result[1];
+            differences += dark(shadows, p) != bool(result[1]);
+        }
+    }
+    check(compared > 3000 && darker > 500 && darker < compared - 500, "Enough of both");
+    if (differences > compared / 500) std::cerr << "FAILED: " << differences << " of " << compared << " places have the wrong light\n", ++failures;
+}
+
 void shapesSuite() {
+    darkness();
     distances();
     meshes();
 }
@@ -868,7 +1087,8 @@ void questions() {
     camera.transform().rotation.y = 180;
     answer = ask(w.scene, {{"ask", "visible"}});
     check(answer["visible"].size() <= 1, "Nothing behind it");
-    for (const auto& bad : {json{{"ask", "size"}, {"entity", "Nobody"}}, json{{"ask", "smell"}}}) {
+    w.scene.findByName("Ball")->setActive(false);
+    for (const auto& bad : {json{{"ask", "size"}, {"entity", "Nobody"}}, json{{"ask", "size"}, {"entity", "Ball"}}, json{{"ask", "smell"}}}) {
         bool refused = false;
         try { ask(w.scene, bad); } catch (const std::runtime_error&) { refused = true; }
         check(refused, "Refuse what has no answer");
@@ -953,6 +1173,53 @@ void levels() {
         walker(w, {-5, 1, 0}).name = "Player";
         check(problems(w) == "unreachable:Level", "Ground behind a wall of a level mesh");
         check(problems(w, {{"jump", 1.6f}}).empty(), "unless the player jumps over it");
+    }
+    {
+        // A yard behind a gate, a tower with a lift, and a ledge without any way.
+        World w;
+        drawn(w, "Ground", {0, -.5f, 0}, {30, 1, 30});
+        drawn(w, "Left wall", {-8, 1.5f, -5}, {14, 3, .5f});
+        drawn(w, "Right wall", {8, 1.5f, -5}, {14, 3, .5f});
+        auto& gate = drawn(w, "Gate", {0, 1.5f, -5}, {2, 3, .3f});
+        drawn(w, "Tower", {10, 3, 10}, {4, 6, 4});
+        auto& lift = drawn(w, "Lift", {6.6f, .1f, 10}, {2.4f, .2f, 2.4f});
+        lift.add<RigidBodyComponent>().kinematic = true;
+        walker(w, {0, 1, 5}).name = "Player";
+        const auto trigger = [&](const char* name, vec3 at) { w.block(name, at, vec3(1)).get<ColliderComponent>()->trigger = true; };
+        trigger("Exit", {0, 1, -12});
+        trigger("Bell", {10, 6.8f, 10});
+        check(problems(w) == "unreachable:Exit unreachable:Bell", "Nobody knows of the gate and the lift");
+        gate.add<LevelHintComponent>().opens = true;
+        check(problems(w) == "unreachable:Bell", "A gate that opens leads to the exit");
+        auto& hint = lift.add<LevelHintComponent>();
+        hint.travel = {0, 5.8f, 0};
+        const json fine = ask(w.scene, {{"ask", "level"}});
+        check(fine["ok"] == true && fine["assumed"]["open"] == json::array({"Gate"}) && fine["assumed"]["lifts"] == json::array({"Lift"}),
+              "and a lift to the bell");
+        trigger("Star", {-12, 9, 12});
+        check(problems(w) == "unreachable:Star", "What has nothing to do with them is still reported");
+        w.scene.destroyEntity(w.scene.findByName("Star")->id());
+        hint.travel = {0, 2.5f, 0};
+        check(problems(w) == "lift:Lift unreachable:Bell", "A lift that stops in the air");
+        hint.travel = {-3, 0, 0}; // the parent is turned: a way up of its own
+        auto& base = w.scene.createEntity("Base");
+        base.transform().rotation.z = -90;
+        base.transform().scale = vec3(2);
+        w.scene.setParent(lift, &base);
+        check(problems(w).empty(), "The way is relative to the parent");
+        // A ferry over a gap, for somebody who does not jump.
+        World sea;
+        drawn(sea, "South", {0, -.5f, 10}, {10, 1, 8});
+        drawn(sea, "North", {0, -.5f, -10}, {10, 1, 8});
+        auto& ferry = drawn(sea, "Ferry", {0, -.1f, 4.4f}, {2.5f, .2f, 2.5f});
+        ferry.add<RigidBodyComponent>().kinematic = true;
+        walker(sea, {0, 1, 10}).name = "Player";
+        const json walks = {{"jump", 0}};
+        check(problems(sea, walks).find("North") != std::string::npos, "The other shore");
+        ferry.add<LevelHintComponent>().travel = {0, 0, -8.8f};
+        check(problems(sea, walks).empty(), "A ferry over there");
+        sea.scene.createEntity("Arch").add<LevelHintComponent>().opens = true;
+        check(problems(sea, walks) == "hint:Arch", "A hint that does nothing is reported");
     }
     for (const std::string name : {"firstperson", "portal", "basic3d", "multiplayer"}) {
         World w;

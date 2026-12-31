@@ -8,6 +8,7 @@
     "look_x": {"positive": ["RightStickRight"], "negative": ["RightStickLeft"]},
     "look_y": {"positive": ["RightStickUp"], "negative": ["RightStickDown"]},
     "sprint": ["LeftShift", "PadX"],
-    "jump": ["Space", "PadA"]
+    "jump": ["Space", "PadA"],
+    "pause": ["P", "Escape", "PadStart"]
   }
 }

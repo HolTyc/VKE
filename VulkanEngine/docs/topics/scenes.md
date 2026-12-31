@@ -12,6 +12,7 @@ A scene is `scenes/*.scene`, JSON with `version` 2 and a list of `entities`. Fie
 
 - `id` is 16 hex digits, unique in the file, and never changes. Leave it out with `create` to get a new one.
 - `parent` holds the id of another entity. `transform` is relative to the parent.
+- `"active": false` switches an entity off with everything below it, until a script switches it on. See the topic pause.
 - A reference to an entity is `{"entity": "000000000000a102"}`.
 - Y is up, forward is -Z, angles are degrees. 2D scenes use X and Y, `layer` decides what is in front.
 - The first camera with `"primary": true` is the one shown. In 2D `orthoSize` is half the height of the view.

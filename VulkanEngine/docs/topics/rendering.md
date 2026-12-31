@@ -57,5 +57,13 @@ They are emitted while the game plays, and `layer` matters in 2D only.
 
 What is out of view is skipped. Copies of a mesh that differ only in pose and
 tint are drawn together, so build levels from repeated pieces. `renderer().stats()`
-has the `objects` and `draws` of the last frame. For measuring, `VKE_VSYNC=0`
-stops waiting for the screen.
+has the `objects`, `draws` and `triangles` of the last frame.
+
+```sh
+vke bench --scene scenes/level1.scene --at 5      # 300 frames from there, at 1920x1080, without a window
+vke bench --input run.json --at 8 --frames 600 --width 1280 --height 720
+```
+
+It plays on and draws every frame, but writes no pictures. `update` is the time of scripts and physics, `draw` that of the processor for
+drawing, and `gpu` that of the graphics card. `frame` is the slower of the two processors, since they work at the same
+time. Look at `p99` as well as the median, and compare only numbers from the same `device`. 60 fps are 16.7 ms.

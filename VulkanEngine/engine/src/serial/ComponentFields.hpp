@@ -45,14 +45,16 @@ void components(Visit visit) {
     visit.template operator()<CameraFollowComponent>("follow", "Camera Follow", "Track an entity within world limits.");
     visit.template operator()<ParticleEmitterComponent>("particles", "Particles", "Emit small moving particles.");
     visit.template operator()<CameraComponent>("camera", "Camera", "The view the player sees.");
-    visit.template operator()<LightComponent>("light", "Light", "Illuminates surfaces in a 3D scene.");
+    visit.template operator()<LightComponent>("light", "Light", "Illuminates surfaces in 3D, sprites and tiles in 2D. A 2D scene with a light is dark where none shines.");
     visit.template operator()<MeshRendererComponent>("meshRenderer", "Mesh Renderer", "A primitive or static mesh.");
     visit.template operator()<SkinnedMeshRendererComponent>("skinnedMesh", "Animated Mesh", "A rigged GLB model.");
+    visit.template operator()<BoneAttachmentComponent>("attach", "Bone Attachment", "Fastens this entity to a bone of its parent, an animated model.");
     visit.template operator()<PortalComponent>("portal", "Portal", "An opening facing along the local +Z axis.");
     visit.template operator()<ColliderComponent>("collider", "Collider", "Collision or trigger volume.");
     visit.template operator()<RigidBodyComponent>("rigidBody", "Rigid Body", "Moves during fixed physics steps.");
     visit.template operator()<CharacterComponent>("character", "Character", "Lets a rigid body climb steps and slopes and ride platforms.");
     visit.template operator()<NavAgentComponent>("navAgent", "Nav Agent", "Walks through the level to a target.");
+    visit.template operator()<LevelHintComponent>("levelHint", "Level Hint", "What scripts do with this entity, for vke level. The game ignores it.");
     visit.template operator()<AudioSourceComponent>("audio", "Audio Source", "Plays a sound that can follow an entity. For a one-shot at a fixed world position use audio().playAt(clip, position).");
     visit.template operator()<NetworkComponent>("network", "Network", "Every player sees this entity. See vke docs multiplayer.");
 }
@@ -73,6 +75,10 @@ inline void each(SpriteComponent& c, auto visit) {
     visit(Field{"layer", "Layer", "Higher layers draw on top."}, c.layer);
     visit(Field{"texture", "Texture", "Image file, empty for a solid rectangle.",
                 {.widget = Widget::Custom, .asset = "image"}}, c.texturePath);
+    visit(Field{"lit", "Lit", "2D lights change its brightness. Turn off for things that glow.",
+                {.omitDefault = true}}, c.lit);
+    visit(Field{"castShadows", "Shadows", "Blocks 2D lights with its collider, or else its rectangle.",
+                {.omitDefault = true}}, c.castShadows);
 }
 
 inline void each(CameraComponent& c, auto visit) {
@@ -86,7 +92,8 @@ inline void each(CameraComponent& c, auto visit) {
 inline void each(LightComponent& c, auto visit) {
     using Type = LightComponent::Type;
     static constexpr const char* types[] = {"directional", "point", "spot"};
-    visit(Field{"type", "Type", "Light shape and falloff.", {.choices = types}}, c.type);
+    visit(Field{"type", "Type", "Light shape and falloff. In 2D a directional light shines evenly on everything and a spot light points along X.",
+                {.choices = types}}, c.type);
     visit(Field{"color", "Color", "RGB of the emitted light.", {"", 0, 1, .01f, Widget::Color}}, c.color);
     visit(Field{"intensity", "Intensity", "Light brightness.", {"", 0}}, c.intensity);
     visit(Field{"range", "Range", "Falloff radius.",
@@ -95,7 +102,7 @@ inline void each(LightComponent& c, auto visit) {
                 {.unit = "degrees", .min = 0, .max = 89.9f, .step = .5f, .visible = c.type == Type::Spot}}, c.innerAngle);
     visit(Field{"outerAngle", "Outer Angle", "Half-angle where light ends.",
                 {.unit = "degrees", .min = 0, .max = 89.9f, .step = .5f, .visible = c.type == Type::Spot}}, c.outerAngle);
-    visit(Field{"shadows", "Shadows", "Cast shadows. Works for the first directional light and up to four spot lights.",
+    visit(Field{"shadows", "Shadows", "Cast shadows. In 3D for the first directional light and up to four spot lights, in 2D for any point or spot light.",
                 {.omitDefault = true, .visible = c.type != Type::Point}}, c.shadows);
 }
 
@@ -140,6 +147,16 @@ inline void each(SkinnedMeshRendererComponent& c, auto visit) {
 
 inline void each(BoneOffset& c, auto visit) {
     visit(Field{"rotation", "Rotation", "Pitch, yaw and roll relative to the animated pose.", {"degrees", -unlimited, unlimited, .5f}}, c.rotation);
+}
+
+inline void each(BoneAttachmentComponent& c, auto visit) {
+    visit(Field{"bone", "Bone", "Bone of the parent's model, named as in the model. The transform is relative to it.",
+                {.widget = Widget::Custom}}, c.bone);
+}
+
+inline void each(LevelHintComponent& c, auto visit) {
+    visit(Field{"opens", "Opens", "A script takes it out of the way, such as a gate. Its colliders do not block the player."}, c.opens);
+    visit(Field{"travel", "Travel", "How far a script moves it from its place and back, such as a lift.", {"units"}}, c.travel);
 }
 
 inline void each(AnimationState& c, auto visit) {
@@ -217,6 +234,8 @@ inline void each(AudioSourceComponent& c, auto visit) {
     visit(Field{"spatial", "Spatial", "Quieter with distance from the camera."}, c.spatial);
     visit(Field{"range", "Range", "Distance at which the sound fades out.",
                 {.unit = "units", .min = .001f, .step = .1f, .visible = c.spatial}}, c.range);
+    visit(Field{"persistent", "Persistent", "Goes on while the game is paused, and in the next scene if that has a persistent source with the same clip.",
+                {.omitDefault = true}}, c.persistent);
 }
 
 inline void each(UIComponent& c, auto visit) {
@@ -271,13 +290,22 @@ inline void each(SpriteClip& c, auto visit) {
 inline void each(TilemapComponent& c, auto visit) {
     visit(Field{"tileSize", "Tile Size", "Side length of a tile.", {"units", .001f}}, c.tileSize);
     visit(Field{"layer", "Layer", "Higher layers draw on top."}, c.layer);
+    visit(Field{"lit", "Lit", "2D lights change its brightness.", {.omitDefault = true}}, c.lit);
     visit(Field{"rows", "Rows", "One string per row, top to bottom.", {.widget = Widget::Custom}}, c.rows);
     visit(Field{"legend", "Legend", "Map each tile symbol to a tile.", {.widget = Widget::Custom}}, c.legend);
 }
 
 inline void each(Tile& c, auto visit) {
-    visit(Field{"color", "Color", "Tile RGBA.", {"", 0, 1, .01f, Widget::Color}}, c.color);
+    visit(Field{"color", "Color", "Tile RGBA, multiplied with its picture.", {"", 0, 1, .01f, Widget::Color}}, c.color);
     visit(Field{"solid", "Solid", "Blocks rigid bodies."}, c.solid);
+    visit(Field{"castShadows", "Shadows", "A solid tile also blocks 2D lights. Turn off for water and pits.",
+                {.omitDefault = true}}, c.castShadows);
+    visit(Field{"texture", "Texture", "Sprite sheet with the tile's picture, empty for a plain color.",
+                {.asset = "image", .omitDefault = true}}, c.texturePath);
+    visit(Field{"columns", "Columns", "Columns in the sprite sheet.", {.min = 1, .max = 16384, .omitDefault = true}}, c.columns);
+    visit(Field{"rows", "Rows", "Rows in the sprite sheet.", {.min = 1, .max = 16384, .omitDefault = true}}, c.rows);
+    visit(Field{"frame", "Frame", "Picture in the sheet, from zero at the top left, right and then down.",
+                {.min = 0, .omitDefault = true}}, c.frame);
 }
 
 inline void each(CameraFollowComponent& c, auto visit) {

@@ -66,7 +66,7 @@ void EditorApp::onUpdate(float dt) {
             renderer().postProcessTime += dt;
         } else if (std::exchange(stepOnce_, false)) {
             constexpr float step = vke::GameRuntime::fixedStep;
-            advanceAnimations(step);
+            advanceAnimations(gameTime().of(step));
             runtime_.update(step);
             renderer().postProcessTime += step;
         }
@@ -422,7 +422,7 @@ vke::SceneSerializer EditorApp::serializer() {
 }
 
 std::string EditorApp::capture() {
-    scene().forEach<vke::ScriptComponent>([this](vke::Entity&, vke::ScriptComponent& sc) {
+    scene().forAll<vke::ScriptComponent>([this](vke::Entity&, vke::ScriptComponent& sc) {
         for (auto& slot : sc.slots) scripts_.captureProps(slot);
     });
     return serializer().serialize();
@@ -533,7 +533,7 @@ void EditorApp::offerRecovery() {
 
 bool EditorApp::hasPrefabs() {
     bool found = false;
-    scene().forEach<vke::PrefabLink>([&](vke::Entity&, vke::PrefabLink&) { found = true; });
+    scene().forAll<vke::PrefabLink>([&](vke::Entity&, vke::PrefabLink&) { found = true; });
     return found;
 }
 

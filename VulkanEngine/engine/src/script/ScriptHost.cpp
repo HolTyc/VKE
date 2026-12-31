@@ -355,7 +355,7 @@ bool ScriptHost::loadLibrary(const fs::path& path, std::string& log) {
 }
 
 void ScriptHost::unload(Scene& scene) {
-    scene.forEach<ScriptComponent>([](Entity&, ScriptComponent& sc) {
+    scene.forAll<ScriptComponent>([](Entity&, ScriptComponent& sc) {
         sc.host_ = nullptr;
         for (auto& slot : sc.slots)
             slot.destroyInstance(); // ScriptDeleter calls into the still-open library
@@ -366,7 +366,7 @@ void ScriptHost::unload(Scene& scene) {
 bool ScriptHost::swap(Scene& scene, std::string& log) {
     Library next;
     if (!openCopy(next, log)) return false;
-    scene.forEach<ScriptComponent>([this](Entity&, ScriptComponent& sc) {
+    scene.forAll<ScriptComponent>([this](Entity&, ScriptComponent& sc) {
         for (auto& slot : sc.slots) captureProps(slot);
     });
     unload(scene);
@@ -385,7 +385,7 @@ bool ScriptHost::reload(Scene& scene, std::string& log) {
 
 void ScriptHost::instantiate(Scene& scene) {
     scene_ = &scene;
-    scene.forEach<ScriptComponent>([this, &scene](Entity& e, ScriptComponent& sc) {
+    scene.forAll<ScriptComponent>([this, &scene](Entity& e, ScriptComponent& sc) {
         for (auto& slot : sc.slots)
             if (!slot.instance) instantiateSlot(e, slot);
     });
@@ -431,14 +431,18 @@ void ScriptSlot::destroyInstance() {
 void ScriptHost::start(Scene& scene) {
     scene_ = &scene;
     scene.forEach<ScriptComponent>([this](Entity& e, ScriptComponent& sc) {
-        for (size_t i = 0; i < sc.slots.size(); ++i) ready(e, sc, i);
+        for (size_t i = 0; i < sc.slots.size() && e.active(); ++i) ready(e, sc, i);
     });
 }
 
-bool ScriptHost::ready(Entity& entity, ScriptComponent& scripts, size_t slot) {
+bool ScriptHost::created(Entity& entity, ScriptComponent& scripts, size_t slot) {
     if (scripts.slots[slot].failed) return false;
     if (!scripts.slots[slot].instance) instantiateSlot(entity, scripts.slots[slot]);
-    if (!scripts.slots[slot].instance) return false;
+    return scripts.slots[slot].instance != nullptr;
+}
+
+bool ScriptHost::ready(Entity& entity, ScriptComponent& scripts, size_t slot) {
+    if (!created(entity, scripts, slot)) return false;
     if (!scripts.slots[slot].started) {
         scripts.slots[slot].started = true;
         call(entity, scripts, slot, "onStart", [](Script& s) { s.onStart(); });
@@ -448,15 +452,21 @@ bool ScriptHost::ready(Entity& entity, ScriptComponent& scripts, size_t slot) {
 
 void ScriptHost::fixedUpdate(Scene& scene, float dt) {
     scene.forEach<ScriptComponent>([this, dt](Entity& e, ScriptComponent& sc) {
-        for (size_t i = 0; i < sc.slots.size(); ++i)
-            if (ready(e, sc, i)) call(e, sc, i, "onFixedUpdate", [dt](Script& s) { s.onFixedUpdate(dt); });
+        for (size_t i = 0; i < sc.slots.size() && e.active(); ++i) // any hook may switch its entity off
+            if (ready(e, sc, i) && e.active()) call(e, sc, i, "onFixedUpdate", [dt](Script& s) { s.onFixedUpdate(dt); });
     });
 }
 
-void ScriptHost::update(Scene& scene, float dt) {
-    scene.forEach<ScriptComponent>([this, dt](Entity& e, ScriptComponent& sc) {
-        for (size_t i = 0; i < sc.slots.size(); ++i)
-            if (ready(e, sc, i)) call(e, sc, i, "onUpdate", [dt](Script& s) { s.onUpdate(dt); });
+void ScriptHost::update(Scene& scene, float dt, float real, bool paused) {
+    scene.forEach<ScriptComponent>([&](Entity& e, ScriptComponent& sc) {
+        for (size_t i = 0; i < sc.slots.size() && e.active(); ++i) {
+            if (!created(e, sc, i)) continue;
+            bool goesOn = false;
+            call(e, sc, i, "realTime", [&goesOn](Script& s) { goesOn = s.realTime(); });
+            if ((paused && !goesOn) || !ready(e, sc, i) || !e.active()) continue;
+            const float passed = goesOn ? real : dt;
+            call(e, sc, i, "onUpdate", [passed](Script& s) { s.onUpdate(passed); });
+        }
     });
 }
 

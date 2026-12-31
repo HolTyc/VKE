@@ -74,7 +74,9 @@ mr.material.shader    = "basic";  // any name registered via registerShader
 
 scene().destroyEntity(id);        // call renderer().waitIdle() first if the entity owned a mesh
 e.get<T>() / e.has<T>() / e.remove<T>();   // component access; get returns T* or nullptr
-scene().forEach<T>([](vke::Entity& e, T& c){ ... });   // iterate all entities with component T
+scene().forEach<T>([](vke::Entity& e, T& c){ ... });   // entities with component T that are switched on
+scene().forAll<T>([](vke::Entity& e, T& c){ ... });    // and those that are not, too
+e.setActive(false);               // not drawn, lit, heard, touched or updated, nor what is below it
 ```
 
 The built-in components (`Components.hpp`):
@@ -88,7 +90,8 @@ The built-in components (`Components.hpp`):
   `Spot` (position + direction + `range`, cone via `innerAngle`/`outerAngle`
   degrees — e.g. a flashlight), with `color` and `intensity`. Each object is
   lit by the 8 lights that matter most to it. `shadows` turns on shadow maps for
-  the first directional and the four nearest spot lights.
+  the first directional and the four nearest spot lights. 2D scenes follow
+  [other rules](topics/lights.md).
 - `SkinnedMeshRendererComponent` — rigged glTF model + animation playback
   (below). Not replicated by NetworkComponent. Scenes store `modelPath` and the
   clip's name.

@@ -92,11 +92,21 @@ VKE_TEST(Collected, players = 2) {
         press("collect");
         press("robot");
         press("ask"); // the door opens before anyone sees it
+        run(.1f);
+        press("hide"); // and is switched off
     }
-    run(2);
+    run(2 - time());
     expect(count(scene(), "Gem") == (player() ? 2 : 1), "not connected yet");
     if (player() == 1) network().join("192.168.1.20");
     run(3);
+    expect(!entity("Door").active(), "what was switched off is off for those who join later");
+    if (player() == 0) press("hide");
+    press("behead");
+    run(1);
+    expect(entity("Door").active(), "and on again for everyone");
+    int heads = 0;
+    for (auto& e : scene().entities()) heads += e->name == "Head" && e->active();
+    expect(heads == 0, "a part of a prefab");
     expect(count(scene(), "Gem") == 1, "what is gone is gone for those who join later");
     expect(value<bool>(entity("Door"), "open"), "and what has changed has changed");
     if (player() == 1) press("robot");

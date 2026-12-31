@@ -22,12 +22,13 @@ namespace {
 constexpr auto usage = R"(vke [--project DIR] COMMAND [--json]
   new DIR [--template NAME | --2d]       scaffold a game (default pickup, --2d for empty 2D)
   check | build                           validate or compile project code
-  schema [COMPONENT|SCRIPT|timeline] | docs [TOPIC]
+  schema [COMPONENT|SCRIPT|entity|timeline] | docs [TOPIC]
   scene list | get [NAME|ID ...] | edit JSON   [--scene scenes/main.scene]
   shot [--at SEC] [--width N --height N] [--entity NAME] [--view front|side|top|all] [--cut off|N] [--ids] [--out FILE.png]
   ask distance A B | size A | below A|X,Y,Z | visible [A|X,Y,Z]   [--at SEC]
   level [--player NAME] [--speed N] [--jump HEIGHT] [--at SEC]    find mistakes in a 3D level
   play [--input TIMELINE.json] [--duration SEC] [--seed N] [--debug]
+  bench [--at SEC] [--frames N] [--width N --height N] [--input TIMELINE.json]   how fast a scene runs
   test [NAME] [--timeout SEC]             run native C++ playtests
   task begin TITLE [--copy] | end | list | undo [ID]
   note TEXT [--entity ID | --position '[x,y,z]'] | note remove ID
@@ -179,6 +180,8 @@ json run(const Options& op, const fs::path& dir) {
                     }}}}
             }}};
         }
+        if (sub == "entity") return {{"name", sub}, {"schema", {{"description", "What every entity has beside its components."},
+                                                                  {"fields", vke::entitySchema()}}}};
         const auto& components = vke::componentSchema();
         if (components.contains(sub)) return {{"name", sub}, {"schema", components.at(sub)}};
         auto scripts = json::object();
@@ -187,11 +190,11 @@ json run(const Options& op, const fs::path& dir) {
             if (!result.at("ok")) return result;
             scripts = result.at("scripts");
         }
-        if (sub.empty()) return {{"components", components}, {"scripts", scripts}};
+        if (sub.empty()) return {{"entity", vke::entitySchema()}, {"components", components}, {"scripts", scripts}};
         if (scripts.contains(sub)) return {{"name", sub}, {"schema", scripts.at(sub)}};
         throw Usage("Unknown component or script " + sub);
     }
-    const std::set<std::string> operations{"ask","level","check","build","test","play","shot","status","lock","unlock",
+    const std::set<std::string> operations{"ask","level","check","build","test","play","shot","bench","status","lock","unlock",
                                            "note","art","scene","task","package"};
     if (!operations.contains(command)) throw Usage("Unknown command " + command + ". Run vke --help");
     if (!project) throw std::runtime_error("Cannot find project.json in " + root.string() + ". Use --project DIR");
@@ -291,7 +294,11 @@ json run(const Options& op, const fs::path& dir) {
         if (op.flags.contains("loss")) options["loss"] = op.number("loss", 0, 100);
         return test(root, sub, options, seconds);
     }
-    op.require(1, 1, {"input","scene","entity","debug","seed","timeout","duration","at","out","view","cut","ids","width","height"});
+    if (command == "bench") {
+        op.require(1, 1, {"input","scene","seed","timeout","at","frames","width","height"});
+        options["width"] = 1920, options["height"] = 1080;
+        if (op.flags.contains("frames")) options["frames"] = int(op.number("frames", 1, 36000));
+    } else op.require(1, 1, {"input","scene","entity","debug","seed","timeout","duration","at","out","view","cut","ids","width","height"});
     if (op.flags.contains("input")) {
         auto timeline = read(dir / op.get("input"));
         if (timeline.is_array()) options["events"] = timeline;
@@ -319,7 +326,7 @@ json run(const Options& op, const fs::path& dir) {
     auto compiled = build(root, false, seconds);
     if (!compiled.at("ok")) return compiled;
     if (compiled.contains("library")) options["library"] = compiled.at("library");
-    auto result = vke::runGame(root, options, seconds);
+    auto result = vke::runGame(root, options, command == "bench" && !op.flags.contains("timeout") ? 120. : seconds);
     for (const auto& d : compiled["diagnostics"]) result["diagnostics"].push_back(d);
     // Whoever asks for a picture does not want every entity in numbers.
     if (command == "shot") result.erase("entities"), result.erase("events");
@@ -367,6 +374,21 @@ std::string plain(const json& result) {
         for (const auto& file : task.at("files"))
             if (++shown <= 20) text << "  " << file.get<std::string>() << "\n";
         if (shown > 20) text << "  and " << shown - 20 << " more, see --json\n";
+    }
+    if (result.contains("milliseconds")) {
+        char line[160];
+        std::snprintf(line, sizeof line, "%s, %dx%d, %s, %d frames from %.1f s\n", result.at("device").get<std::string>().c_str(),
+                      result.at("width").get<int>(), result.at("height").get<int>(), result.at("scene").get<std::string>().c_str(),
+                      result.at("frames").get<int>(), result.at("from").get<double>());
+        text << line << "ms        median     99%   worst\n";
+        for (const char* part : {"frame", "update", "draw", "gpu"}) {
+            const auto& t = result.at("milliseconds").at(part);
+            if (t.is_null()) continue;
+            std::snprintf(line, sizeof line, "%-8s %7.2f %7.2f %7.2f\n", part, t.at("median").get<double>(), t.at("p99").get<double>(), t.at("worst").get<double>());
+            text << line;
+        }
+        text << result.at("fps") << " fps. At most " << result.at("objects") << " objects in " << result.at("draws") << " draws, "
+             << result.at("triangles") << " triangles\n";
     }
     if (result.contains("ticks") && result.contains("entities"))
         text << result.at("ticks") << " ticks, " << result.at("entities").size() << " entities, "

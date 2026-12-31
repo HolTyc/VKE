@@ -351,6 +351,7 @@ void EditorGUI::drawInspector(Application& app) {
     std::snprintf(nameBuf, sizeof(nameBuf), "%s", entity->name.c_str());
     if (ImGui::InputText("Name", nameBuf, sizeof(nameBuf)))
         entity->name = nameBuf;
+    if (bool on = entity->activeSelf(); ImGui::Checkbox("Active", &on)) entity->setActive(on);
 
     // ---- Transform -------------------------------------------------------
     if (ImGui::CollapsingHeader("Transform", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -406,13 +407,26 @@ bool EditorGUI::drawComponentFields(Application& app, Entity& target, float labe
         return picked;
     };
     const bool flat = app.scene().is2D;
+    // Options of 2D lights are of no use before there is one.
+    auto lights = [&] {
+        bool any = false;
+        app.scene().forAll<LightComponent>([&](Entity&, LightComponent&) { any = true; });
+        return any;
+    };
     // The field table also drives file conversion and validation. Only
     // controls needing other engine objects are implemented below by hand.
     auto ordinary = [&]<class C>(C& c) {
         fields::each(c, [&]<class T>(const fields::Field& f, T& value) {
             using fields::Widget;
-            if (f.widget == Widget::Custom || !f.visible) return;
             const std::string_view key = f.key;
+            bool visible = f.visible;
+            if constexpr (std::is_same_v<C, LightComponent>)
+                if (flat && key == "shadows") visible = c.type != LightComponent::Type::Directional;
+            if constexpr (std::is_same_v<C, SpriteComponent>)
+                if (key == "lit" || key == "castShadows") visible = lights();
+            if constexpr (std::is_same_v<C, TilemapComponent>)
+                if (key == "lit") visible = lights();
+            if (f.widget == Widget::Custom || !visible) return;
             if constexpr (std::is_same_v<C, CameraComponent>)
                 if (flat != (key == "orthoSize")) return;
             if constexpr (std::is_same_v<C, RigidBodyComponent>)
@@ -615,6 +629,16 @@ bool EditorGUI::drawComponentFields(Application& app, Entity& target, float labe
                         ImGui::TreePop();
                     }
                     materialFields(smr->material);
+                } else if constexpr (std::is_same_v<C, BoneAttachmentComponent>) {
+                    const auto* rig = entity->parent() ? entity->parent()->get<SkinnedMeshRendererComponent>() : nullptr;
+                    if (ImGui::BeginCombo(field("Bone"), c->bone.empty() ? "None" : c->bone.c_str())) {
+                        for (const auto& name : rig && rig->model ? rig->model->jointNames() : std::vector<std::string>{})
+                            if (!name.empty() && ImGui::Selectable(name.c_str(), name == c->bone)) c->bone = name, changed = true;
+                        ImGui::EndCombo();
+                    }
+                    if (!rig) ImGui::TextDisabled("Make this a child of an animated model.");
+                    else if (rig->model && !c->bone.empty() && rig->model->jointIndex(c->bone) < 0) ImGui::TextDisabled("Missing bone");
+                    else ImGui::TextDisabled("The transform is relative to the bone.");
                 } else if constexpr (std::is_same_v<C, PortalComponent>) {
                     auto* p = c;
                     EntityRef target(p->target);
@@ -638,14 +662,15 @@ bool EditorGUI::drawComponentFields(Application& app, Entity& target, float labe
                         if (ImGui::Checkbox(field("Primary"), &c->primary)) {
                             changed = true;
                             if (scriptHost_ && c->primary)
-                                app.scene().forEach<CameraComponent>([&](Entity&, CameraComponent& other) {
+                                app.scene().forAll<CameraComponent>([&](Entity&, CameraComponent& other) {
                                     other.primary = &other == c;
                                 });
                         }
                     } else if constexpr (std::is_same_v<C, LightComponent>) {
                         if (c->type == LightComponent::Type::Spot && c->outerAngle < c->innerAngle)
                             ImGui::TextDisabled("Outer angle must cover the inner angle.");
-                        if (c->type != LightComponent::Type::Point) ImGui::TextDisabled("Direction follows rotation.");
+                        if (flat && c->type == LightComponent::Type::Directional) ImGui::TextDisabled("Shines evenly on the whole scene.");
+                        else if (c->type != LightComponent::Type::Point) ImGui::TextDisabled("Direction follows rotation.");
                     } else if constexpr (std::is_same_v<C, SpriteComponent> || std::is_same_v<C, UIComponent>) {
                         if constexpr (std::is_same_v<C, UIComponent>) {
                             if (c->kind == "image") changed |= textureField(c->texturePath, c->texture, true);
@@ -653,7 +678,20 @@ bool EditorGUI::drawComponentFields(Application& app, Entity& target, float labe
                     } else if constexpr (std::is_same_v<C, SpriteAnimationComponent>) {
                         changed |= drawAnimationInspector(*c);
                     } else if constexpr (std::is_same_v<C, TilemapComponent>) {
-                        changed |= drawTilemapInspector(*c);
+                        TilePictures pictures;
+                        pictures.preview = preview;
+                        pictures.choose = [&](Tile& tile) {
+                            if (!assetField("Picture", AssetKind::Image, tile.texture != nullptr, tile.texturePath)) return false;
+                            renderer_.waitIdle();
+                            tile.texture.reset();
+                            try {
+                                if (!tile.texturePath.empty()) tile.texture = renderer_.loadTexture(tile.texturePath);
+                            } catch (const std::exception& ex) {
+                                std::fprintf(stderr, "[vke] %s\n", ex.what());
+                            }
+                            return true;
+                        };
+                        changed |= drawTilemapInspector(*c, pictures);
                     }
                 }
             }
@@ -766,14 +804,23 @@ bool EditorGUI::drawComponentFields(Application& app, Entity& target, float labe
                 changed = true;
                 entity->add<SkinnedMeshRendererComponent>().material.shader = "skinned";
             }
+            if (entity->parent() && entity->parent()->has<SkinnedMeshRendererComponent>() && !entity->has<BoneAttachmentComponent>() &&
+                ImGui::MenuItem("Bone Attachment")) {
+                changed = true;
+                entity->add<BoneAttachmentComponent>();
+            }
             if (!entity->has<PortalComponent>() && ImGui::MenuItem("Portal")) {
                 changed = true;
                 entity->add<PortalComponent>();
             }
-            if (!entity->has<LightComponent>() && ImGui::MenuItem("Light")) {
+            if (!entity->has<LevelHintComponent>() && ImGui::MenuItem("Level Hint")) {
                 changed = true;
-                entity->add<LightComponent>();
+                entity->add<LevelHintComponent>();
             }
+        }
+        if (!entity->has<LightComponent>() && ImGui::MenuItem("Light")) {
+            changed = true;
+            entity->add<LightComponent>();
         }
         if (!entity->has<CameraComponent>() && ImGui::MenuItem("Camera")) {
             changed = true;

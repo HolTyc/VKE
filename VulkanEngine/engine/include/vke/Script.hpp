@@ -35,7 +35,7 @@ class ScriptHost;
 
 // Bumped whenever Script / ScriptRegistry layout changes; the editor refuses
 // to load a scripts.so built against a different ABI.
-inline constexpr uint32_t VKE_SCRIPT_ABI = 15;
+inline constexpr uint32_t VKE_SCRIPT_ABI = 16;
 
 // Base class for game scripts. Subclass it, override the lifecycle hooks and
 // expose inspector-editable members with VKE_SCRIPT / VKE_PROPERTY:
@@ -79,6 +79,9 @@ public:
     // Multiplayer: another player, or this one, asked for something with
     // request(). Runs only on the computer that owns this entity.
     virtual void onRequest(uint8_t /*player*/, const std::string& /*what*/) {}
+    // Return true in menus: onUpdate then goes on while the game is paused,
+    // and gets real seconds whatever the time scale is.
+    virtual bool realTime() const { return false; }
 
     Entity&    entity() const    { return *entity_; }
     Transform& transform() const { return entity_->transform(); }
@@ -108,6 +111,14 @@ public:
     // In a multiplayer session only the host can, and everyone follows.
     bool loadScene(const std::string& path) const;
     Session& session() const; // typed values carried into the next level
+    // Stops scripts, physics, animations and sounds from the next frame on.
+    // Buttons, realTime() scripts and persistent sounds go on. A new scene
+    // starts running, at normal speed.
+    void setPaused(bool paused) const;
+    bool paused() const;
+    // How fast game time passes, .5 is slow motion. From .01 to 10.
+    void setTimeScale(float scale) const;
+    float timeScale() const;
     // Shows text for one frame. `at` goes from 0,0 (top left) to 1,1.
     void drawText(const std::string& text, glm::vec2 at, float size = 24,
                   const glm::vec4& color = glm::vec4(1)) const;

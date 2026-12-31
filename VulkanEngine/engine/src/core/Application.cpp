@@ -89,8 +89,8 @@ bool Application::step(float dt, bool render) {
     // Advance skinned animation clocks before onUpdate so game code can
     // still override clip/time for this frame (rendered as set).
     if (!paused_) {
-        advanceAnimations(dt);
-        renderer_->time += dt;
+        advanceAnimations(gameTime_.of(dt));
+        renderer_->time += gameTime_.of(dt);
     }
 
     input_.poll(*window_);
@@ -103,10 +103,12 @@ bool Application::step(float dt, bool render) {
     if (editor_ && editorActive) editor_->processInput(*this, dt);
 
     if (render) drawFrame();
+    else updateAttachments(*scene_);
     return true;
 }
 
 void Application::drawFrame() {
+    updateAttachments(*scene_); // scripts and the editor have posed the models by now
     const bool editorActive = config_.editor && editorVisible_;
     if (VkCommandBuffer cmd = renderer_->beginFrame()) {
         if (editor_) {
@@ -138,6 +140,12 @@ void Application::advanceAnimations(float dt) {
 void Application::setPaused(bool paused) {
     paused_ = paused;
     audio_->setPaused(paused);
+}
+
+void Application::setGamePaused(bool paused) {
+    if (paused == gameTime_.paused) return;
+    gameTime_.paused = paused;
+    audio_->hold(*scene_, paused);
 }
 
 void Application::drawTexts() {

@@ -222,6 +222,98 @@ void mouseLook(const fs::path& dir) {
           "Malformed motion reports the required pair of offsets");
 }
 
+// The game stands still while its menu responds, and goes on in slow motion.
+void ownTime(const fs::path& dir) {
+    const auto project = dir / "time";
+    check(vke(dir, {"new", project.string(), "--2d"}).at("ok"), "Create a project");
+    write(project / "scripts/Time.cpp", R"(#include <vke/Script.hpp>
+struct Runner : vke::Script {
+    int updates = 0;
+    void onFixedUpdate(float) override { body()->velocity = {2, 0, 0}; }
+    void onUpdate(float) override { ++updates; }
+    VKE_SCRIPT(Runner, VKE_PROPERTY(updates))
+};
+struct Menu : vke::Script {
+    float seconds = 0;
+    bool realTime() const override { return true; }
+    void onUpdate(float dt) override {
+        seconds += dt;
+        auto& slow = *scene().findByName("Slow")->get<vke::UIComponent>();
+        if (input().pressed("fire")) setPaused(true), slow.focus();
+        if (slow.clicked) setPaused(false), setTimeScale(.5f);
+        if (input().pressed("jump") && !paused()) setTimeScale(0);
+    }
+    VKE_SCRIPT(Menu, VKE_PROPERTY(seconds))
+};
+)");
+    write(project / "scenes/main.scene", R"({"version":2,"entities":[
+        {"id":"0000000000000001","name":"Camera","camera":{},"scripts":[{"type":"Menu"}]},
+        {"id":"0000000000000002","name":"Runner","rigidBody":{"gravityScale":0},"scripts":[{"type":"Runner"}]},
+        {"id":"0000000000000003","name":"Slow","ui":{"kind":"button"}}]})");
+    write(dir / "time.json", R"({"duration":4.05,"events":[{"at":1,"press":"MouseLeft"},{"at":2,"press":"Enter"}]})");
+    const auto where = [&](const std::string& until) {
+        auto run = json::parse(read(dir / "time.json"));
+        run["duration"] = std::stod(until);
+        auto events = json::array();
+        for (const auto& e : run["events"])
+            if (e["at"].get<double>() < std::stod(until)) events.push_back(e);
+        run["events"] = events;
+        write(dir / "part.json", run.dump());
+        const auto result = vke(project, {"play", "--input", (dir / "part.json").string()});
+        check(result.at("ok"), "Play " + until + " seconds");
+        json found;
+        for (const auto& e : result.at("entities")) found[e.at("name").get<std::string>()] = e;
+        return found;
+    };
+    const auto x = [](const json& entities) { return entities.at("Runner").at("position").at(0).get<float>(); };
+    const auto near = [](float a, float b) { return std::abs(a - b) < .06f; };
+    const auto before = where("1.05"), paused = where("1.95"), slow = where("2.05"), after = where("3.05");
+    check(near(x(before), 2) && x(paused) == x(before), "A pause stops the game");
+    check(before.at("Runner").at("scripts").at(0).at("props").at("updates") == paused.at("Runner").at("scripts").at(0).at("props").at("updates") &&
+              near(paused.at("Camera").at("scripts").at(0).at("props").at("seconds"), 1.95f), "but not its menu, which got the button's click");
+    check(near(x(after) - x(slow), 1), "Then a second of slow motion is half as far");
+    write(dir / "zero.json", R"({"duration":1,"events":[{"at":0.5,"press":"Space"}]})");
+    const auto zero = vke(project, {"play", "--input", (dir / "zero.json").string()});
+    check(zero.at("ok") && zero.at("warnings").dump().find("setPaused(true)") != std::string::npos, "A time scale of 0 is refused with advice");
+}
+
+// One tune through title, level and retry. Other sounds end with their scene.
+void music(const fs::path& dir) {
+    const auto project = create(dir, "courier");
+    write(dir / "shift.json", R"({"duration":3,"events":[{"at":0.5,"press":"Enter"},{"at":1,"press":"Space"},{"at":1.5,"press":"R"},{"at":2.2,"press":"R"}]})");
+    const auto result = vke(project, {"play", "--input", (dir / "shift.json").string()});
+    int tunes = 0, jumps = 0, scenes = 0;
+    for (const auto& e : result.at("events")) {
+        tunes += e.at("kind") == "sound" && e.at("message") == "assets/night.wav";
+        jumps += e.at("kind") == "sound" && e.at("message") == "assets/jump.wav";
+        scenes += e.at("kind") == "scene";
+    }
+    check(result.at("ok") && scenes == 3 && jumps == 1, "Start a route and try it again twice");
+    check(tunes == 1, "The music started once");
+}
+
+// How fast a scene runs, without a window and without writing pictures.
+void bench(const fs::path& dir) {
+    const auto project = create(dir, "firstperson");
+    write(dir / "walk.json", R"({"events":[{"at":0.2,"hold":"move_y"},{"at":0.6,"shot":"walk"}]})");
+    const auto result = vke(project, {"bench", "--at", "0.5", "--frames", "40", "--width", "640", "--height", "360", "--input", (dir / "walk.json").string()});
+    check(result.at("ok") && result.at("width") == 640 && result.at("height") == 360 && result.at("from") == .5 && result.at("frames") == 40,
+          "Measure a moment at a size");
+    check(result.at("draws") > 5 && result.at("objects") > result.at("draws") && result.at("triangles") > 1000 &&
+              !fs::exists(project / ".vke/shots"), "Count what was drawn, without writing the pictures of the timeline");
+    for (const char* part : {"frame", "update", "draw"}) {
+        const auto& t = result.at("milliseconds").at(part);
+        check(t.at("median") > 0 && t.at("median") <= t.at("p99") && t.at("p99") <= t.at("worst") && t.at("worst") < 1000, std::string("Times of ") + part);
+    }
+    const auto& gpu = result.at("milliseconds").at("gpu");
+    check(gpu.is_null() || gpu.at("median") > 0, "Time of the GPU, where the driver tells it");
+    check(vke(project, {"bench", "--entity", "Player"}).at("exit") == 2 && vke(project, {"bench", "--frames", "0"}).at("exit") == 2, "Refuse wrong options");
+    const auto flat = create(dir, "fireflies");
+    const auto pond = vke(flat, {"bench", "--scene", "scenes/pond.scene", "--at", "1", "--frames", "10"});
+    check(pond.at("ok") && pond.at("width") == 1920 && pond.at("objects") > 10 && pond.at("triangles") >= 2 * pond.at("objects").get<int>(),
+          "2D scenes as well, at full size by default");
+}
+
 // Small things that cost agents time when they made games.
 void details(const fs::path& dir) {
     mouseLook(dir);
@@ -239,6 +331,7 @@ void details(const fs::path& dir) {
     const auto text = vke(project, {"docs", "input"}).at("text").get<std::string>();
     check(text.find("PadStart") != std::string::npos && text.find("Backspace") != std::string::npos, "The input topic lists every binding");
     check(vke(project, {"schema", "particles"}).at("schema").at("class") == "vke::ParticleEmitterComponent", "The schema names the C++ class");
+    check(vke(project, {"schema", "entity"}).at("schema").at("fields").contains("active"), "and what every entity has");
     check(vke(project, {"test", "EveryCoin"}).at("tests").size() == 1, "Find a test by a part of its name");
     check(vke(project, {"test", "Nothing"}).at("error").get<std::string>().find("CollectEveryCoin") != std::string::npos, "List the tests when none fits");
 
@@ -343,6 +436,9 @@ int main(int argc, char** argv) try {
     else if (suite == "killed") killed(dir);
     else if (suite == "templates") templates(dir);
     else if (suite == "details") details(dir);
+    else if (suite == "time") ownTime(dir);
+    else if (suite == "music") music(dir);
+    else if (suite == "bench") bench(dir);
     else return 2;
     fs::remove_all(dir);
     return 0;

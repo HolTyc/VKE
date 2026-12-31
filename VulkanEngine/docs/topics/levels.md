@@ -8,6 +8,7 @@ session().clear();                         // a new game
 ```
 
 - The new scene starts from its file. Everything else from the old one is gone, including pointers and ids.
+- Music goes on if both scenes have a source with the same clip and `"persistent": true`. See the topic audio.
 - Restart a level by loading it again.
 - `get` converts between numbers and bools. For a string or vector ask for the same type, or you get the second value and a warning.
 - `mainScene` in `project.json` is the first scene, usually the title.

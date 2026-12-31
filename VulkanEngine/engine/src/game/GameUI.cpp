@@ -48,7 +48,7 @@ struct Layout {
     std::optional<glm::vec2> topLeft(const UIComponent& ui) {
         if (!ui.follow) return ui.topLeft(viewport / scale) * scale;
         auto* target = scene.findByUuid(ui.follow);
-        if (!target) return {};
+        if (!target || !target->active()) return {};
         const auto at = project(glm::vec3(target->worldMatrix(scene.is2D)[3]));
         if (!at) return {};
         return *at + (ui.offset - ui.size * ui.anchor) * scale;
@@ -88,9 +88,9 @@ void loadGameFont(const std::string& file) {
 void updateButtons(Scene& scene, glm::vec2 viewport, const UIInput& input, uint32_t cameraOverride) {
     Layout layout{scene, viewport, cameraOverride};
     std::vector<Widget> buttons;
-    scene.forEach<UIComponent>([&](Entity&, UIComponent& ui) {
+    scene.forAll<UIComponent>([&](Entity& e, UIComponent& ui) {
         ui.clicked = ui.hovered = false;
-        if (ui.kind == "button" && ui.visible && ui.enabled) {
+        if (ui.kind == "button" && ui.visible && ui.enabled && e.active()) {
             if (auto pos = layout.topLeft(ui)) return buttons.push_back({&ui, *pos});
         }
         ui.focused = ui.automaticFocus = ui.focusRequested = false;

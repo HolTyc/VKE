@@ -16,15 +16,14 @@ Everything is in the namespace `vke` and comes with `#include <vke/Script.hpp>`,
 | `tilemap` | `TilemapComponent` | `rows`, `legend`, `tile('#')` |
 | `ui` | `UIComponent` | `follow` (entity UUID), `focus()`, `clicked`, `focused`, `hovered`, `texturePath`, `texture` |
 | `follow` | `CameraFollowComponent` | `target` is a `uint64_t`: `other.uuid()` |
-| `particles` | `ParticleEmitterComponent` | |
+| `particles`, `portal` | `ParticleEmitterComponent`, `PortalComponent` | |
 | `collider` | `ColliderComponent` | `shape` is `ColliderComponent::Shape::Box` etc., `layer`, `mask`, `layerBit(index)` |
 | `rigidBody` | `RigidBodyComponent` | `grounded`, `ground`, `groundNormal`, `groundVelocity` |
-| `character` | `CharacterComponent` | |
+| `character`, `levelHint`, `attach` | `CharacterComponent`, `LevelHintComponent`, `BoneAttachmentComponent` | |
 | `navAgent` | `NavAgentComponent` | `go(place)`, `follow(uuid)`, `stop()`, `state` |
 | `meshRenderer` | `MeshRendererComponent` | `material.albedo`, `material.texture` |
 | `skinnedMesh` | `SkinnedMeshRendererComponent` | `setState("run")`, `play("Wave", 0.3f)`, `current`, `setBoneRotation("Head", {0, 25, 0})`, `joint("Head")` |
 | `audio` | `AudioSourceComponent` | `play()`, `stop()`, `playing()` |
-| `portal` | `PortalComponent` | |
 | `network` | `NetworkComponent` | `owner`, `remote`. In `<vke/Network.hpp>` |
 
 Pictures: with `<vke/Renderer3D.hpp>` a script can call `sprite->texture = renderer().loadTexture("assets/b.png")`. For `ui` use `loadUITexture`. The result is cached.
@@ -36,11 +35,11 @@ std::string name;  uint32_t id();  uint64_t uuid();             // uuid is the 1
 T* get<T>();  T* script<T>();  bool has<T>();  T& add<T>();  void remove<T>();
 Transform& transform();  glm::vec3 worldPosition();  void setWorldPosition(p);  glm::mat4 worldMatrix();
 Entity* parent();  const std::vector<Entity*>& children();
-
+void setActive(bool);  bool active();  bool activeSelf();       // see the topic pause
 Entity& createEntity(name);  void destroyEntity(id);            // id(), not the pointer
 Entity* find(id);  Entity* findByUuid(uuid);  Entity* findByName(name);  Entity* primaryCamera();
 bool setParent(Entity& child, Entity* parent);                  // null = top level. Keeps the place
-void forEach<T>([](Entity&, T&) {});  entities();               // a list of unique_ptr<Entity>
+void forEach<T>([](Entity&, T&) {});  void forAll<T>(...);      // what is on, or everything. entities() is the whole list
 ```
 
 ## What a script has
@@ -49,6 +48,7 @@ void forEach<T>([](Entity&, T&) {});  entities();               // a list of uni
 entity() transform() scene() body() input() physics() audio() session() network() navigation() renderer() window() app()
 Entity* spawn("prefabs/Ball.prefab", position);                 // null if it cannot be read
 bool loadScene("scenes/end.scene");
+void setPaused(bool);  bool paused();  void setTimeScale(0.5f);  float timeScale();
 void drawText(text, glm::vec2 at, float size, glm::vec4 color);
 std::optional<glm::vec2> worldToScreen(glm::vec3 position);    // window pixels, empty outside the view
 glm::vec2 mousePosition();  glm::vec2 mouseDelta();             // pixels right and down

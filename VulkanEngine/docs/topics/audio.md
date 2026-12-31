@@ -18,4 +18,10 @@ Use an audio component for sounds that follow an entity, loop or need a stop but
 
 `"spatial": true` makes a sound quieter with the distance from the camera, up to `range`. From a script use `play()`, `stop()` and `playing()` of `vke::AudioSourceComponent`.
 
+`"persistent": true` is for music. It goes on where it is when the next scene has a persistent source with the same clip, also after a restart, and ends with a scene that has none. So every scene lists the music it wants, and may give it another `volume`. A pause does not stop it either.
+
+```json
+{"name": "Music", "audio": {"clip": "assets/night.wav", "volume": 0.3, "loop": true, "persistent": true}}
+```
+
 Tests run without a sound device. `vke play --json` lists every sound that was played with its time.

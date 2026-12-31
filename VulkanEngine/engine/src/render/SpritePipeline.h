@@ -15,6 +15,7 @@ struct SpritePipelineConfig {
     VkPrimitiveTopology Topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
     bool AlphaBlend = true;
     VkSampleCountFlagBits Samples = VK_SAMPLE_COUNT_1_BIT; // as in the render pass
+    uint32_t Textures = 1; // up to 2, each in a descriptor set of its own
 };
 
 class SpritePipeline {

@@ -31,6 +31,7 @@ public:
     // Submits the command buffer and presents the image.
     VkResult submitAndPresent(VkCommandBuffer cmd, uint32_t frameIndex, uint32_t imageIndex,
                               VkCommandBuffer before = VK_NULL_HANDLE); // `before` runs first
+    float presentMs() const { return presentMs_; } // how long the last one took, mostly waiting
 
     VkRenderPass  renderPass() const { return renderPass_; }
     VkFramebuffer framebuffer(uint32_t imageIndex) const { return framebuffers_[imageIndex]; }
@@ -57,6 +58,7 @@ private:
 
     VkSwapchainKHR swapchain_ = VK_NULL_HANDLE;
     VkFormat   imageFormat_ = VK_FORMAT_UNDEFINED;
+    float      presentMs_ = 0;
     VkExtent2D extent_{};
 
     std::vector<VkImage>     images_;

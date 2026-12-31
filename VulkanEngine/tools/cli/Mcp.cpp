@@ -15,7 +15,7 @@ const Tool catalog[] = {
     {"new", "Create a VKE project from a starter template or set 2d for an empty 2D scene", "dir!", "template name 2d"},
     {"check", "Validate the project, including assets and script types", "", "timeout"},
     {"build", "Compile scripts, playtests and project shaders", "", "timeout"},
-    {"schema", "Describe component or script fields, or use timeline for play and shot events", "name", ""},
+    {"schema", "Describe component or script fields. entity gives what every entity has, timeline the events of play and shot", "name", ""},
     {"docs", "List topics or read a short engine topic", "topic", ""},
     {"scene list", "Outline entities in a scene", "", "scene"},
     {"scene get", "Read entities by names or hexadecimal IDs", "entities", "scene"},
@@ -27,6 +27,7 @@ const Tool catalog[] = {
     {"ask visible", "What is visible from the camera, an entity or a place 'x,y,z', and what hides the rest", "entity", "scene at timeout"},
     {"level", "Find mistakes in a 3D level: floating or overlapping objects, places the player cannot reach, gaps that are too wide", "", "scene player speed jump at timeout"},
     {"play", "Play a JSON timeline and return events, state and pictures", "", "scene input duration debug seed timeout"},
+    {"bench", "Measure how fast a scene runs from a moment on: milliseconds of processor and GPU, draws and triangles. Without a window", "", "scene at frames width height input seed timeout"},
     {"test", "Run project playtests", "name", "debug seed timeout delay loss"},
     {"task begin", "Begin an undoable group of file changes", "title!", "copy"},
     {"task end", "Close the group or validate and merge the current task copy", "", "timeout"},
@@ -76,7 +77,7 @@ json schema(const Tool& tool) {
         else if (key == "duration" || key == "at" || key == "timeout" || key == "delay" || key == "loss" ||
                  key == "speed" || key == "jump")
             property = {{"type","number"}};
-        else if (key == "width" || key == "height" || key == "seed") property = {{"type","integer"}};
+        else if (key == "width" || key == "height" || key == "seed" || key == "frames") property = {{"type","integer"}};
         else property = {{"type","string"}};
         if (key == "input") property["description"] = "Path to an input timeline JSON file. For mouse movement use {\"at\":0,\"moveMouse\":[dx,dy]} in events.";
     }

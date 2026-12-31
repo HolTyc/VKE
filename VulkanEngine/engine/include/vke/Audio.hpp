@@ -31,9 +31,16 @@ public:
     // Set the listener before the first script hook, without opening a device.
     void updateListener(Scene& scene);
     // Once per frame while the game runs: starts, stops and moves the scene's
-    // sources. Spatial ones are heard from the primary camera.
+    // sources. Spatial ones are heard from the primary camera. Sources that
+    // are switched off fall silent and start anew when they are on again.
     void update(Scene& scene);
     void stopAll(Scene& scene);
+    // The same for the old scene of two, except that a persistent sound goes on
+    // in the new scene's persistent source with the same clip.
+    void changeScene(Scene& from, Scene& to);
+    // The game's own pause: what plays now waits, apart from persistent
+    // sources. Sounds that start later, such as those of a menu, are heard.
+    void hold(Scene& scene, bool on);
     void invalidateAssets(Scene& scene); // drop decoded files when reloading an editor project
     void setPaused(bool paused); // sounds continue where they were
 

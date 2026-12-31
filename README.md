@@ -70,6 +70,10 @@ agent's own sandbox and permission settings.
 ### 2D
 
 - Sprites as colored quads or PNG/JPEG textures, with tint and draw layers.
+- Tilemaps that a person paints and an agent writes as text, with pictures from
+  sprite sheets.
+- Point, spot and ambient lights, with shadows from tiles, sprites and colliders
+  that follow every movement.
 - A batched sprite renderer, shared by the editor and the standalone 2D sample.
 - An orthographic editor camera that pans and zooms.
 
@@ -82,7 +86,7 @@ agent's own sandbox and permission settings.
 - Base color and normal textures from `.glb` files, with several materials per
   model. Transparent materials and particles.
 - GPU-skinned glTF characters with blending between clips and a table of states
-  such as idle, run and jump.
+  such as idle, run and jump. They can hold things in their hands.
 - Objects out of view are skipped, and copies of a mesh are drawn together.
 - Custom GLSL shaders per material. Toon, matcap, rim, normal and checker
   examples are included.
@@ -108,11 +112,13 @@ agent's own sandbox and permission settings.
 - Characters that climb stairs, stand on slopes and ride platforms, and agents
   that find their own way through a level.
 - Several scenes, menus and buttons for mouse, keyboard and gamepad, animated
-  sprites, tilemaps, particles and a camera that follows.
+  sprites, particles and a camera that follows.
+- Pause, slow motion, and a switch for entities with everything below them.
 - Portals you can see and move through, in the style of the game Portal. They
   keep momentum, work inside each other and show objects that are halfway
   through on both sides. The Portal Gun template has two test chambers.
-- Audio sources and one-off sounds from `.wav`, `.mp3` and `.flac` files.
+- Audio sources and one-off sounds from `.wav`, `.mp3` and `.flac` files. Music
+  goes on from scene to scene.
 
 ### Peer-to-peer multiplayer
 

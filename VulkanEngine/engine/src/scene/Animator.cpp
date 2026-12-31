@@ -1,5 +1,6 @@
 // Playback of SkinnedMeshRendererComponent: clocks, fades and states.
 #include "vke/Components.hpp"
+#include "vke/Scene.hpp"
 #include "vke/SkinnedModel.hpp"
 
 #include <algorithm>
@@ -90,6 +91,25 @@ SkeletonPose SkinnedMeshRendererComponent::pose() const {
 
 glm::mat4 SkinnedMeshRendererComponent::joint(const std::string& name) const {
     return model ? model->jointGlobal(pose(), model->jointIndex(name)) : glm::mat4(1);
+}
+
+void updateAttachments(Scene& scene) {
+    // Several things in the hands of one character need its pose only once.
+    const SkinnedMeshRendererComponent* posed = nullptr;
+    SkeletonPose pose;
+    scene.forEach<BoneAttachmentComponent>([&](Entity& e, BoneAttachmentComponent& attachment) {
+        attachment.pose = glm::mat4(1);
+        const auto* rig = e.parent() ? e.parent()->get<SkinnedMeshRendererComponent>() : nullptr;
+        const int bone = rig && rig->model ? rig->model->jointIndex(attachment.bone) : -1;
+        if (bone < 0) return;
+        if (rig != posed) pose = rig->pose(), posed = rig;
+        const glm::mat4 joint = rig->model->jointGlobal(pose, bone);
+        const glm::vec3 x(joint[0]), y(joint[1]);
+        if (glm::length(x) < 1e-6f || glm::length(glm::cross(x, y)) < 1e-9f) return; // scaled to nothing
+        const glm::vec3 right = glm::normalize(x), up = glm::normalize(y - right * glm::dot(right, y));
+        attachment.pose = glm::mat4(glm::mat3(right, up, glm::cross(right, up)));
+        attachment.pose[3] = joint[3];
+    });
 }
 
 } // namespace vke

@@ -259,6 +259,24 @@ void hierarchy(const fs::path& dir) {
         editor.key(ImGuiKey_V, ImGuiMod_Ctrl);
         check(editor.scene().entities().size() == 7, "Copy and paste");
         editor.undo();
+
+        // The box beside the name switches the player and its child off.
+        editor.click(editor.row("Player"));
+        const vec2 box = editor.panel("##properties", 14, 14);
+        editor.click(box);
+        check(!editor.entity("Player").activeSelf() && !editor.entity("Spinner").active() && editor.entity("Spinner").activeSelf(),
+              "Switch an entity off with what is below it");
+        editor.shot("switched-off");
+        editor.selection().clear();
+        editor.frames(2);
+        editor.click(editor.at(editor.entity("Player")));
+        check(editor.selection().active() != editor.entity("Player").id(), "It cannot be clicked in the scene");
+        editor.undo();
+        check(editor.entity("Spinner").active() && editor.entity("Player").activeSelf(), "Undo switches it on");
+        editor.redo();
+        editor.click(editor.row("Player"));
+        editor.click(box);
+        check(editor.entity("Spinner").active(), "and so does the box");
         editor.save();
         saved = editor.serializer().serialize();
 
@@ -456,6 +474,35 @@ void assets2D(const fs::path& dir) {
     }
     check(sprite.texture != nullptr, "Unused textures make room for new ones");
     editor.shot("assets-2d");
+
+    // A hedge whose tiles come from a sheet, and a lamp in front of it.
+    auto& hedge = editor.scene().createEntity("Hedge");
+    hedge.transform().position = {-3, 1, 0};
+    auto& map = hedge.add<vke::TilemapComponent>();
+    map.rows = {"##.##", "#...#"};
+    auto& tile = map.legend["#"];
+    tile = {{.5f, .9f, .5f, 1}, true};
+    tile.texturePath = "assets/many/0.tga";
+    tile.columns = tile.rows = 2;
+    tile.frame = 1;
+    auto& lamp = editor.scene().createEntity("Lamp");
+    lamp.transform().position = {-1, -1, 0};
+    lamp.add<vke::LightComponent>().shadows = true;
+    editor.commit();
+    editor.save();
+    editor.selection().set(lamp.id());
+    editor.frames(40);
+    editor.openScene("scenes/main.scene");
+    const auto* loaded = &editor.entity("Hedge").get<vke::TilemapComponent>()->legend.at("#");
+    check(loaded->texture && loaded->frame == 1 && editor.usersOf("assets/many/0.tga").size() == 1, "Tile pictures are loaded and tracked like others");
+    editor.selection().set(editor.entity("Lamp").id());
+    editor.frames(3);
+    editor.shot("lamp-2d");
+    editor.selection().set(editor.entity("Hedge").id());
+    editor.frames(3);
+    editor.shot("tiles-2d");
+    editor.renameFile("assets/many/0.tga", "assets/many/hedge.tga");
+    check(editor.entity("Hedge").get<vke::TilemapComponent>()->legend.at("#").texturePath == "assets/many/hedge.tga", "and follow a renamed file");
 }
 
 // ---- agent activity and live project changes ---------------------------------

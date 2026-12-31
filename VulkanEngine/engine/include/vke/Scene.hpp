@@ -69,18 +69,27 @@ public:
         return nullptr;
     }
 
-    // First entity with a CameraComponent marked primary.
+    // First entity that is switched on, with a CameraComponent marked primary.
     Entity* primaryCamera() {
         for (auto& e : entities_)
-            if (auto* cam = e->get<CameraComponent>(); cam && cam->primary && !e->destroyed_)
+            if (auto* cam = e->get<CameraComponent>(); cam && cam->primary && e->active() && !e->destroyed_)
                 return e.get();
         return nullptr;
     }
 
-    // Invokes fn(Entity&, T&) for every entity that has component T. fn may
-    // create and destroy entities; new ones are visited too.
+    // Invokes fn(Entity&, T&) for every entity that has component T and is
+    // switched on. fn may create, destroy and switch entities; new ones are
+    // visited too.
     template <typename T, typename F>
     void forEach(F&& fn) {
+        forAll<T>([&fn](Entity& e, T& c) {
+            if (e.active()) fn(e, c);
+        });
+    }
+    // The same, with entities that are switched off. The other lookups above
+    // find those as well.
+    template <typename T, typename F>
+    void forAll(F&& fn) {
         IterationGuard guard(*this);
         for (size_t i = 0; i < entities_.size(); ++i) {
             Entity& e = *entities_[i];

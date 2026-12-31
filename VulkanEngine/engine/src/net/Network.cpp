@@ -121,10 +121,16 @@ void forWhole(Entity& root, F&& visit) {
 }
 
 // Every VKE_SYNC value of an entity, with a name that is the same everywhere:
-// the uuid of the entity, the script slot and the member.
+// the uuid of the entity, the script slot and the member. Slot 255 is the
+// entity's own switch, see Entity::setActive.
+constexpr uint8_t kSwitch = 255;
 template <class F>
 void forEachSynced(Entity& root, F&& visit) {
     forWhole(root, [&](Entity& e) {
+        Writer own;
+        own.u64(e.uuid());
+        own.u8(kSwitch);
+        visit(own.buf, encodeValue(e.activeSelf()));
         auto* scripts = e.get<ScriptComponent>();
         for (size_t i = 0; scripts && i < scripts->slots.size(); ++i) {
             const ScriptSlot& slot = scripts->slots[i];
@@ -146,6 +152,11 @@ void applySynced(Scene& scene, const std::string& key, const std::string& value)
     Entity* e = scene.findByUuid(k.u64());
     const size_t index = k.u8();
     const std::string name = k.rest();
+    if (e && index == kSwitch) {
+        const PropValue on = readValue(v);
+        if (const bool* value = std::get_if<bool>(&on)) e->setActive(*value);
+        return;
+    }
     auto* scripts = e ? e->get<ScriptComponent>() : nullptr;
     if (!scripts || index >= scripts->slots.size()) return;
     ScriptSlot& slot = scripts->slots[index];
@@ -763,7 +774,7 @@ struct Network::Impl {
     void doTeardown(Scene& scene, Renderer3D& renderer) {
         pendingTeardown = false;
         std::vector<uint32_t> copies;
-        scene.forEach<NetworkComponent>([&](Entity& e, NetworkComponent& nc) {
+        scene.forAll<NetworkComponent>([&](Entity& e, NetworkComponent& nc) {
             if (nc.remote && !nc.placed) copies.push_back(e.id());
             nc.netId = 0; // the next session announces it again
             nc.remote = false;
@@ -1143,7 +1154,7 @@ struct Network::Impl {
         }
 
         std::vector<uint32_t> missing;
-        scene.forEach<NetworkComponent>([&](Entity& e, NetworkComponent& nc) {
+        scene.forAll<NetworkComponent>([&](Entity& e, NetworkComponent& nc) {
             if (nc.netId) return;
             if (nc.placed && !hosting) {
                 nc.remote = true;
@@ -1293,7 +1304,7 @@ struct Network::Impl {
     }
 
     void sceneLoaded(Scene& scene, const std::string& file) {
-        scene.forEach<NetworkComponent>([](Entity&, NetworkComponent& nc) { nc.placed = true; });
+        scene.forAll<NetworkComponent>([](Entity&, NetworkComponent& nc) { nc.placed = true; });
         scenePath = file;
         switching = false;
         // The players' own entities go with the old scene.

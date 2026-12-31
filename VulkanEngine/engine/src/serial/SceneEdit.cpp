@@ -267,7 +267,8 @@ json sceneQuery(const fs::path& project, const fs::path& scene, const json& sele
             out = {{"name", name(e)}, {"id", e["id"]}, {"components", json::array()}};
             if (e.contains("parent")) out["parent"] = e["parent"];
             for (auto it = e.begin(); it != e.end(); ++it)
-                if (it.key() != "id" && it.key() != "name" && it.key() != "parent") out["components"].push_back(it.key());
+                if (!entitySchema().contains(it.key())) out["components"].push_back(it.key());
+            if (e.contains("active")) out["active"] = e["active"];
             if (e.contains("transform") && e["transform"].contains("position")) out["position"] = e["transform"]["position"];
         }
         if (!entry.source.empty()) {

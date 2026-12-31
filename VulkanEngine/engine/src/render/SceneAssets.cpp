@@ -24,6 +24,9 @@ void loadAssets(Renderer3D& renderer, Entity& e, std::vector<std::string>& warni
     };
     if (auto* sprite = e.get<SpriteComponent>())
         attempt(sprite->texturePath, [&] { sprite->texture = renderer.loadTexture(sprite->texturePath); });
+    if (auto* map = e.get<TilemapComponent>())
+        for (auto& [symbol, tile] : map->legend)
+            attempt(tile.texturePath, [&] { tile.texture = renderer.loadTexture(tile.texturePath); });
     if (auto* ui = e.get<UIComponent>())
         attempt(ui->texturePath, [&] { ui->texture = renderer.loadUITexture(ui->texturePath); });
     if (auto* mr = e.get<MeshRendererComponent>()) {
@@ -48,6 +51,15 @@ void loadAssets(Renderer3D& renderer, Entity& e, std::vector<std::string>& warni
             smr->advance(0); // into the first state
         });
         material(smr->material);
+    }
+    if (const auto* attachment = e.get<BoneAttachmentComponent>()) {
+        const auto* rig = e.parent() ? e.parent()->get<SkinnedMeshRendererComponent>() : nullptr;
+        if (!rig) warnings.push_back(e.name + " /attach: its parent has no animated model.");
+        else if (!rig->modelPath.empty()) attempt(rig->modelPath, [&] {
+            if (renderer.loadSkinnedModel(rig->modelPath)->jointIndex(attachment->bone) < 0)
+                warnings.push_back(e.name + " /attach/bone: no bone named " + attachment->bone + " in " + rig->modelPath +
+                                   ". Pick a bone in the Inspector.");
+        });
     }
     if (auto* source = e.get<AudioSourceComponent>())
         attempt(source->clip, [&] {

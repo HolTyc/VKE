@@ -106,7 +106,7 @@ Space::Space(Scene& s) : scene(s) {
     for (Thing& t : things) {
         std::function<void(const Entity&)> visit = [&](const Entity& e) {
             const auto* body = e.get<RigidBodyComponent>();
-            t.moves |= body || e.has<ScriptComponent>();
+            t.moves |= body || e.has<ScriptComponent>() || e.has<LevelHintComponent>();
             t.loose |= body && !body->kinematic;
             for (const Entity* child : e.children()) visit(*child);
         };
@@ -181,17 +181,17 @@ json identity(const Entity& e) { return {{"id", scenejson::idText(e.uuid())}, {"
 
 Entity& select(Scene& scene, const json& selector) {
     if (!selector.is_string()) throw std::runtime_error("Name an entity, or give its id.");
-    if (Entity* e = scene.findByUuid(scenejson::idFrom(selector))) return *e;
     const auto& name = selector.get_ref<const std::string&>();
-    Entity* found = nullptr;
+    Entity* found = scene.findByUuid(scenejson::idFrom(selector));
     std::string ids;
-    scene.forEach<Transform>([&](Entity& e, Transform&) {
+    if (!found) scene.forAll<Transform>([&](Entity& e, Transform&) {
         if (e.name != name) return;
         found = &e;
         ids += (ids.empty() ? "" : ", ") + scenejson::idText(e.uuid());
     });
     if (!found) throw std::runtime_error("No entity named or identified by '" + name + "'.");
     if (ids.size() > 16) throw std::runtime_error("Several entities are named '" + name + "'. Use an id: " + ids);
+    if (!found->active()) throw std::runtime_error(found->name + " is switched off, so there is nothing to measure.");
     return *found;
 }
 

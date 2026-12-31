@@ -34,6 +34,16 @@ A level drawn with characters. The entity's position is the center of the top le
 
 All rows have the same length. `.` and space are empty. Solid tiles are colliders without seams, so no further collider is needed. A person can paint the same map in the Inspector.
 
+A tile can show one frame of a sprite sheet, counted from 0 at the top left. `color` tints it.
+
+```json
+"legend": {
+  "#": {"texture": "assets/tiles.png", "columns": 8, "rows": 4, "frame": 3, "solid": true},
+  "~": {"texture": "assets/tiles.png", "columns": 8, "rows": 4, "frame": 12, "solid": true, "castShadows": false}}
+```
+
+In the Inspector, choose a **Picture** for the brush and click the frame. Use one sheet for all tiles of a map, which draws them together, and put frames with similar edges side by side, because small views blend neighbors a little.
+
 ## Camera
 
 ```json
@@ -47,4 +57,4 @@ All rows have the same length. `.` and space are empty. Solid tiles are collider
 
 `"particles": {"rate": 20, "lifetime": 0.6, "size": 0.1, "spread": 1, "velocity": [0, 2, 0], "gravity": [0, -4, 0], "color": [1, 0.8, 0.3, 1], "layer": 3}`. Set `emitting` from a script for short bursts.
 
-The Courier template uses all of this.
+The Courier template uses all of this. For darkness, lamps and shadows see the topic lights.

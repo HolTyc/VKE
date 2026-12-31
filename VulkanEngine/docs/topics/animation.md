@@ -43,14 +43,7 @@ public:
 
 - Repeating `setState` keeps the clip running. Unknown states return false. Read `look->current` for the active state.
 - To match steps to movement, set `look->speed` from the velocity.
-
-Without a table, blend into any clip by name.
-
-```cpp
-look->play("Wave", 0.3f);   // seconds to blend, false if there is no such clip
-```
-
-`play(index)` switches at once. Both leave the state table until the next `setState`.
+- Without a table, `look->play("Wave", 0.3f)` blends into any clip in 0.3 seconds. It returns false if there is none. `play(index)` switches at once. Both leave the state table until the next `setState`.
 
 ## Turning a bone
 
@@ -60,11 +53,18 @@ Choose **Bone offsets** in the Inspector or add `"bones": {"Head": {"rotation": 
 
 ## Things in a hand
 
-`joint` gives the final bone transform in model space. Read it in `onUpdate` after switching states and aiming.
+Make the thing a child of the animated entity and name the bone. Its `transform` is then the offset from the bone, and it follows through every clip, transition and turned bone.
 
-```cpp
-sword->setWorldMatrix(entity().worldMatrix() * look->joint("hand.R"));
+```json
+{"id": "c2", "name": "Sword", "parent": "c1", "attach": {"bone": "hand.R"},
+ "transform": {"position": [0, 0.1, 0], "rotation": [90, 0, 0]}, "meshRenderer": {"mesh": "model:assets/sword.glb"}}
 ```
+
+- The thing keeps its size, because the scale of the bone is ignored. `vke play` warns about unknown bones.
+- `scene().setParent(*sword, nullptr);` drops it where it is. To pick it up, use `setParent(*sword, hero, false)`, add a `vke::BoneAttachmentComponent` with the `bone`, and set the `transform()`.
+- It is in place once all scripts have run. `look->joint("hand.R")` gives a bone at once, in the space of the model.
+
+The scout of First Person carries its lantern this way.
 
 ## Limits
 

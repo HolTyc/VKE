@@ -271,6 +271,36 @@ void prefabs(const fs::path& dir) {
     check(!io.instantiate("two.prefab", error), "A prefab needs one root");
 }
 
+// An instance can switch on what its prefab has switched off, and the reverse.
+void switches(const fs::path& dir) {
+    Scene scene;
+    SceneSerializer io(scene, dir);
+    std::string error;
+    check(writeFileAtomic(dir / "door.prefab", R"({"version":2,"entities":[
+        {"id":"0000000000000001","name":"Door"},
+        {"id":"0000000000000002","name":"Lock","parent":"0000000000000001"},
+        {"id":"0000000000000003","name":"Smoke","parent":"0000000000000001","active":false}]})", error), "Write a prefab");
+    const auto member = [&](const char* name) -> Entity& { return *scene.findByName(name); };
+    check(io.instantiate("door.prefab", error) && member("Lock").active() && !member("Smoke").active(), "Switches of the prefab");
+    check(io.overrides(member("Door")).empty() || io.overrides(member("Door")).at(0).placement, "Nothing is changed yet");
+    member("Lock").setActive(false);
+    member("Smoke").setActive(true);
+    const auto text = io.serialize();
+    check(text.find("\"active\": false") != text.npos && text.find("\"active\": true") != text.npos && text.find("null") == text.npos,
+          "Files say on or off");
+    check(io.deserialize(text, error) && !member("Lock").active() && member("Smoke").active() && io.serialize() == text,
+          "An instance has switches of its own");
+    std::vector<PrefabOverride> changes = io.overrides(member("Door"));
+    std::erase_if(changes, [](const PrefabOverride& c) { return c.placement; });
+    check(changes.size() == 2 && changes[0].field == "/active" && changes[1].entity == "Smoke", "List them");
+    check(io.deserialize(io.revert(member("Door"), changes.at(1)), error) && !member("Smoke").active() && !member("Lock").active(), "Revert one");
+    member("Smoke").setActive(true);
+    check(io.deserialize(io.apply(member("Door"), error), error) && io.instantiate("door.prefab", error), "Apply them");
+    int locks = 0, smoke = 0;
+    for (const auto& e : scene.entities()) locks += e->name == "Lock" && e->active(), smoke += e->name == "Smoke" && e->active();
+    check(locks == 0 && smoke == 2, "Every instance follows");
+}
+
 void nestedPrefabs(const fs::path& dir) {
     Scene scene;
     SceneSerializer io(scene, dir);
@@ -441,6 +471,7 @@ int main() {
     migration();
     copies();
     prefabs(dir);
+    switches(dir);
     nestedPrefabs(dir);
     saving(dir / "saving");
     references(dir / "references");

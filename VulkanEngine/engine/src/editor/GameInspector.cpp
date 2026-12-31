@@ -1,6 +1,7 @@
 #include "vke/GameInspector.hpp"
 
 #include "vke/Components.hpp"
+#include "vke/Texture.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -68,9 +69,65 @@ bool drawAnimationInspector(SpriteAnimationComponent& animation) {
 
 namespace {
 
+ImU32 tint(const glm::vec4& c) { return ImGui::ColorConvertFloat4ToU32({c.r, c.g, c.b, c.a}); }
+
+const Texture* pictureOf(const Tile& tile, const TilePictures& pictures) {
+    return tile.texturePath.empty() || !pictures.preview ? nullptr : pictures.preview(tile.texturePath);
+}
+
+// Shows the whole sheet with its frames. A click picks one of them.
+bool pickFrame(Tile& tile, const Texture* sheet) {
+    const float shape = sheet ? float(sheet->height()) / float(sheet->width()) : float(tile.rows) / float(tile.columns);
+    const float width = std::max(ImGui::GetContentRegionAvail().x, 40.f);
+    ImVec2 size{width, width * shape};
+    if (size.y > 260) size = {260 / shape, 260};
+    ImGui::PushID("sheet");
+    const ImVec2 a = ImGui::GetCursorScreenPos(), b{a.x + size.x, a.y + size.y};
+    const bool clicked = ImGui::InvisibleButton("Frames", size);
+    const ImVec2 cell{size.x / float(tile.columns), size.y / float(tile.rows)}, mouse = ImGui::GetMousePos();
+    const bool hovered = ImGui::IsItemHovered();
+    const int x = std::clamp(int((mouse.x - a.x) / cell.x), 0, tile.columns - 1);
+    const int y = std::clamp(int((mouse.y - a.y) / cell.y), 0, tile.rows - 1);
+    auto* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(a, b, ImGui::GetColorU32(ImGuiCol_FrameBg));
+    if (sheet) draw->AddImage((ImTextureID)sheet->descriptorSet(), a, b);
+    if (std::min(cell.x, cell.y) >= 6) { // finer lines would hide the picture
+        for (int i = 1; i < tile.columns; ++i) draw->AddLine({a.x + float(i) * cell.x, a.y}, {a.x + float(i) * cell.x, b.y}, IM_COL32(0, 0, 0, 90));
+        for (int i = 1; i < tile.rows; ++i) draw->AddLine({a.x, a.y + float(i) * cell.y}, {b.x, a.y + float(i) * cell.y}, IM_COL32(0, 0, 0, 90));
+    }
+    const auto mark = [&](int column, int row, ImU32 color, float thickness) {
+        const ImVec2 p{a.x + float(column) * cell.x, a.y + float(row) * cell.y};
+        draw->AddRect(p, {p.x + cell.x, p.y + cell.y}, color, 0, 0, thickness);
+    };
+    if (tile.frame >= 0 && tile.frame < tile.columns * tile.rows)
+        mark(tile.frame % tile.columns, tile.frame / tile.columns, IM_COL32(255, 206, 92, 255), 2.5f);
+    if (hovered) mark(x, y, IM_COL32_WHITE, 1.5f);
+    if (hovered) ImGui::SetTooltip("Frame %d", y * tile.columns + x);
+    ImGui::PopID();
+    if (!clicked || tile.frame == y * tile.columns + x) return false;
+    tile.frame = y * tile.columns + x;
+    return true;
+}
+
+bool tileFields(Tile& tile, const TilePictures& pictures) {
+    bool changed = ImGui::ColorEdit4("Tile", &tile.color.r);
+    if (pictures.choose) changed |= pictures.choose(tile);
+    if (tile.texturePath.empty()) return changed;
+    int sheet[2]{tile.columns, tile.rows};
+    if (ImGui::DragInt2("Sheet", sheet, .1f, 1, 512, "%d", ImGuiSliderFlags_AlwaysClamp)) {
+        tile.columns = sheet[0];
+        tile.rows = sheet[1];
+        tile.frame = std::min(tile.frame, sheet[0] * sheet[1] - 1);
+        changed = true;
+    }
+    ImGui::SetItemTooltip("Columns and rows of the picture.");
+    ImGui::TextDisabled("Click a frame of the sheet.");
+    return pickFrame(tile, pictureOf(tile, pictures)) || changed;
+}
+
 // A single active item covers the grid. Dragging a brush across many cells
 // makes one undo record. Only cells visible inside the scroller are drawn.
-bool paint(TilemapComponent& map, char brush, int columns) {
+bool paint(TilemapComponent& map, char brush, int columns, const TilePictures& pictures) {
     bool changed = false;
     const int rows = static_cast<int>(map.rows.size());
     const float cell = std::clamp((ImGui::GetContentRegionAvail().x - 18) / columns, 12.f, 26.f);
@@ -115,9 +172,12 @@ bool paint(TilemapComponent& map, char brush, int columns) {
         for (int c = std::max(0, int((lo.x - origin.x) / cell)); c < columns && origin.x + c * cell < hi.x; ++c) {
             const ImVec2 a{origin.x + c * cell, origin.y + r * cell}, b{a.x + cell - 1, a.y + cell - 1};
             const auto* tile = c < int(line.size()) ? map.tile(line[c]) : nullptr;
-            const auto tint = tile ? ImGui::ColorConvertFloat4ToU32({tile->color.r, tile->color.g, tile->color.b, tile->color.a})
-                                   : ImGui::GetColorU32(ImGuiCol_FrameBg);
-            draw->AddRectFilled(a, b, tint);
+            const Texture* sheet = tile ? pictureOf(*tile, pictures) : nullptr;
+            if (!sheet) draw->AddRectFilled(a, b, tile ? tint(tile->color) : ImGui::GetColorU32(ImGuiCol_FrameBg));
+            else {
+                const auto uv = sheetUV(tile->columns, tile->rows, tile->frame, sheet->width(), sheet->height());
+                draw->AddImage((ImTextureID)sheet->descriptorSet(), a, b, {uv.x, uv.y}, {uv.z, uv.w}, tint(tile->color));
+            }
             if (c == x && r == y && ImGui::IsItemHovered()) draw->AddRect(a, b, IM_COL32_WHITE);
         }
     }
@@ -127,7 +187,7 @@ bool paint(TilemapComponent& map, char brush, int columns) {
 
 } // namespace
 
-bool drawTilemapInspector(TilemapComponent& map) {
+bool drawTilemapInspector(TilemapComponent& map, const TilePictures& pictures) {
     bool changed = false;
     ImGui::PushID("tilemap");
     int dimensions[2]{0, int(map.rows.size())};
@@ -195,8 +255,13 @@ bool drawTilemapInspector(TilemapComponent& map) {
     ImGui::EndDisabled();
     state->SetInt(key, brush);
     if (auto it = map.legend.find(std::string(1, brush)); it != map.legend.end()) {
-        changed |= ImGui::ColorEdit4("Tile", &it->second.color.r);
+        changed |= tileFields(it->second, pictures);
         changed |= ImGui::Checkbox("Solid", &it->second.solid);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!it->second.solid);
+        changed |= ImGui::Checkbox("Shadows", &it->second.castShadows);
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("Blocks the light of 2D lights with shadows.");
         ImGui::SameLine();
         const bool used = std::any_of(map.rows.begin(), map.rows.end(), [&](const auto& row) { return row.find(brush) != row.npos; });
         ImGui::BeginDisabled(used);
@@ -208,7 +273,7 @@ bool drawTilemapInspector(TilemapComponent& map) {
         ImGui::EndDisabled();
     }
     ImGui::TextDisabled("Drag to paint. Right drag to erase.");
-    changed |= paint(map, brush, dimensions[0]);
+    changed |= paint(map, brush, dimensions[0], pictures);
     ImGui::PopID();
     return changed;
 }

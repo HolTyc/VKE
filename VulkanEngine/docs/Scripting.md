@@ -126,7 +126,9 @@ to `VKE_SCRIPT` is the name shown in the editor and stored in scene files.
 | Open project | The editor compiles `scripts/**/*.cpp`, loads `.vke/scripts.so`, and creates script instances for existing script slots. |
 | Edit mode | Script instances exist so the Inspector can edit their properties, but no hook runs. |
 | Play | `onStart` runs once. Each frame then runs as many `onFixedUpdate` and physics steps as time allows, collision callbacks after each, and one `onUpdate`. |
-| Pause | Nothing runs. **F7** runs one fixed step and one `onUpdate`. |
+| Pause in the editor | Nothing runs. **F7** runs one fixed step and one `onUpdate`. |
+| `setPaused(true)` | The game's own pause. Only `onUpdate` of scripts that return true from `realTime()` goes on. See [pause](topics/pause.md). |
+| Entity switched off | No hook runs, except the exits of what it was touching. `onStart` waits until it is on for the first time. |
 | Stop | The exact pre-play scene snapshot is restored. Runtime changes made by scripts are discarded. |
 | Save a script | The editor recompiles changed files in the background, then captures property values, swaps the library, recreates instances and reapplies matching properties. |
 
@@ -213,6 +215,7 @@ These helpers are available inside every `vke::Script`:
 | `audio()` | `audio().play("assets/hit.wav", volume, pitch)` plays a sound once. |
 | `audio().playAt(clip, position)` | Play once at a fixed world position. Optional volume, pitch and range default to 1, 1 and 20 world units. See [audio](topics/audio.md). |
 | `spawn(prefab, position)` | Adds an instance of a prefab. Returns null if it cannot be read. |
+| `setPaused(on)`, `setTimeScale(scale)` | Stop the game or change its speed. See [pause](topics/pause.md). |
 | `mine()`, `request(entity, text)` | Multiplayer: who decides, and asking them. See [topics/multiplayer.md](topics/multiplayer.md). |
 | `drawText(text, at, size, color)` | Shows text for one frame. `at` runs from `{0, 0}` (top left) to `{1, 1}`. |
 | `worldToScreen(position)` | Projects a world point to window pixels from the top left. Returns an empty optional outside the camera view or without a camera. For a label that tracks an entity, set [`ui.follow`](topics/ui.md#labels-that-follow-a-player). |
@@ -228,6 +231,7 @@ if (!entity().has<vke::CameraComponent>()) {
     entity().add<vke::CameraComponent>();
 }
 entity().remove<vke::LightComponent>();
+entity().setActive(false); // out of the game, with everything below it
 ```
 
 Transform values use degrees for rotation:

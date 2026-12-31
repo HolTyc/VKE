@@ -88,6 +88,7 @@ private:
     void paste(const std::string& json, const char* suffix);
     void duplicateSelection();
     void deleteSelection();
+    void switchSelection(bool on);
     void reparentSelection(vke::Entity* parent);
     void drawCreateMenu(uint32_t parent = 0);
     void drawSelectionMenu();

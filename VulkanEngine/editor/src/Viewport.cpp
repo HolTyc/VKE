@@ -53,7 +53,7 @@ Hit hitTest(Scene& scene, vec3 origin, vec3 direction) {
     int layer = std::numeric_limits<int>::min();
     for (auto& e : scene.entities()) {
         const auto bounds = boundsOf(*e, scene.is2D);
-        if (!bounds) continue;
+        if (!bounds || !e->active()) continue;
         const mat4 model = e->worldMatrix(scene.is2D);
         if (scene.is2D) {
             const int l = e->get<SpriteComponent>()->layer;
@@ -109,8 +109,18 @@ void colliderOutline(ImDrawList* dl, Scene& scene, Entity& e, const mat4& pv, ve
     }
 }
 
+// How far a 2D light reaches.
+void lightOutline(ImDrawList* dl, Scene& scene, Entity& e, const mat4& pv, vec2 pos, vec2 size) {
+    const auto* light = e.get<LightComponent>();
+    if (!scene.is2D || !light || light->type == LightComponent::Type::Directional) return;
+    const vec3 center(vec2(e.worldMatrix(true)[3]), 0);
+    const auto middle = onScreen(pv, center, pos, size), edge = onScreen(pv, center + vec3(light->range, 0, 0), pos, size);
+    if (middle && edge) dl->AddCircle(screen(*middle), length(*edge - *middle), (ui::gold & 0xffffff) | 0x90000000, 96, 1.5f);
+}
+
 void selectionBounds(ImDrawList* dl, Scene& scene, Entity& e, bool active, const mat4& pv, vec2 pos, vec2 size) {
     colliderOutline(dl, scene, e, pv, pos, size);
+    lightOutline(dl, scene, e, pv, pos, size);
     const bool is2D = scene.is2D;
     const auto bounds = boundsOf(e, is2D);
     if (!bounds) return;

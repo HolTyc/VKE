@@ -251,7 +251,7 @@ void overlay(Application& game) {
     };
     for (const auto& ptr : game.scene().entities()) {
         auto& e = *ptr;
-        if (e.name.starts_with("__") || e.has<CameraComponent>()) continue;
+        if (e.name.starts_with("__") || e.has<CameraComponent>() || !e.active()) continue;
         const bool flat = game.scene().is2D;
         const auto model = e.worldMatrix(flat);
         ImVec2 label;
@@ -299,11 +299,12 @@ json picture(Application& game, const fs::path& output, const Shot& shot) {
         Entity* found = scene.findByName(entity);
         if (!entity.empty() && !found) found = scene.findByUuid(scenejson::idFrom(entity));
         if (!entity.empty() && !found) throw std::runtime_error("Cannot frame missing entity " + entity);
+        if (found && !found->active()) throw std::runtime_error(entity + " is switched off, so there is nothing to see");
         Box all;
         std::vector<Box> boxes;
         for (auto& e : scene.entities()) {
             Box box;
-            if (!boundsOf(*e, scene.is2D, box)) continue;
+            if (!e->active() || !boundsOf(*e, scene.is2D, box)) continue;
             if (!found || found == e.get() || e->isDescendantOf(*found)) boxes.push_back(box), all.add(box);
         }
         if (boxes.empty() && found) all.lo = found->worldPosition() - .5f, all.hi = all.lo + 1.f;

@@ -28,6 +28,7 @@ Add `--json` to any command for complete results. Exit codes: 0 fine, 1 a proble
 | `vke play --input run.json` | Events, final state and warnings of a scripted run |
 | `vke shot [--at 2] [--entity NAME] [--debug]` | A picture, optionally after some seconds of play |
 | `vke test [NAME]` | Playtests |
+| `vke bench [--scene FILE] [--at 5]` | Milliseconds per frame, draws and triangles |
 | `vke task begin\|end\|list\|undo` | Groups of changes |
 | `vke package` | The finished game for Linux |
 

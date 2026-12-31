@@ -17,7 +17,9 @@ public:
 
     void onUpdate(float dt) override {
         time_ += dt;
-        entity().get<vke::SpriteComponent>()->color.a = .82f + .18f * std::sin(time_ * 5);
+        const float glow = .82f + .18f * std::sin(time_ * 5);
+        entity().get<vke::SpriteComponent>()->color.a = glow;
+        entity().get<vke::LightComponent>()->intensity = 2.8f * glow; // lights the water, and leaves shadows behind rocks and frogs
         if (mine()) transform().position = home_ + glm::vec3(std::sin(time_ * .9f) * .5f, std::sin(time_ * 1.3f) * .35f, 0);
     }
 

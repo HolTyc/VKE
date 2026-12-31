@@ -140,6 +140,11 @@ VkCommandBuffer Renderer3D::earlyCommands() {
         begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
         VK_CHECK(vkBeginCommandBuffer(cmd, &begin));
         earlyStarted_ = true;
+        if (timestamps_) {
+            vkCmdResetQueryPool(cmd, timestamps_, 3 * frameIndex_ + 2, 1);
+            vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestamps_, 3 * frameIndex_ + 2);
+            timedEarly_[frameIndex_] = true;
+        }
     }
     return cmd;
 }
@@ -219,8 +224,9 @@ Renderer3D::DrawList Renderer3D::collect(Scene& scene) {
     using Item = DrawList::Item;
     DrawList list;
     list.items.reserve(scene.entities().size());
-    for (const auto& e : scene.entities())
-        if (const auto* portal = e->get<PortalComponent>(); portal && portal->open > 0) list.portals.push_back(e.get());
+    scene.forEach<PortalComponent>([&](Entity& e, PortalComponent& portal) {
+        if (portal.open > 0) list.portals.push_back(&e);
+    });
 
     // Items that differ only in pose and tint share a group. Groups keep the
     // order in which the scene has them.
@@ -519,6 +525,7 @@ void Renderer3D::draw(VkCommandBuffer cmd, const DrawList& list, const View& vie
         vkCmdDrawIndexed(cmd, part.count, copies, part.first, 0, 0);
         ++stats_.draws;
         stats_.objects += static_cast<uint32_t>(count);
+        stats_.triangles += uint64_t(part.count) / 3 * copies;
         i += count;
     }
 }

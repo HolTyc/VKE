@@ -67,6 +67,7 @@ ctest --test-dir build -j4 --output-on-failure
 
 - Script libraries are loaded with `dlopen`. A `std::function` or pointer that a script leaves in the engine is invalid after unloading. `GameRuntime::stop` clears the known places.
 - Anything run by `Scene::forEach` or a collision callback may destroy entities. Look them up again by id.
+- `Scene::forEach` skips entities that are switched off. Use `forAll` for what has to reach everything, such as saving, reloading and cleaning up. Loops over `entities()` have to ask `active()` themselves.
 - Call `renderer().waitIdle()` before freeing something drawn in the last two frames. `SceneSerializer::deserialize` does.
 - Window, post-process and portal views use passes from `createScenePass`. Pipelines are shared between them, so change all or none.
 - The swapchain is UNORM, so shaders convert to sRGB themselves.

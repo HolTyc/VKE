@@ -181,10 +181,61 @@ bool canJump(NavGrid& grid, const Player& p, const glm::vec3& a, const glm::vec3
     return false;
 }
 
+// Something that scripts move along a line and back, see LevelHintComponent.
+struct Lift {
+    Entity* entity;
+    glm::vec3 way;             // in the world, from its place in the scene
+    std::vector<Aabb> floors;  // its colliders, at that place
+    std::set<int> on, off;     // regions from which one gets on, and to which one gets off
+    bool arrives = false;      // there is ground at the far end
+};
+
+// Finds the ground beside the whole way of a lift.
+void ride(Ground& ground, const Player& p, Lift& lift) {
+    NavGrid& grid = ground.grid;
+    const float radius = p.shape.radius;
+    const auto index = [&](float v) { return int(std::floor(v / grid.cell)); };
+    const auto passes = [&](const glm::vec3& a, const glm::vec3& b) {
+        const float far = glm::length(glm::vec2(b.x - a.x, b.z - a.z)), up = b.y - a.y;
+        const float step = std::abs(up) <= p.shape.stepHeight + .02f ? 2 * radius + grid.cell : 0;
+        return far - grid.cell <= std::max(flight(p, up - p.shape.stepHeight * .5f), step) && canJump(grid, p, a, b);
+    };
+    const float most = std::max(flight(p, 0), 2 * radius) + 2 * grid.cell;
+    const int stops = std::clamp(int(std::ceil(glm::length(lift.way) / .25f)), 1, 1000);
+    for (int stop = 0; stop <= stops; ++stop)
+        for (Aabb floor : lift.floors) {
+            const glm::vec3 moved = lift.way * (float(stop) / float(stops));
+            floor.lo += moved, floor.hi += moved;
+            if (std::min(floor.size().x, floor.size().z) < 2 * radius) continue; // a railing
+            for (int x = index(floor.lo.x - most); x <= index(floor.hi.x + most); ++x)
+                for (int z = index(floor.lo.z - most); z <= index(floor.hi.z + most); ++z) {
+                    const auto [first, count] = grid.column(x, z);
+                    for (int i = first; i < first + count; ++i) {
+                        const auto region = ground.region.find(i);
+                        if (region == ground.region.end()) continue;
+                        const bool known = lift.on.contains(region->second) && lift.off.contains(region->second);
+                        if (known && (lift.arrives || stop < stops)) continue;
+                        if (grid.neighbours(i), !grid.place(i).rim) continue;
+                        const glm::vec3 beside = grid.position(i);
+                        if (std::abs(beside.y - floor.hi.y) > p.shape.height + p.jump) continue;
+                        // Where a rider stands who wants to go there.
+                        const glm::vec3 aboard(std::clamp(beside.x, floor.lo.x + radius, floor.hi.x - radius), floor.hi.y,
+                                               std::clamp(beside.z, floor.lo.z + radius, floor.hi.z - radius));
+                        if (passes(aboard, beside)) {
+                            lift.off.insert(region->second);
+                            const float drop = std::abs(beside.y - floor.hi.y);
+                            lift.arrives |= stop == stops && drop <= std::max(p.jump, p.shape.stepHeight) + .05f;
+                        }
+                        if (passes(beside, aboard)) lift.on.insert(region->second);
+                    }
+                }
+        }
+}
+
 // Marks what can be reached from a region, and returns for every other region
 // the closest two places between them.
 using Closest = std::map<int, std::pair<int, int>>;
-Closest spread(Ground& ground, const Player& p, int start) {
+Closest spread(Ground& ground, const Player& p, int start, const std::vector<Lift>& lifts) {
     NavGrid& grid = ground.grid;
     constexpr float bucket = 1;
     std::map<std::pair<int, int>, std::vector<int>> rims;
@@ -193,10 +244,18 @@ Closest spread(Ground& ground, const Player& p, int start) {
         if (grid.neighbours(i), grid.place(i).rim) rims[key(grid.position(i))].push_back(i);
     Closest closest;
     std::map<int, float> distances;
-    std::vector<int> open{start};
-    ground.reached[start] = true;
+    std::vector<int> open;
+    const auto arrive = [&](int region) {
+        if (ground.reached[region]) return;
+        ground.reached[region] = true;
+        open.push_back(region);
+    };
+    arrive(start);
     const float most = flight(p, -20) + grid.cell;
-    for (size_t n = 0; n < open.size(); ++n)
+    for (size_t n = 0; n < open.size(); ++n) {
+        for (const Lift& lift : lifts)
+            if (lift.on.contains(open[n]))
+                for (const int region : lift.off) arrive(region);
         for (const int from : ground.regions[open[n]]) {
             if (!grid.place(from).rim) continue;
             const glm::vec3 a = grid.position(from);
@@ -214,8 +273,7 @@ Closest spread(Ground& ground, const Player& p, int start) {
                         // Places are half a cell away from the real edge, on both sides.
                         const float allowed = flight(p, b.y - a.y - grid.shape.stepHeight * .5f);
                         if (allowed > 0 && far - grid.cell <= allowed && canJump(grid, p, a, b)) {
-                            ground.reached[region] = true;
-                            open.push_back(region);
+                            arrive(region);
                             continue;
                         }
                         const float cost = far + 2 * std::max(b.y - a.y, 0.f);
@@ -224,6 +282,7 @@ Closest spread(Ground& ground, const Player& p, int start) {
                     }
                 }
         }
+    }
     return closest;
 }
 
@@ -236,18 +295,39 @@ void reach(const Space& space, const json& options, Report& report) {
     scene.forEach<PortalComponent>([&](Entity&, PortalComponent&) { portals = true; });
     if (portals) return skip("the scene has portals, which can lead anywhere.");
 
-    // Lifts and doors count where they are now.
+    // Lifts and doors count where they are now, unless a hint says more.
     Solids solids;
-    std::vector<Aabb> lifts;
+    std::vector<Aabb> movers;
+    std::vector<Lift> lifts;
+    std::set<std::string> open;
+    std::set<const Entity*> hinted;
     forEachCollider(scene, [&](const Placed& c) {
         if (c.collider.trigger) return;
+        for (Entity* e = &c.entity; e; e = e->parent()) {
+            const auto* hint = e->get<LevelHintComponent>();
+            if (hint) hinted.insert(e);
+            if (hint && hint->opens) {
+                open.insert(e->name);
+                return;
+            }
+            if (!hint || hint->travel == glm::vec3(0)) continue;
+            auto lift = std::find_if(lifts.begin(), lifts.end(), [&](const Lift& l) { return l.entity == e; });
+            if (lift == lifts.end()) lift = lifts.insert(lift, {e, glm::mat3(e->parentMatrix()) * hint->travel, {}, {}, {}});
+            lift->floors.push_back(c.shape.bounds());
+        }
         for (const Entity* e = &c.entity; e; e = e->parent())
             if (const auto* body = e->get<RigidBodyComponent>()) {
                 if (!body->kinematic) return;
-                lifts.push_back(c.shape.bounds());
+                movers.push_back(c.shape.bounds());
                 break;
             }
         solids.add(c);
+    });
+    if (!open.empty()) report.assumed["open"] = open;
+    scene.forEach<LevelHintComponent>([&](Entity& e, LevelHintComponent&) {
+        if (!hinted.contains(&e))
+            report.add("warning", "hint", e, "The levelHint of " + e.name + " has no effect, because it has no collider that stops the player.",
+                       "Put the hint on the entity with the collider, or on one above it.");
     });
     solids.finish();
     if (solids.shapes.empty()) return skip("nothing has a collider that stands still.");
@@ -261,7 +341,17 @@ void reach(const Space& space, const json& options, Report& report) {
                    "Put it on a surface with a collider, and check its own collider.");
         return;
     }
-    const Closest closest = spread(ground, player, ground.region.at(start));
+    for (Lift& lift : lifts) {
+        ride(ground, player, lift);
+        report.assumed["lifts"].push_back(lift.entity->name);
+        if (lift.arrives) continue;
+        const glm::vec3 to = lift.entity->worldPosition() + lift.way;
+        json& issue = report.add("warning", "lift", *lift.entity, lift.entity->name + " leads nowhere. There is no ground beside it at " +
+                                     text(to.x) + ", " + text(to.y) + ", " + text(to.z) + ".",
+                                 "Correct levelHint.travel, the way from its place in the scene.");
+        issue["position"] = vector(to);
+    }
+    const Closest closest = spread(ground, player, ground.region.at(start), lifts);
 
     // What the player should touch.
     float lowest = infinite;
@@ -284,7 +374,9 @@ void reach(const Space& space, const json& options, Report& report) {
         }
         if (near >= 0) told.insert(ground.region.at(near));
         json& issue = report.add("warning", "unreachable", e, "The player cannot reach the trigger " + e.name + ".",
-                                 near < 0 ? "Put it where somebody can walk or jump to." : "Add a way there, or give the right speed and jump.");
+                                 near < 0 ? "Put it where somebody can walk or jump to." :
+                                            "Add a way there, or give the right speed and jump. If a script opens or moves something on the way, "
+                                            "add a levelHint to that.");
         issue["position"] = vector(box.center());
     });
 
@@ -327,7 +419,7 @@ void reach(const Space& space, const json& options, Report& report) {
         if (owner.piece >= 0 && space.things[space.thingOf[owner.piece]].moves) continue; // a lift
         const Entity& e = owner.piece < 0 ? *player.entity : *space.pieces[owner.piece].entity;
         const auto it = closest.find(int(r));
-        const bool ferry = std::any_of(lifts.begin(), lifts.end(), [&](Aabb lift) {
+        const bool ferry = std::any_of(movers.begin(), movers.end(), [&](Aabb lift) {
             if (it == closest.end()) return false;
             Aabb between;
             between.add(grid.position(it->second.first));
@@ -350,7 +442,7 @@ void reach(const Space& space, const json& options, Report& report) {
         if (told.contains(int(r)) && code == "unreachable") continue; // a trigger there has been reported
         json& issue = report.add(ferry ? "note" : "warning", code.c_str(), e,
                                  "The player cannot reach the ground on " + e.name + ". " + why + (ferry ? " Something that moves may carry them." : ""),
-                                 "Add steps, a bridge or a lift, or give the right speed and jump.");
+                                 "Add steps, a bridge or a lift, or give the right speed and jump. Describe a lift that scripts move with a levelHint.");
         issue["position"] = vector(middle);
         issue["area"] = std::round(region.size() * grid.cell * grid.cell * 10) / 10;
         if (!measure.is_null()) issue["measure"] = measure;

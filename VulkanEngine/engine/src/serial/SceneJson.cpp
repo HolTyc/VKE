@@ -178,6 +178,7 @@ json diffEntity(const json& base, const json& current) {
     a.erase("scripts");
     b.erase("scripts");
     json patch = diff(a, b);
+    if (patch.contains("active") && patch["active"].is_null()) patch["active"] = true; // only false is written elsewhere
     if (!sameSlots(before, after)) {
         patch["scripts"] = after;
     } else {
@@ -221,6 +222,8 @@ void forEachAssetPath(json& root, const std::function<std::string(const std::str
         for (const char* key : {"sprite", "ui", "audio"})
             if (e.contains(key)) path(e[key], key[0] == 'a' ? "clip" : "texture");
         if (e.contains("collider")) path(e["collider"], "mesh");
+        if (e.contains("tilemap") && e["tilemap"].is_object() && e["tilemap"].contains("legend") && e["tilemap"]["legend"].is_object())
+            for (json& tile : e["tilemap"]["legend"]) path(tile, "texture");
         for (const char* key : {"meshRenderer", "skinnedMesh"}) {
             if (!e.contains(key) || !e[key].is_object()) continue;
             path(e[key], key[0] == 'm' ? "mesh" : "model");
@@ -265,7 +268,7 @@ void appendValue(std::string& out, const json& j, size_t depth) {
     // Keep the most useful keys at the start. nlohmann::json orders the
     // remaining keys lexically, even for newly introduced components.
     constexpr std::string_view first[] = {
-        "version", "entities", "id", "name", "parent", "prefab", "transform",
+        "version", "entities", "id", "name", "parent", "active", "prefab", "transform",
         "position", "rotation", "scale", "type", "props"
     };
     bool comma = false;

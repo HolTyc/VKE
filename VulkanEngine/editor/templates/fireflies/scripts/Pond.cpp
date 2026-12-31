@@ -89,7 +89,7 @@ private:
         std::snprintf(clock, sizeof(clock), "%d:%02d", seconds / 60 % 10, seconds % 60);
         ui("Clock").text = clock;
         ui("Hint").text = started ? "" : network().isHost() ? "Friends join with PIN " + network().pin() : "Practice";
-        for (const char* name : {"Panel", "Winner", "Again"}) ui(name).visible = left <= 0;
+        scene().findByName("Result")->setActive(left <= 0); // the panel with everything on it
         const bool draw = winners > 1;
         ui("Winner").text = draw ? "A DRAW" : best == me ? "YOU WIN" : std::string(kPlayers[best].name) + " WINS";
         ui("Winner").color = draw ? glm::vec4(1) : kPlayers[best].color;

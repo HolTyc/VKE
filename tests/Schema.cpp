@@ -89,6 +89,30 @@ void schema() {
           "Restore the selected layer, mask and named bone");
     check(s["tilemap"]["fields"]["legend"]["fields"]["solid"]["default"] == false, "Map item schema");
     check(s["animation"]["fields"]["clips"]["fields"]["count"]["min"] == 1, "Clip bounds");
+    check(entitySchema()["active"]["default"] == true, "What every entity has");
+    {
+        // Switched off things, lights and tile pictures in files.
+        const std::string text = R"({"version":2,"entities":[
+            {"id":"0000000000000001","name":"Menu","active":false},
+            {"id":"0000000000000002","name":"Map","tilemap":{"rows":["#"],"legend":{"#":{"texture":"a/b.png","columns":4,"frame":3,"castShadows":false}}}},
+            {"id":"0000000000000003","name":"Tune","audio":{"clip":"a.wav","persistent":true},"sprite":{"lit":false,"castShadows":true}},
+            {"id":"0000000000000004","name":"Lamp","attach":{"bone":"Hand"},"levelHint":{"opens":true,"travel":[0,3,0]}},
+            {"id":"0000000000000005","name":"Plain","sprite":{},"audio":{},"tilemap":{"rows":["#"],"legend":{"#":{"solid":true}}}}]})";
+        Scene copy;
+        SceneSerializer files(copy, fs::path{});
+        check(files.deserialize(text, error) && files.warnings().empty(), "Read the new fields");
+        const auto& tile = copy.findByName("Map")->get<TilemapComponent>()->legend.at("#");
+        check(!copy.findByName("Menu")->active() && tile.texturePath == "a/b.png" && tile.columns == 4 && tile.rows == 1 && tile.frame == 3 &&
+                  copy.findByName("Tune")->get<AudioSourceComponent>()->persistent && copy.findByName("Lamp")->get<LevelHintComponent>()->travel.y == 3,
+              "with their values");
+        const auto written = files.serialize();
+        check(files.deserialize(written, error) && files.serialize() == written && !copy.findByName("Menu")->activeSelf(), "Save them again");
+        const auto entities = json::parse(written)["entities"];
+        const auto& plain = entities[4];
+        check(entities[0]["active"] == false && !plain.contains("active") && !plain["sprite"].contains("lit") && !plain["audio"].contains("persistent") &&
+                  plain["tilemap"]["legend"]["#"] == json::parse(R"({"color":[1.0,1.0,1.0,1.0],"solid":true})"), "Defaults stay out of files");
+        check(renameReferences(text, "a/b.png", "c.png").find("\"c.png\"") != std::string::npos, "Tile pictures follow a renamed file");
+    }
     for (const auto& c : s) {
         check(!c["description"].empty(), "Component description");
         for (const auto& spec : c["fields"])
@@ -109,7 +133,9 @@ void schema() {
     active.get<MeshRendererComponent>()->material.uvScale = 1;
     active.remove<LightComponent>();
     active.add<UIComponent>().text = "Go";
+    active.add<TilemapComponent>().legend["#"].frame = 2;
     copyInspectorFields(active, before, dest);
+    check(dest.get<TilemapComponent>()->legend.at("#").frame == 2, "Copy a tile legend");
     check(dest.get<CameraComponent>()->orthoSize == 17 && dest.get<CameraComponent>()->nearClip == .2f,
           "Copy only edited fields");
     check(!dest.get<CameraComponent>()->primary, "Multi-edit leaves a single primary camera");
@@ -152,6 +178,15 @@ void validation(const fs::path& project) {
     const auto scripts = json::parse(R"({"Player":{"fields":{"speed":{"type":"float"},"target":{"type":"entity"}}}})");
     auto issues = checkScene(project, "scenes/main.scene", doc, scripts);
     check(issues.size() == 8, "Detect invalid properties, reference, camera, clips and tiles");
+    std::string codes;
+    for (const auto& issue : checkScene(project, "scenes/main.scene", json::parse(R"({"version":2,"entities":[
+            {"id":"0000000000000001","name":"Hero","active":"no","skinnedMesh":{}},
+            {"id":"0000000000000002","name":"Sword","parent":"0000000000000001","attach":{"bone":"Hand"}},
+            {"id":"0000000000000003","name":"Loose","attach":{"bone":"Hand"}},
+            {"id":"0000000000000004","name":"Map","actve":false,
+             "tilemap":{"rows":["#"],"legend":{"#":{"columns":4,"rows":2,"frame":8},"a":{"frame":0}}}}]})")))
+        codes += issue["code"].get<std::string>() + (issue["suggestion"] == "active" ? "! " : " ");
+    check(codes == "wrong-type no-bones unknown-component! invalid-frame ", "Report a wrong switch, a missing model, a typo and a frame beyond the sheet");
     doc["entities"][0]["id"] = nullptr;
     doc["entities"][0]["name"] = json::array();
     check(!checkScene(project, "bad.scene", doc).empty(), "Malformed name and id do not throw");
@@ -215,6 +250,10 @@ void edits(const fs::path& project) {
     check(sceneQuery(project, {}, "A")["entities"].size() == 1, "Read by name");
     check(sceneQuery(project, {}, "0000000000000002")["entities"][0]["name"] == "B", "Read by id");
     check(sceneQuery(project, {})["entities"][0].contains("components"), "Outline scene");
+    check(sceneEdit(project, {}, json::parse(R"({"entity":"C","patch":{"active":false}})"))["ok"], "Switch an entity off");
+    const auto outline = sceneQuery(project, {})["entities"][2];
+    check(outline["active"] == false && outline["components"] == json::array({"camera"}), "The outline tells what is off");
+    check(sceneEdit(project, {}, json::parse(R"({"entity":"C","path":"/active","value":null})"))["ok"] && read(file) == updated, "and on again");
     const auto bad = json::parse(R"([
         {"entity":"C","delete":true},
         {"entity":"A","path":"/transform/positon","value":[4,5,6]}])");

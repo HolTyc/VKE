@@ -36,6 +36,13 @@ struct AppConfig {
                                     // (width/height ignored)
 };
 
+// How time passes in a game, as its scripts want it. See Script::setPaused.
+struct GameTime {
+    bool paused = false;
+    float scale = 1;
+    float of(float dt) const { return paused ? 0 : dt * scale; }
+};
+
 // Entry point of the engine. Subclass it, override onStart / onUpdate / onGui,
 // then call run().
 class Application {
@@ -96,8 +103,13 @@ public:
     bool editorVisible() const { return editorVisible_; }
 
     // Freezes animations and sound. onUpdate still runs, with the real dt.
+    // This is the editor's Pause, apart from the one of the game below.
     void setPaused(bool paused);
     bool paused() const { return paused_; }
+    // The pause and speed that the game sets for itself. GameRuntime obeys it.
+    const GameTime& gameTime() const { return gameTime_; }
+    void setGamePaused(bool paused);
+    void setTimeScale(float scale) { gameTime_.scale = scale; }
     // Moves skinned animations on by hand, for single steps while paused.
     void advanceAnimations(float dt);
 
@@ -133,6 +145,7 @@ private:
     Navigation navigation_;
     std::vector<Text> texts_;
     bool running_ = false, paused_ = false;
+    GameTime gameTime_;
     std::chrono::steady_clock::time_point lastTime_;
     bool editorVisible_ = true; // initialized from config.editor
 };

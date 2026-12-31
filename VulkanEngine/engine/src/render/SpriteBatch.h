@@ -36,6 +36,8 @@ public:
     // Unit quad through an arbitrary matrix, for sprites below a parent.
     void DrawQuad(const glm::mat4& model, const glm::vec4& color, VkDescriptorSet texture,
                   const glm::vec4& uv = {0, 0, 1, 1});
+    // Set 1 of what is drawn from now on, for pipelines with two textures.
+    void SetSecondTexture(VkDescriptorSet texture);
     void End();
     const Stats& GetStats() const { return m_Stats; }
 
@@ -58,7 +60,7 @@ private:
     QuadVertex* m_Mapped = nullptr;
     VkCommandBuffer m_Cmd{};
     VkPipelineLayout m_Layout{};
-    VkDescriptorSet m_Texture{};
+    VkDescriptorSet m_Texture{}, m_Second{};
     uint32_t m_BatchStartQuad = 0;
     bool m_WarnedFull = false;
     Stats m_Stats;

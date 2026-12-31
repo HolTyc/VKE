@@ -20,5 +20,6 @@ if (coin) coin->transform().rotation.z = 45;
 ```
 
 - A change to the file reaches every instance, except for the fields an instance overrides.
+- `"active": false` or `true` in `overrides` switches a member off or on in one instance.
 - A prefab may contain instances of other prefabs, but not of itself.
 - The entities of an instance cannot get another parent. Unpack the instance in the editor first.

@@ -61,6 +61,6 @@ Text draws its `background` over the widget box. The default is transparent for 
 
 Text and button labels accept `outline` and `shadow` as RGBA colors. Their alpha defaults to zero. Outline width and shadow offset use the same scaled pixels as the widget. Positive offsets move the shadow right and down.
 
-Update text the same way: `scene().findByName("Score")->get<vke::UIComponent>()->text = "3 / 6";`. `visible` hides a widget and `enabled` false makes a button inactive.
+Update text the same way: `scene().findByName("Score")->get<vke::UIComponent>()->text = "3 / 6";`. `visible` hides a widget and `enabled` false makes a button inactive. To show and hide a whole menu, put its widgets below one entity and use `setActive()`. The topic pause has a complete pause menu.
 
 Check the result with `vke shot`. Long texts can leave their box.

@@ -25,6 +25,7 @@ namespace vke {
 
 class PortalViews;
 class ShadowMaps;
+class SpriteLights;
 class Window;
 
 // GPU-side light, std140-compatible with the GLSL Light struct.
@@ -140,12 +141,22 @@ public:
                                const std::string& vertSpvPath,
                                const std::string& fragSpvPath);
 
-    // What the last 3D frame took, over all views and shadow maps.
+    // What the last frame took, over all views, shadow maps and 2D lights.
     struct Stats {
         uint32_t objects = 0; // drawn, one for each view they are in
         uint32_t draws = 0;   // sent to the GPU, copies of a mesh together
+        uint64_t triangles = 0;
     };
     const Stats& stats() const { return stats_; }
+
+    // Milliseconds. `waited` is the part of the last frame in which the CPU
+    // only waited for the GPU or the screen. `gpu` belongs to the frame
+    // MAX_FRAMES_IN_FLIGHT before it, and stays -1 where drivers cannot tell.
+    struct Timing {
+        float waited = 0, gpu = -1;
+    };
+    void measureTime(); // from the next frame on
+    const Timing& timing() const { return timing_; }
 
     // Seconds, for effects such as the rims of portals. Moved on by Application.
     float time = 0;
@@ -207,6 +218,7 @@ private:
     Instance* allocateInstances(uint32_t count, VkBuffer& buffer, VkDeviceSize& offset);
     VkCommandBuffer earlyCommands(); // run before the frame's own
     void renderSprites(Scene& scene, Entity* camera);
+    bool drawSpriteLights(Scene& scene, const glm::mat4& viewProjection, const glm::vec2& center, const glm::vec2& halfView);
     std::shared_ptr<Texture> cachedTexture(const std::string& path, bool srgb);
     void createDescriptorResources();
     void recreateSwapchain();
@@ -244,6 +256,9 @@ private:
     static constexpr uint32_t kChunkInstances = 8192;
     std::vector<InstanceChunk> instances_[MAX_FRAMES_IN_FLIGHT];
     Stats stats_;
+    Timing timing_;
+    VkQueryPool timestamps_ = VK_NULL_HANDLE; // per frame: start of its own commands, end, start of the early ones
+    bool timed_[MAX_FRAMES_IN_FLIGHT] = {}, timedEarly_[MAX_FRAMES_IN_FLIGHT] = {};
     uint32_t instancesUsed_ = 0; // in this frame, over all chunks
 
     // Skinned rendering: set 1 is one dynamic-offset UBO holding a bone
@@ -277,7 +292,8 @@ private:
     // Allocated on the first 2D frame. Uses the same device, render pass,
     // texture descriptors and frame fences as the mesh renderer.
     std::unique_ptr<SpriteBatch> spriteBatch_;
-    std::unique_ptr<SpritePipeline> spritePipeline_;
+    std::unique_ptr<SpritePipeline> spritePipeline_, litSprites_;
+    std::unique_ptr<SpriteLights> spriteLights_; // made for the first scene that has any
     std::unique_ptr<PostProcess> post_;
     std::unique_ptr<PortalViews> portals_; // made for the first scene that has any
     VkRect2D sceneRect_{};

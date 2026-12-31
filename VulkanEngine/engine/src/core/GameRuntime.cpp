@@ -64,6 +64,7 @@ void GameRuntime::start(const std::string& scene) {
     app_.input().resetMouse(app_.window());
     app_.session().clear();
     app_.pendingScene_.clear();
+    app_.gameTime_ = {};
     const auto& renderer = app_.renderer();
     before_ = {renderer.clearColor, renderer.postProcessParams, renderer.ambientLight,
                renderer.postProcessStrength, renderer.portalDepth, app_.input().source};
@@ -72,6 +73,12 @@ void GameRuntime::start(const std::string& scene) {
                          {"accept", {"Enter", "Space", "PadA"}, {}},
                          {"click", {"MouseLeft"}, {}}});
     app_.network().sceneLoaded(app_.scene(), scene);
+    startScripts();
+}
+
+void GameRuntime::startScripts() {
+    // The first hooks already hear and see everything in its place.
+    updateAttachments(app_.scene());
     app_.audio().updateListener(app_.scene());
     scripts_.start(app_.scene());
 }
@@ -97,19 +104,27 @@ void GameRuntime::pollButtons() {
 void GameRuntime::update(float dt) {
     Scene& scene = app_.scene();
     Physics& physics = app_.physics();
+    // For the whole frame. What scripts change now counts from the next one,
+    // apart from physics steps, which end with a pause at once.
+    const bool paused = app_.gameTime().paused;
+    const float played = app_.gameTime().of(dt);
     // The host of a multiplayer session decides about the scene.
     if (const std::string file = app_.network().takeScene(); !file.empty() && !app_.loadScene(file))
         app_.network().sceneLoaded(scene, file);
-    for (const auto& request : app_.network().takeRequests())
-        if (Entity* target = scene.findByUuid(request.entity)) scripts_.request(*target, request.player, request.what);
+    for (const auto& request : app_.network().takeRequests()) {
+        Entity* target = scene.findByUuid(request.entity);
+        if (target && target->active()) scripts_.request(*target, request.player, request.what);
+        else if (target) warn(target->name + " is switched off, so its scripts do not get the request " + request.what + ".");
+    }
     pollButtons();
-    scene.forEach<SpriteAnimationComponent>([dt](Entity&, SpriteAnimationComponent& animation) {
-        animation.advance(dt);
+    if (paused) app_.input().endFixed(); // the press that closes a menu is not also a jump
+    else scene.forEach<SpriteAnimationComponent>([played](Entity&, SpriteAnimationComponent& animation) {
+        animation.advance(played);
     });
-    remaining_ += dt;
+    remaining_ += played;
     physics.prepare(scene);
     // The tolerance keeps 60 Hz displays at exactly one step per frame.
-    while (remaining_ >= fixedStep - 1e-5f) {
+    while (remaining_ >= fixedStep - 1e-5f && !app_.gameTime().paused) {
         remaining_ = std::max(remaining_ - fixedStep, 0.f);
         ++steps_;
         app_.input().beginFixed();
@@ -121,8 +136,8 @@ void GameRuntime::update(float dt) {
         app_.input().endFixed();
     }
     physics.interpolate(scene, std::min(remaining_ / fixedStep, 1.f));
-    scripts_.update(scene, dt);
-    followTargets(scene, dt);
+    scripts_.update(scene, played, dt, paused);
+    if (!paused) followTargets(scene, played);
     if (!app_.pendingScene_.empty()) switchScene();
     app_.audio().update(scene);
 }
@@ -139,7 +154,8 @@ void GameRuntime::switchScene() {
         return;
     }
     for (const auto& warning : io.warnings()) warn(warning);
-    app_.audio().stopAll(app_.scene());
+    app_.gameTime_ = {};
+    app_.audio().changeScene(app_.scene(), next);
     app_.scene() = std::move(next);
     app_.pendingScene_.clear(); // ignore requests from the old scene's onDestroy
     app_.texts_.clear();
@@ -152,11 +168,11 @@ void GameRuntime::switchScene() {
     trace("scene", file);
     app_.network().clearCallbacks();
     app_.network().sceneLoaded(app_.scene(), file);
-    app_.audio().updateListener(app_.scene());
-    scripts_.start(app_.scene());
+    startScripts();
 }
 
 void GameRuntime::stop() {
+    app_.gameTime_ = {};
     app_.network().disconnect();
     app_.network().clearCallbacks(); // they belong to scripts
     app_.audio().stopAll(app_.scene());

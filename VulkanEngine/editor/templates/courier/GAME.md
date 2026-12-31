@@ -14,5 +14,10 @@ Bringing all three home earns a perfect shift.
 The first route teaches a single jump. The second climbs to the bell tower and
 the third links three jumps at alternating heights. In the editor, select
 **Roof tiles** on any route and paint a tile or erase it with the right mouse button.
-An unbroken route should still pass `vke test NightShift`. The test also checks
-the optional stamps and replay. See `art/STYLE.md` for the palette and review process.
+`#` is the edge of a roof, `v` a wall, and `d`, `o` and `x` walls with a dark, a dim
+and a lit window. An unbroken route should still pass `vke test NightShift`. The test
+also checks the optional stamps and replay.
+
+The **Music** of every scene is persistent, so one tune plays on through all of them
+and through every retry. `python3 art/make.py` makes it, and the roof tiles.
+See `art/STYLE.md` for the palette and review process.

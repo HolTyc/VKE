@@ -72,6 +72,15 @@ void Script::request(Entity& target, const std::string& what) const { network().
 
 Session& Script::session() const { return app_->session(); }
 
+void Script::setPaused(bool paused) const { app_->setGamePaused(paused); }
+bool Script::paused() const { return app_->gameTime().paused; }
+float Script::timeScale() const { return app_->gameTime().scale; }
+
+void Script::setTimeScale(float scale) const {
+    if (scale >= .01f && scale <= 10) app_->setTimeScale(scale); // false for NaN too
+    else warn("Time scale " + std::to_string(scale) + " is outside .01 to 10 and was ignored. Use setPaused(true) to stop the game.");
+}
+
 void Script::drawText(const std::string& text, glm::vec2 at, float size, const glm::vec4& color) const {
     app_->drawText(text, at, size, color);
 }

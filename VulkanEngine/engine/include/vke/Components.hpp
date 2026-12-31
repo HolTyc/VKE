@@ -13,6 +13,7 @@ namespace vke {
 
 class CollisionMesh;
 class Mesh;
+class Scene;
 class SkinnedModel;
 struct SkeletonPose;
 class Texture;
@@ -82,7 +83,13 @@ struct SpriteComponent : Component {
     int layer = 0;
     std::shared_ptr<Texture> texture;
     std::string texturePath; // retain the project-relative path even if the image is missing
+    bool lit = true;          // 2D lights change its brightness
+    bool castShadows = false; // it blocks them, with its collider or else its rectangle
 };
+
+// UVs of the top-left and bottom-right texel centers of one frame of a sprite
+// sheet. Frame zero is at the top left.
+glm::vec4 sheetUV(int columns, int rows, int frame, uint32_t textureWidth, uint32_t textureHeight);
 
 // A rectangular sprite sheet. Frame zero is at the top left. Clips share the
 // texture on the entity's SpriteComponent. Time belongs to playback, not files.
@@ -137,8 +144,13 @@ struct UIComponent : Component {
 };
 
 struct Tile {
-    glm::vec4 color{1};
+    glm::vec4 color{1};      // multiplied with the picture
     bool solid = false;
+    bool castShadows = true; // a solid tile also blocks 2D lights
+    // A frame of a sprite sheet. Without one, a square in a single color.
+    std::string texturePath;
+    std::shared_ptr<Texture> texture;
+    int columns = 1, rows = 1, frame = 0;
 };
 
 // The origin is the center of the top left tile. Columns grow to the right,
@@ -146,6 +158,7 @@ struct Tile {
 struct TilemapComponent : Component {
     float tileSize = 1;
     int layer = -1;
+    bool lit = true; // see SpriteComponent
     std::vector<std::string> rows;
     std::map<std::string, Tile> legend;
 
@@ -174,6 +187,9 @@ struct ParticleEmitterComponent : Component {
     float remainder = 0;
 };
 
+// Lights meshes in 3D. A 2D scene that has any light is dark where none
+// shines: a directional one lights everything evenly there, a spot light
+// points along the entity's X axis.
 struct LightComponent : Component {
     enum class Type { Directional = 0, Point = 1, Spot = 2 };
 
@@ -184,7 +200,8 @@ struct LightComponent : Component {
     // Spot lights only: cone half-angles in degrees (direction = transform forward).
     float     innerAngle = 12.0f; // full brightness inside this
     float     outerAngle = 25.0f; // fades to zero at this
-    // For the first directional light and up to four spot lights.
+    // In 3D for the first directional light and up to four spot lights, in 2D
+    // for any point or spot light.
     bool      shadows    = false;
 };
 
@@ -280,6 +297,15 @@ struct SkinnedMeshRendererComponent : Component {
     SkeletonPose pose() const; // everything blended
     glm::mat4 joint(const std::string& name) const; // of that pose, in model space
 };
+
+// Fastens an entity to a bone of its parent, which has to be an animated
+// model. The entity's transform is then relative to the bone. Only position
+// and rotation of the bone count, so things keep their size on any rig.
+struct BoneAttachmentComponent : Component {
+    std::string bone;
+    glm::mat4 pose{1.0f}; // runtime: the bone, relative to the parent
+};
+void updateAttachments(Scene& scene); // after scripts have posed the models
 
 inline void SkinnedMeshRendererComponent::fadeTo(int newClip, float seconds) {
     const auto it = states.find(current);
@@ -380,6 +406,12 @@ struct NavAgentComponent : Component {
     float age = 0;               // and how many seconds ago
 };
 
+// What scripts do with an entity, for `vke level`. The game ignores it.
+struct LevelHintComponent : Component {
+    bool opens = false;      // taken out of the way, such as a gate that rises
+    glm::vec3 travel{0.0f};  // how far it is moved from its place, such as a lift
+};
+
 // An opening in a wall that leads to another portal, in 3D scenes. It shows
 // the view from there, and rigid bodies pass through it. See Portal.hpp for
 // how to place one. The wall needs no hole.
@@ -400,6 +432,9 @@ struct AudioSourceComponent : Component {
     bool  loop        = false;
     bool  playOnStart = true;
     bool  spatial     = false;  // heard from the entity's position
+    // Music that goes on while the game is paused, and in the next scene if
+    // that has a persistent source with the same clip.
+    bool  persistent  = false;
 
     void play() { command = Command::Play; } // from the beginning
     void stop() { command = Command::Stop; }

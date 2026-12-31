@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdlib>
 
 namespace vke {
@@ -287,7 +288,10 @@ VkResult Swapchain::submitAndPresent(VkCommandBuffer cmd, uint32_t frameIndex, u
     present.swapchainCount = 1;
     present.pSwapchains = &swapchain_;
     present.pImageIndices = &imageIndex;
-    return vkQueuePresentKHR(ctx_.presentQueue, &present);
+    const auto start = std::chrono::steady_clock::now();
+    const VkResult result = vkQueuePresentKHR(ctx_.presentQueue, &present);
+    presentMs_ = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
+    return result;
 }
 
 } // namespace vke

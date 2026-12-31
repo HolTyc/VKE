@@ -15,7 +15,8 @@ class ScriptHost;
 // same in both.
 //
 // Every frame: as many onFixedUpdate + physics steps of 1/60 s as time allows,
-// then onUpdate with bodies drawn between their last two positions.
+// then onUpdate with bodies drawn between their last two positions. While the
+// game is paused, only buttons, realTime() scripts and scene changes go on.
 class GameRuntime {
 public:
     static constexpr float fixedStep = 1.f / 60;
@@ -31,6 +32,7 @@ public:
 private:
     void dispatchContacts();
     void switchScene();
+    void startScripts();
     void pollButtons();
 
     Application& app_;

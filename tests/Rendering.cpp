@@ -40,6 +40,8 @@ struct Picture {
         const float f = 1 / std::tan(glm::radians(30.f)) / -p.z;
         return near(p.x * f * float(h) / float(w) * .5f + .5f, .5f - p.y * f * .5f);
     }
+    // The same in 2D, for a camera at the origin that shows 5 units up and down.
+    glm::vec3 flat(float x, float y) const { return near(x / 10 * float(h) / float(w) + .5f, .5f - y / 10); }
     // A position from 0 to 1, averaged over a few pixels.
     glm::vec3 near(float x, float y) const {
         glm::vec3 sum(0);
@@ -175,7 +177,7 @@ private:
 
 // A square that hangs on one bone, with a clip for each given track of
 // positions at 0, 1 and 2 seconds.
-std::string puppet(const std::string& name, const std::map<std::string, std::pair<std::string, std::vector<float>>>& clips) {
+std::string puppet(const std::string& name, const std::map<std::string, std::pair<std::string, std::vector<float>>>& clips, float size = 1) {
     Glb glb;
     json primitive = glb.quad({0, 0, 0});
     primitive["attributes"]["JOINTS_0"] = glb.joints(6, 0);
@@ -184,7 +186,7 @@ std::string puppet(const std::string& name, const std::map<std::string, std::pai
     primitive["attributes"]["WEIGHTS_0"] = glb.floats(weights, "VEC4");
     glb.doc["meshes"] = {{{"primitives", {primitive}}}};
     glb.doc["skins"] = {{{"joints", {1}}}};
-    glb.doc["nodes"] = {{{"mesh", 0}, {"skin", 0}}, {{"name", "bone"}}};
+    glb.doc["nodes"] = {{{"mesh", 0}, {"skin", 0}}, {{"name", "bone"}, {"scale", {size, size, size}}}};
     glb.doc["scenes"] = {{{"nodes", {0, 1}}}};
     const int times = glb.floats({0, 1, 2}, "SCALAR");
     for (const auto& [clip, track] : clips)
@@ -547,6 +549,209 @@ void spriteEdges(Stage& stage) {
     check(p.at(160, 213).r > 250 && p.at(160, 213).b < 3, "and so has the lower one");
 }
 
+// Each tile shows its own part of one picture.
+void tilePictures(Stage& stage) {
+    const auto file = scratch / "tiles.ppm";
+    std::ofstream out(file, std::ios::binary);
+    out << "P6\n16 8\n255\n";
+    const std::string colors[] = {{"\xff\0\0", 3}, {"\0\xff\0", 3}, {"\0\0\xff", 3}, {"\xff\xff\xff", 3}, // four in a row, then
+                                  {"\xff\xff\0", 3}, {"\0\xff\xff", 3}, {"\xff\0\xff", 3}, {"\0\0\0", 3}};
+    for (int y = 0; y < 8; ++y)
+        for (int x = 0; x < 16; ++x) out << colors[y / 4 * 4 + x / 4];
+    out.close();
+    stage.scene().is2D = true;
+    stage.camera({0, 0, 0});
+    auto& e = stage.scene().createEntity("Map");
+    e.transform().position = {-2, 1, 0};
+    auto& map = e.add<TilemapComponent>();
+    map.rows = {"rrrb", "g.yp"};
+    const auto tile = [&](int frame, glm::vec4 tint = glm::vec4(1)) {
+        Tile t;
+        t.color = tint;
+        t.texture = stage.renderer().loadTexture(file.string());
+        t.columns = 4, t.rows = 2, t.frame = frame;
+        return t;
+    };
+    map.legend = {{"r", tile(0)}, {"g", tile(1)}, {"b", tile(2)}, {"y", tile(4, {1, .5f, 1, 1})}, {"p", {{.5f, 0, .5f, 1}}}};
+    auto shot = stage.shoot("tiles");
+    const auto is = [&](float x, float y, glm::vec3 color) { return glm::length(shot.flat(x, y) - color) < 8; };
+    check(is(-2, 1, {255, 0, 0}) && is(-1, 1, {255, 0, 0}) && is(-.55f, 1.4f, {255, 0, 0}) && is(1, 1, {0, 0, 255}), "Tiles in a row repeat their picture");
+    check(is(-2, 0, {0, 255, 0}) && is(0, 0, {255, 128, 0}) && is(1, 0, {128, 0, 128}) && is(-1, 0, {0, 0, 0}),
+          "Frames of the second row, a tint, a plain color and a hole");
+    check(is(-2.45f, .55f, {255, 0, 0}) && is(-2.45f, .45f, {0, 255, 0}), "Nothing of the next frame at the edges");
+    check(stage.renderer().stats().objects == 7 && stage.renderer().stats().triangles == 14, "One quad for each picture");
+
+    // A map much larger than the view, turned: what is left out is not seen.
+    map.rows.assign(300, std::string(300, 'r'));
+    e.transform().position = {-90, 120, 0};
+    e.transform().rotation.z = 20;
+    shot = stage.shoot("tiles-large");
+    bool full = true;
+    for (float x = -6.4f; x < 6.5f; x += .4f)
+        for (float y = -4.8f; y < 4.9f; y += .4f) full &= is(x, y, {255, 0, 0});
+    check(full && stage.renderer().stats().objects < 500, "Only tiles in view are drawn, and all of those");
+    stage.scene().is2D = false;
+}
+
+// A lamp above a white floor, with a hedge between it and a part of the floor.
+void spriteLights(Stage& stage) {
+    stage.scene().is2D = true;
+    stage.renderer().ambientLight = glm::vec3(0);
+    stage.camera({0, 0, 0});
+    const auto sprite = [&](glm::vec3 position, glm::vec3 scale) -> SpriteComponent& {
+        auto& e = stage.scene().createEntity("Sprite");
+        e.transform().position = position;
+        e.transform().scale = scale;
+        return e.add<SpriteComponent>();
+    };
+    sprite({0, 0, 0}, {20, 12, 1}).layer = -5;
+    auto& hedges = stage.scene().createEntity("Hedge");
+    hedges.transform().position = {-1, 1, 0};
+    auto& map = hedges.add<TilemapComponent>();
+    map.rows = {"###"};
+    map.legend["#"] = {{1, 1, 1, 1}, true};
+    auto shot = stage.shoot("light-none");
+    check(luma(shot.flat(0, 3)) > 250, "Without a light a scene looks as it was drawn");
+
+    auto& lamp = stage.light(LightComponent::Type::Point, {0, -2, 0});
+    auto& holder = *stage.scene().findByName("Light");
+    lamp.range = 14;
+    lamp.shadows = true;
+    shot = stage.shoot("light");
+    const auto bright = [&](float x, float y) { return luma(shot.flat(x, y)); };
+    check(bright(0, -1.5f) > 240 && bright(0, 0) > 200 && bright(0, 0) < bright(0, -1.5f) && bright(6, -4.5f) < bright(3, -3), "Light fades with the distance");
+    check(bright(1.2f, 3) < 5 && bright(-3, 3) > 60 && bright(0, 1) > 150 && bright(4, 2) > 60, "A shadow behind the hedge, which is lit itself");
+    holder.transform().position = {5, -2, 0};
+    shot = stage.shoot("light-moved");
+    check(bright(1.2f, 3) > 60 && bright(-3, 3) < 5, "Moving the light moves the shadow");
+    check(bright(-4, 0) > 40, "and nothing else gets dark");
+    lamp.shadows = false;
+    shot = stage.shoot("light-no-shadow");
+    check(bright(-3, 3) > 20, "Shadows can be off");
+    lamp.shadows = true;
+
+    auto& glowing = sprite({-3, 3, 0}, {1, 1, 1});
+    glowing.lit = false;
+    glowing.color = {1, .5f, 0, 1};
+    auto& moon = stage.light(LightComponent::Type::Directional, {});
+    moon.color = {0, 0, 1};
+    moon.intensity = .25f;
+    shot = stage.shoot("light-ambient");
+    check(glm::length(shot.flat(-3, 3) - glm::vec3(255, 128, 0)) < 8, "What glows is not changed by lights");
+    const auto night = shot.flat(-4, 3.8f);
+    check(night.r < 5 && std::abs(night.b - 255 * std::pow(.25f, 1 / 2.2f)) < 4, "A directional light is the light of the whole scene");
+    moon.intensity = 0;
+
+    lamp.type = LightComponent::Type::Spot;
+    lamp.innerAngle = 20;
+    lamp.outerAngle = 25;
+    holder.transform().position = {-5, -3, 0};
+    shot = stage.shoot("light-spot");
+    check(bright(-1, -3) > 100 && bright(-5, -1) < 5 && bright(-6.3f, -3) < 5, "A spot light shines along X");
+    holder.transform().rotation.z = 90;
+    shot = stage.shoot("light-spot-up");
+    check(bright(-1, -3) < 5 && bright(-5, 0) > 100, "and turns with its entity");
+
+    // Values by mistake: a place that is no number, and less than no light.
+    holder.transform().position.x = NAN;
+    shot = stage.shoot("light-nowhere");
+    check(bright(-5, 0) < 5 && shot.flat(-3, 3).r > 250, "A light without a place shines nowhere");
+    holder.transform().position.x = -5;
+    lamp.intensity = -1;
+    shot = stage.shoot("light-negative");
+    check(bright(-5, 0) < 5 && shot.flat(-3, 3).r > 250, "and there is nothing darker than dark");
+
+    stage.scene().forAll<LightComponent>([](Entity& e, LightComponent&) { e.setActive(false); });
+    shot = stage.shoot("light-off");
+    check(bright(-5, 0) < 5, "It is dark when all lights are switched off");
+    stage.scene().is2D = false;
+}
+
+// A thing in the hand of a character that blends from one clip to another.
+void boneAttachments(Stage& stage) {
+    const std::vector<float> zero(9, 0.f), two = {2, 0, 0, 2, 0, 0, 2, 0, 0};
+    const auto file = puppet("hand.glb", {{"high", {"LINEAR", two}}, {"low", {"LINEAR", zero}}}, .01f);
+    stage.camera({1, 0, 6});
+    auto& hero = stage.scene().createEntity("Hero");
+    hero.transform().position = {0, .5f, 0};
+    auto& rig = hero.add<SkinnedMeshRendererComponent>();
+    rig.model = stage.renderer().loadSkinnedModel(file);
+    rig.play("low", 0);
+    auto& sword = stage.mesh(Primitive::Cube, {0, .5f, 0}, glm::vec3(.4f), {0, 1, 0, 1});
+    stage.scene().setParent(sword, &hero, false);
+    sword.add<BoneAttachmentComponent>().bone = "bone";
+    auto& gem = stage.scene().createEntity("Gem");
+    gem.transform().position = {0, 1, 0};
+    stage.scene().setParent(gem, &sword, false);
+    const auto at = [&](Entity& e, glm::vec3 p) { return glm::distance(e.worldPosition(), p) < .001f; };
+    stage.step(1.f / 60);
+    check(at(sword, {0, 1, 0}) && at(gem, {0, 1.4f, 0}), "The hand carries the thing at its offset, whatever the size of the bone");
+    rig.play("high", 1);
+    float last = 0;
+    bool even = true;
+    for (int i = 1; i <= 30; ++i) {
+        stage.step(1.f / 60, i % 2);
+        const glm::vec3 p = sword.worldPosition();
+        even &= at(sword, {rig.joint("bone")[3].x, 1, 0}) && p.x > last;
+        last = p.x;
+    }
+    check(even && std::abs(last - 1) < .01f, "It follows through the whole transition");
+    const auto shot = stage.shoot("attached");
+    check(shot.world({sword.worldPosition().x, 1, .2f}).g > 200 && shot.world({0, 1, .2f}).g < 10, "and is drawn there");
+    rig.setBoneRotation("bone", {0, 0, 90});
+    stage.step(1.f / 60);
+    check(at(sword, rig.joint("bone")[3] + glm::vec4(-.5f, .5f, 0, 0)), "It turns with the bone");
+    check(sword.transform().position == glm::vec3(0, .5f, 0) && std::abs(glm::length(glm::vec3(sword.worldMatrix()[0])) - .4f) < 1e-4f,
+          "and keeps its own offset and size");
+
+    sword.setWorldPosition({5, 5, 5});
+    check(at(sword, {5, 5, 5}), "Place it in the world");
+    const auto pose = sword.worldMatrix();
+    stage.scene().setParent(sword, nullptr);
+    stage.step(1.f / 60);
+    check(glm::distance(sword.worldPosition(), glm::vec3(pose[3])) < .001f && !sword.parent(), "Dropped, it stays where it was");
+    stage.scene().setParent(sword, &hero, false);
+    sword.transform().position = {0, 0, 0};
+    sword.get<BoneAttachmentComponent>()->bone = "none";
+    stage.step(1.f / 60);
+    check(at(sword, hero.worldPosition()), "Without such a bone it follows its parent");
+    sword.get<BoneAttachmentComponent>()->bone = "bone";
+    stage.step(1.f / 60);
+    sword.remove<BoneAttachmentComponent>();
+    check(at(sword, hero.worldPosition()), "Removing the component lets go");
+}
+
+// Entity::setActive for all that is drawn.
+void switchedOff(Stage& stage) {
+    stage.renderer().ambientLight = glm::vec3(0);
+    stage.camera({0, 0, 5});
+    auto& room = stage.scene().createEntity("Room");
+    auto& cube = stage.mesh(Primitive::Cube, {0, 0, 0}, glm::vec3(1));
+    auto& behind = stage.mesh(Primitive::Cube, {0, 0, -3}, glm::vec3(4), {1, 0, 0, 1});
+    stage.light(LightComponent::Type::Directional, {});
+    auto& lamp = *stage.scene().findByName("Light");
+    auto& smoke = stage.scene().createEntity("Smoke");
+    auto& effect = smoke.add<ParticleEmitterComponent>();
+    effect.size = 1;
+    effect.particles = {{{1.2f, 0, 0}, {}, 0}};
+    for (Entity* e : {&cube, &lamp, &smoke}) stage.scene().setParent(*e, &room);
+    auto shot = stage.shoot("on");
+    check(shot.near(.5f, .5f).g > 200 && shot.world({1.2f, 0, 0}).g > 100, "Everything is on");
+    cube.setActive(false);
+    shot = stage.shoot("cube-off");
+    check(shot.near(.5f, .5f).r > 200 && shot.near(.5f, .5f).g < 10, "Without the cube, what is behind it");
+    room.setActive(false);
+    shot = stage.shoot("room-off");
+    check(luma(shot.near(.5f, .5f)) < 5 && luma(shot.world({1.2f, 0, 0})) < 5, "Without its parent, the lamp and the smoke are gone too");
+    room.setActive(true);
+    shot = stage.shoot("room-on");
+    check(shot.near(.5f, .5f).r > 200 && shot.near(.5f, .5f).g < 10, "The cube is still off by itself");
+    auto& other = stage.camera({0, 0, -20}, {0, 180, 0});
+    stage.scene().findByName("Camera")->setActive(false);
+    check(stage.scene().primaryCamera() == &other, "Switching a camera off leaves the view to the next one");
+    (void)behind;
+}
+
 void animationBlending(Stage& stage) {
     // "low" holds the bone at x = 0, "high" at x = 2.
     const std::vector<float> zero(9, 0.f), two = {2, 0, 0, 2, 0, 0, 2, 0, 0};
@@ -695,6 +900,7 @@ int main(int argc, char** argv) {
         {"normalMaps", normalMaps}, {"sunShadow", sunShadow}, {"skinnedShadow", skinnedShadow}, {"spotShadow", spotShadow},
         {"portalShadow", portalShadow}, {"transparency", transparency}, {"particles", particles}, {"culling", culling},
         {"manyLights", manyLights}, {"manyTextures", manyTextures}, {"spriteEdges", spriteEdges},
+        {"tilePictures", tilePictures}, {"spriteLights", spriteLights}, {"boneAttachments", boneAttachments}, {"switchedOff", switchedOff},
         {"animationBlending", animationBlending}, {"sceneFields", sceneFields}};
     try {
         if (argc > 1 && !std::strcmp(argv[1], "bench")) {

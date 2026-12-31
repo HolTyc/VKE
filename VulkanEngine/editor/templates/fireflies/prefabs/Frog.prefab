@@ -3,7 +3,7 @@
   "entities": [
     {"id": "000000000000f201", "name": "Frog",
       "transform": {"scale": [1.2, 1.2, 1]},
-      "sprite": {"texture": "assets/frog.png", "layer": 3},
+      "sprite": {"texture": "assets/frog.png", "layer": 3, "castShadows": true},
       "ui": {"follow": {"entity": "000000000000f201"}, "offset": [0, -58], "size": [86, 24],
              "fontSize": 18, "background": [0.02, 0.08, 0.12, 0.84], "order": -1},
       "rigidBody": {"gravityScale": 0},
@@ -16,7 +16,7 @@
     },
     {"id": "000000000000f203", "name": "Ring", "parent": "000000000000f201",
       "transform": {"scale": [1.15, 1.15, 1]},
-      "sprite": {"texture": "assets/ring.png", "layer": 2, "color": [1, 1, 1, 0]}
+      "sprite": {"texture": "assets/ring.png", "layer": 2, "color": [1, 1, 1, 0], "lit": false}
     }
   ]
 }

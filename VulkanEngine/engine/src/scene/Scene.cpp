@@ -75,8 +75,7 @@ glm::mat4 Entity::worldPose() const {
 }
 
 void Entity::setWorldPosition(const glm::vec3& position) {
-    glm::mat4 toLocal{1.0f};
-    if (parent_) toLocal = parent_->worldMatrix();
+    const glm::mat4 toLocal = parentMatrix();
     if (glm::determinant(toLocal) == 0) return; // flattened parent: no such place
     transform().position = glm::vec3(glm::inverse(toLocal) * glm::vec4(position, 1.0f));
 }
@@ -84,7 +83,7 @@ void Entity::setWorldPosition(const glm::vec3& position) {
 void Entity::setWorldMatrix(const glm::mat4& world, bool flat) {
     glm::mat4 local = world;
     if (parent_) {
-        const glm::mat4 parent = parent_->worldMatrix(flat);
+        const glm::mat4 parent = parentMatrix(flat);
         if (glm::determinant(parent) == 0) return;
         local = glm::inverse(parent) * world;
     }
@@ -99,6 +98,20 @@ void Entity::setWorldMatrix(const glm::mat4& world, bool flat) {
         t.rotation = next.rotation;
         t.scale = next.scale;
     }
+}
+
+void Entity::setActive(bool on) {
+    if (on == activeSelf_) return;
+    activeSelf_ = on;
+    trace("active", on ? "on" : "off", this);
+    refreshActive();
+}
+
+void Entity::refreshActive() {
+    const bool now = activeSelf_ && (!parent_ || parent_->active_);
+    if (now == active_) return;
+    active_ = now;
+    for (Entity* child : children_) child->refreshActive();
 }
 
 Entity* EntityRef::get(Scene& scene) const {
@@ -180,7 +193,10 @@ bool Scene::setParent(Entity& child, Entity* parent, bool keepWorldPose) {
     if (child.parent_) std::erase(child.parent_->children_, &child);
     child.parent_ = parent;
     if (parent) parent->children_.push_back(&child);
+    // A bone of the old parent. One of the new parent is found before drawing.
+    if (child.attachment_) child.attachment_->pose = glm::mat4{1.0f};
     if (keepWorldPose) child.setWorldMatrix(world, is2D);
+    child.refreshActive();
     return true;
 }
 

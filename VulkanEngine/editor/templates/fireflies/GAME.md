@@ -13,3 +13,6 @@ most after a minute wins.
 counts. `vke test` plays with two and three frogs, also with `--delay 150 --loss 5`.
 To try it alone, start the packaged game twice, with `FIREFLIES=host` and
 `FIREFLIES=127.0.0.1` in the environment. `art/make.py` draws all pictures.
+
+The pond is as dark as **Moonlight** leaves it. Every firefly brings a light of its
+own, so rocks and frogs cast shadows.

@@ -51,12 +51,21 @@ vke level --player Hero --speed 6 --jump 1.5   # jump: how high, in units
 | `unreachable` | The player cannot walk or jump there, or to that trigger |
 | `gap-too-wide` | The same, because the jump is too short. `measure` has the numbers |
 | `player-start` | The player does not start on ground |
+| `lift` | A lift with a `levelHint` leads to no ground |
+| `hint` | A `levelHint` on something without a collider |
 
 `assumed` shows which player, speed and jump height it worked with. They come from the
 player's collider and `character`, and from script properties named `speed` and `jump`
 in the scene file. Give the right numbers if they are wrong.
 
-The check does not know what scripts open or move. Behind a gate or a lift, `unreachable` is expected: read the list, and let a playtest prove the way.
+The check does not know what scripts open or move. Tell it in the scene:
+
+```json
+{"name": "Gate", "levelHint": {"opens": true}},
+{"name": "Barge", "rigidBody": {"kinematic": true}, "levelHint": {"travel": [0, 0, -8.9]}}
+```
+
+`opens` leaves the colliders of a gate out. `travel` is how far a lift or ferry moves from its place and back, relative to its parent. Ground beside its whole way can then be reached with it. `assumed` lists both. The game ignores the hint, so let a playtest prove that the gate really opens.
 
 Things moved by a script or a body may float and overlap. Put parts that belong
 together below one parent, then they count as one thing. `skipped` says what could not

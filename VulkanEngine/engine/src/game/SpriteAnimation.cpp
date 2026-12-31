@@ -44,10 +44,13 @@ void SpriteAnimationComponent::advance(float dt) {
 }
 
 glm::vec4 SpriteAnimationComponent::uv(uint32_t textureWidth, uint32_t textureHeight) const {
+    return sheetUV(columns, rows, frame(), textureWidth, textureHeight);
+}
+
+glm::vec4 sheetUV(int columns, int rows, int frame, uint32_t textureWidth, uint32_t textureHeight) {
     if (columns <= 0 || rows <= 0 || !textureWidth || !textureHeight) return {0, 0, 1, 1};
-    const int index = frame();
     const glm::vec2 cell = 1.f / glm::vec2(columns, rows);
-    const glm::vec2 start = cell * glm::vec2(index % columns, index / columns);
+    const glm::vec2 start = cell * glm::vec2(frame % columns, frame / columns);
     const glm::vec2 inset = .5f * glm::min(cell, 1.f / glm::vec2(textureWidth, textureHeight));
     return {start + inset, start + cell - inset};
 }

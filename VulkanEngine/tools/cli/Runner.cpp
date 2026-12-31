@@ -17,6 +17,7 @@
 
 #include <dlfcn.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <map>
@@ -141,7 +142,8 @@ public:
             // Exercise constructors of classes without a scene attachment too.
             (void)scriptSchema(scripts_);
         }
-        runtime_.start(local.generic_string());
+        scene_ = local.generic_string();
+        runtime_.start(scene_);
         playing_ = true;
         checkScripts();
     }
@@ -238,40 +240,99 @@ public:
         } else capture(out, view);
     }
 
-    void play() {
+    // The scene and the timeline of the request, up to its first step.
+    void begin() {
         load(request_.value("scene", ""));
-        auto timeline = request_.value("events", json::array());
-        if (!timeline.is_array()) throw std::runtime_error("events must be an array");
-        std::vector<json> order(timeline.begin(), timeline.end());
-        std::stable_sort(order.begin(), order.end(), [](const json& a, const json& b) { return a.at("at").get<double>() < b.at("at").get<double>(); });
-        timeline = order;
-        for (const auto& e : timeline) {
-            int target = tick(e.at("at").get<double>());
-            run(float(target - ticks_) / 60);
-            int count = 0;
-            if (e.contains("moveMouse")) {
-                const auto& delta = e.at("moveMouse");
-                if (!delta.is_array() || delta.size() != 2 || !delta[0].is_number() || !delta[1].is_number())
-                    throw std::runtime_error("moveMouse requires two pixel offsets [dx, dy]");
-                moveMouse(delta[0].get<float>(), delta[1].get<float>());
-                ++count;
-            }
-            for (const std::string field : {"press", "hold", "release", "shot"}) {
-                if (!e.contains(field)) continue;
-                ++count;
-                auto key = e.at(field).get<std::string>();
-                if (field == "shot") shot(key);
-                else set(key, field == "release" ? 0.f : e.value("value", 1.f), field == "press");
-            }
-            if (count != 1) throw std::runtime_error("Each event requires exactly one of press, hold, release, moveMouse, shot");
-            for (auto& [k, _] : e.items())
-                if (k != "at" && k != "hold" && k != "press" && k != "release" && k != "moveMouse" && k != "shot" && k != "value")
-                    throw std::runtime_error("Unknown timeline field " + k);
+        const auto events = request_.value("events", json::array());
+        if (!events.is_array()) throw std::runtime_error("events must be an array");
+        timeline_.assign(events.begin(), events.end());
+        std::stable_sort(timeline_.begin(), timeline_.end(), [](const json& a, const json& b) { return a.at("at").get<double>() < b.at("at").get<double>(); });
+    }
+    void happen(const json& e) {
+        int count = 0;
+        if (e.contains("moveMouse")) {
+            const auto& delta = e.at("moveMouse");
+            if (!delta.is_array() || delta.size() != 2 || !delta[0].is_number() || !delta[1].is_number())
+                throw std::runtime_error("moveMouse requires two pixel offsets [dx, dy]");
+            moveMouse(delta[0].get<float>(), delta[1].get<float>());
+            ++count;
         }
-        const auto duration = tick(request_.value("duration", timeline.empty() ? 0. : time() + 1.));
-        if (duration < ticks_) throw std::runtime_error("An event occurs after duration");
-        run(float(duration - ticks_) / 60);
+        for (const std::string field : {"press", "hold", "release", "shot"}) {
+            if (!e.contains(field)) continue;
+            ++count;
+            auto key = e.at(field).get<std::string>();
+            if (field == "shot") shot(key);
+            else set(key, field == "release" ? 0.f : e.value("value", 1.f), field == "press");
+        }
+        if (count != 1) throw std::runtime_error("Each event requires exactly one of press, hold, release, moveMouse, shot");
+        for (auto& [k, _] : e.items())
+            if (k != "at" && k != "hold" && k != "press" && k != "release" && k != "moveMouse" && k != "shot" && k != "value")
+                throw std::runtime_error("Unknown timeline field " + k);
+    }
+    // Goes on to a step, with the events on the way and those that are due then.
+    void playTo(int target) {
+        for (;;) {
+            for (; next_ < timeline_.size() && tick(timeline_[next_].at("at").get<double>()) <= ticks_; ++next_) happen(timeline_[next_]);
+            if (ticks_ >= target) return;
+            advance(false);
+        }
+    }
+
+    void play() {
+        begin();
+        const double last = timeline_.empty() ? 0. : timeline_.back().at("at").get<double>();
+        const int duration = tick(request_.value("duration", timeline_.empty() ? 0. : last + 1.));
+        if (duration < tick(last)) throw std::runtime_error("An event occurs after duration");
+        playTo(duration);
         if (request_.at("mode") == "shot") shot("scene");
+    }
+
+    // Plays on from a moment and measures every frame. Nothing waits for a
+    // screen, and no picture is written.
+    json bench() {
+        using Clock = std::chrono::steady_clock;
+        const auto since = [](Clock::time_point start) { return std::chrono::duration<double, std::milli>(Clock::now() - start).count(); };
+        begin();
+        std::erase_if(timeline_, [](const json& e) { return e.contains("shot"); }); // writing them would be measured too
+        const int from = tick(request_.value("duration", 0.)), frames = request_.value("frames", 300);
+        playTo(from);
+        renderer().measureTime();
+        // Until pipelines are made and the graphics card runs at full speed.
+        for (const auto start = Clock::now(); since(start) < 400;) drawFrame();
+        std::vector<double> update, draw, gpu;
+        Renderer3D::Stats most;
+        for (int i = 0; i < frames + MAX_FRAMES_IN_FLIGHT; ++i) { // the last ones only fetch times of the GPU
+            const auto start = Clock::now();
+            if (i < frames) playTo(from + i + 1);
+            const double played = since(start);
+            const auto drawing = Clock::now();
+            drawFrame();
+            const double drawn = since(drawing) - renderer().timing().waited;
+            if (i >= MAX_FRAMES_IN_FLIGHT) gpu.push_back(renderer().timing().gpu);
+            if (i >= frames) continue;
+            update.push_back(played);
+            draw.push_back(drawn);
+            const auto& stats = renderer().stats();
+            most = {std::max(most.objects, stats.objects), std::max(most.draws, stats.draws), std::max(most.triangles, stats.triangles)};
+        }
+        // Both work at the same time, so a frame takes as long as the slower one.
+        std::vector<double> frame;
+        for (int i = 0; i < frames; ++i) frame.push_back(std::max(update[i] + draw[i], gpu[i]));
+        const auto summary = [](std::vector<double> values) {
+            std::sort(values.begin(), values.end());
+            const auto at = [&](double part) { return std::round(values[size_t(double(values.size() - 1) * part)] * 1000) / 1000; };
+            return json{{"median", at(.5)}, {"p99", at(.99)}, {"worst", at(1)}};
+        };
+        const bool timed = gpu.front() >= 0;
+        json result{{"ok", true}, {"device", renderer().context().properties.deviceName}, {"scene", scene_},
+                    {"width", renderer().swapchain().extent().width}, {"height", renderer().swapchain().extent().height},
+                    {"from", from / 60.}, {"frames", frames}, {"objects", most.objects}, {"draws", most.draws},
+                    {"triangles", most.triangles}, {"warnings", warnings_}};
+        result["milliseconds"] = {{"frame", summary(frame)}, {"update", summary(update)}, {"draw", summary(draw)},
+                                  {"gpu", timed ? summary(gpu) : json(nullptr)}};
+        result["fps"] = int(std::round(1000 / std::max(result["milliseconds"]["frame"]["median"].get<double>(), .001)));
+        if (!timed) result["message"] = "This driver does not tell how long the GPU works, so the frame times are those of the processor alone.";
+        return result;
     }
 
     json ask() {
@@ -280,7 +341,7 @@ public:
         scene().forEach<MeshRendererComponent>([](Entity&, MeshRendererComponent& mr) {
             if (mr.mesh) mr.meshSource = mr.mesh->source; // scripts may have changed it
         });
-        scene().forEach<ScriptComponent>([&](Entity&, ScriptComponent& sc) {
+        scene().forAll<ScriptComponent>([&](Entity&, ScriptComponent& sc) {
             for (auto& slot : sc.slots) scripts_.captureProps(slot);
         });
         json question = request_.at("question");
@@ -297,6 +358,7 @@ public:
             json item = identity(*e);
             item["position"] = vector(e->worldPosition());
             item["rotation"] = vector(e->transform().rotation);
+            if (!e->active()) item["active"] = false;
             if (auto* b = e->get<RigidBodyComponent>()) {
                 item["velocity"] = vector(b->velocity);
                 item["grounded"] = b->grounded;
@@ -329,7 +391,9 @@ private:
     net::LockstepTransport* transport_ = nullptr; // owned by the network
     std::map<std::string, float> held_;
     std::set<std::string> pulses_;
-    std::string scriptError_;
+    std::vector<json> timeline_;
+    size_t next_ = 0; // event in it
+    std::string scriptError_, scene_;
     json events_ = json::array(), shots_ = json::array(), warnings_ = json::array();
 };
 
@@ -366,6 +430,7 @@ json execute(const json& request) {
     Game game(config, settings, request);
     game.start();
     if (mode == "ask") return game.ask();
+    if (mode == "bench") return game.bench();
     try {
         if (mode == "probe") {
             game.load({});
@@ -398,6 +463,7 @@ int main(int argc, char** argv) {
     json result;
     try {
         auto request = vke::detail::openRun(scratch);
+        if (request.value("mode", "") == "bench") ::setenv("VKE_VSYNC", "0", 1);
         result = execute(request);
     } catch (const std::exception& e) {
         result = {{"ok", false}, {"error", e.what()}};

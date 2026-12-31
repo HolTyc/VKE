@@ -91,6 +91,10 @@ VKE_TEST(Duel, players = 2) {
         expect(at && glm::distance(*at, glm::vec2(291, 205.2f)) < .1f, "the host starts above and left of center");
         expect(!entity("Pond").script<Firefly>(), "a missing script returns null");
     }
+    for (auto* fly : game.all("Firefly")) {
+        const auto* light = fly->get<vke::LightComponent>();
+        expect(light && light->shadows && light->intensity > 1, "every firefly shines, for guests as well");
+    }
     game.hunt(12);
     shot("duel");
     run(1.5f); // let the last changes arrive
@@ -117,12 +121,12 @@ VKE_TEST(BumpAndRematch, players = 2) {
     expect(glm::distance(game.frog(0).worldPosition(), before) > .4f, "the hop pushed the other frog");
 
     run(66 - time());
-    expect(game.text("Clock") == "0:00" && entity("Panel").get<vke::UIComponent>()->visible, "the round is over");
+    expect(game.text("Clock") == "0:00" && entity("Winner").active(), "the round is over");
     expect(game.all("Firefly").empty(), "nothing is left to catch");
     if (player() == 0) shot("result");
     if (player() == 1) press("again"); // a guest asks, the host decides
     run(2);
-    expect(!entity("Panel").get<vke::UIComponent>()->visible, "a new round runs");
+    expect(!entity("Winner").active(), "a new round runs");
     expect(game.all("Frog").size() == 2, "one frog each");
 }
 

@@ -2,6 +2,15 @@
 
 using vke::UIComponent;
 
+namespace {
+// The sound that is being played, which changes when it starts anew.
+const vke::AudioVoice* music(vke::Test& test) {
+    const auto* source = test.entity("Music").get<vke::AudioSourceComponent>();
+    test.expect(source->playing(), "the music plays");
+    return source->voice.get();
+}
+} // namespace
+
 VKE_TEST(ClickStart) {
     load();
     moveMouse(322, 274); // Center of Start in the 960 × 540 playtest window.
@@ -18,6 +27,7 @@ VKE_TEST(NightShift) {
     load();
     run(.1f);
     shot("title");
+    const auto* tune = music(*this);
     expect(entity("Start").get<UIComponent>()->focused, "The title has keyboard focus");
     press("Enter");
     run(.1f);
@@ -53,6 +63,7 @@ VKE_TEST(NightShift) {
     }
     release("move_x");
     expect(entity("Summary").get<UIComponent>()->text.starts_with("Perfect shift"), "Deliver all three stamps");
+    expect(music(*this) == tune, "One tune accompanies the whole shift");
     shot("perfect-shift");
     press("PadA");
     run(.1f);
@@ -61,6 +72,8 @@ VKE_TEST(NightShift) {
 
 VKE_TEST(RetryRoof) {
     load("scenes/route2.scene");
+    run(.1f);
+    const auto* tune = music(*this);
     const auto id = entity("Courier").id();
     hold("move_x");
     run(2.1f);
@@ -71,4 +84,5 @@ VKE_TEST(RetryRoof) {
     press("restart");
     run(.1f);
     expect(!scene().find(retry), "Restart button reloads the route too");
+    expect(music(*this) == tune, "The music does not start again with every attempt");
 }

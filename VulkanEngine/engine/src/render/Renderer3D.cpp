@@ -3,6 +3,8 @@
 #include "PortalViews.hpp"
 #include "Shader.hpp"
 #include "ShadowMaps.hpp"
+#include "SpriteLights.hpp"
+#include "../scene/SpriteShadows.hpp"
 #include "vke/Tilemap.hpp"
 
 #include "vke/Window.hpp"
@@ -12,6 +14,8 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -88,6 +92,9 @@ Renderer3D::~Renderer3D() {
     portals_.reset();
     spriteBatch_.reset();
     spritePipeline_.reset();
+    litSprites_.reset();
+    spriteLights_.reset();
+    vkDestroyQueryPool(ctx_->device, timestamps_, nullptr);
     post_.reset();
     primitives_.clear();
     models_.clear();
@@ -253,8 +260,24 @@ void Renderer3D::createDescriptorResources() {
 
 // -------------------------------------------------------------------- frame
 
+void Renderer3D::measureTime() {
+    if (timestamps_) return;
+    uint32_t count = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(ctx_->physicalDevice, &count, nullptr);
+    std::vector<VkQueueFamilyProperties> families(count);
+    vkGetPhysicalDeviceQueueFamilyProperties(ctx_->physicalDevice, &count, families.data());
+    if (!families[ctx_->graphicsFamily].timestampValidBits || !(ctx_->properties.limits.timestampPeriod > 0)) return;
+    VkQueryPoolCreateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+    info.queryType = VK_QUERY_TYPE_TIMESTAMP;
+    info.queryCount = 3 * MAX_FRAMES_IN_FLIGHT;
+    VK_CHECK(vkCreateQueryPool(ctx_->device, &info, nullptr, &timestamps_));
+}
+
 VkCommandBuffer Renderer3D::beginFrame() {
+    const auto before = std::chrono::steady_clock::now();
     VkResult result = swapchain_->acquireNextImage(frameIndex_, &imageIndex_);
+    timing_.waited = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - before).count();
     if (result == VK_ERROR_OUT_OF_DATE_KHR) {
         recreateSwapchain();
         return VK_NULL_HANDLE;
@@ -266,6 +289,21 @@ VkCommandBuffer Renderer3D::beginFrame() {
     VkCommandBufferBeginInfo beginInfo{};
     beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     VK_CHECK(vkBeginCommandBuffer(cmd, &beginInfo));
+
+    if (timestamps_) {
+        // The fence has just told that this frame's last commands are done.
+        const uint32_t first = 3 * frameIndex_;
+        uint64_t at[3] = {};
+        if (timed_[frameIndex_] &&
+            vkGetQueryPoolResults(ctx_->device, timestamps_, first, timedEarly_[frameIndex_] ? 3 : 2, sizeof(at), at, sizeof(at[0]),
+                                  VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
+            timing_.gpu = float(at[1] - at[timedEarly_[frameIndex_] ? 2 : 0]) * ctx_->properties.limits.timestampPeriod * 1e-6f;
+        vkCmdResetQueryPool(cmd, timestamps_, first, 2);
+        // Both at the bottom: from the end of the previous frame to the end of this one.
+        vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestamps_, first);
+        timed_[frameIndex_] = true;
+        timedEarly_[frameIndex_] = false;
+    }
 
     VkClearValue clears[2];
     clears[0].color = {{clearColor.r, clearColor.g, clearColor.b, clearColor.a}};
@@ -306,7 +344,48 @@ void Renderer3D::setSceneViewport(VkRect2D rect) {
     vkCmdSetScissor(currentCommandBuffer(), 0, 1, &rect);
 }
 
+// The light on a 2D scene. False if it has none, and is drawn as it is.
+bool Renderer3D::drawSpriteLights(Scene& scene, const glm::mat4& viewProjection, const glm::vec2& center, const glm::vec2& halfView) {
+    bool any = false;
+    scene.forAll<LightComponent>([&](Entity&, LightComponent&) { any = true; }); // dark when all are switched off
+    if (!any) return false;
+    glm::vec3 ambient = ambientLight;
+    std::vector<SpriteLight> lights;
+    scene.forEach<LightComponent>([&](Entity& e, LightComponent& light) {
+        const glm::vec3 color = light.color * light.intensity;
+        if (color == glm::vec3(0)) return;
+        if (light.type == LightComponent::Type::Directional) {
+            ambient += color;
+            return;
+        }
+        const glm::mat4 pose = e.worldMatrix(true);
+        SpriteLight lamp;
+        lamp.position = glm::vec2(pose[3]);
+        lamp.range = std::clamp(light.range, 1e-3f, 1e6f);
+        lamp.color = color;
+        // Out of view, or nowhere if a script calculated a place that is no number.
+        if (!(glm::length(glm::max(glm::abs(lamp.position - center) - halfView, glm::vec2(0))) <= lamp.range)) return;
+        if (light.type == LightComponent::Type::Spot) {
+            const glm::vec2 x(pose[0]);
+            if (glm::length(x) > 0) lamp.direction = glm::normalize(x);
+            lamp.cone = {std::cos(glm::radians(light.innerAngle)), std::cos(glm::radians(light.outerAngle))};
+        }
+        if (light.shadows) lamp.shadows = spriteShadows(scene, lamp.position, lamp.range);
+        lights.push_back(std::move(lamp));
+    });
+    if (!spriteLights_) {
+        spriteLights_ = std::make_unique<SpriteLights>(*ctx_, textureSetLayout_);
+        litSprites_ = std::make_unique<SpritePipeline>(
+            ctx_->device, textureSetLayout_, assetPath("shaders/sprite.vert.spv"), assetPath("shaders/sprite_lit.frag.spv"),
+            swapchain_->renderPass(), SpritePipelineConfig{.Samples = SCENE_SAMPLES, .Textures = 2});
+    }
+    stats_.triangles += spriteLights_->draw(earlyCommands(), frameIndex_, swapchain_->extent(), sceneRect_, viewProjection, ambient, lights);
+    for (const SpriteLight& light : lights) stats_.draws += light.shadows.empty() ? 2 : 3;
+    return true;
+}
+
 void Renderer3D::renderSprites(Scene& scene, Entity* camera) {
+    stats_ = {};
     if (!spriteBatch_) {
         spritePipeline_ = std::make_unique<SpritePipeline>(
             ctx_->device, textureSetLayout_, assetPath("shaders/sprite.vert.spv"),
@@ -319,38 +398,61 @@ void Renderer3D::renderSprites(Scene& scene, Entity* camera) {
     }
 
     const auto view = spriteCamera(camera);
+    const glm::vec2 halfView = view.OrthoSize * glm::vec2(sceneAspect_, 1.f);
+    const bool dark = drawSpriteLights(scene, view.GetViewProjection(sceneAspect_), view.Position, halfView);
+    const SpritePipeline& pipeline = dark ? *litSprites_ : *spritePipeline_;
     auto cmd = currentCommandBuffer();
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, spritePipeline_->GetHandle());
-    spriteBatch_->Begin(cmd, frameIndex_, spritePipeline_->GetLayout(), view, sceneAspect_);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.GetHandle());
+    spriteBatch_->Begin(cmd, frameIndex_, pipeline.GetLayout(), view, sceneAspect_);
 
     // Keep insertion order within each layer, including transparent sprites.
     // Cull before batching, so a long scrolling map never uses up the visible
     // sprite budget with offscreen cells.
     struct Draw {
         int layer;
+        bool lit;
         glm::mat4 model;
         glm::vec4 color, uv;
         VkDescriptorSet texture;
     };
     std::vector<Draw> draws;
     draws.reserve(scene.entities().size());
-    const glm::vec2 halfView = view.OrthoSize * glm::vec2(sceneAspect_, 1.f);
-    auto add = [&](int layer, const glm::mat4& model, glm::vec4 color, const Texture& texture,
+    auto add = [&](int layer, bool lit, const glm::mat4& model, glm::vec4 color, const Texture& texture,
                    glm::vec4 uv = {0, 0, 1, 1}) {
         // Keep one over the limit to let SpriteBatch issue its usual warning.
         if (draws.size() > SpriteBatch::MaxQuads) return;
         const auto half = (glm::abs(glm::vec2(model[0])) + glm::abs(glm::vec2(model[1]))) * .5f;
         const auto distance = glm::abs(glm::vec2(model[3]) - view.Position);
         if (glm::any(glm::greaterThan(distance, halfView + half))) return;
-        draws.push_back({layer, model, color, uv, texture.descriptorSet()});
+        draws.push_back({layer, lit, model, color, uv, texture.descriptorSet()});
+    };
+    // The tiles of a map that can be in view.
+    auto inView = [&](const TilemapComponent& map, const glm::mat4& pose) -> TileRange {
+        glm::vec2 lo(1e30f), hi(-1e30f);
+        const glm::mat4 toMap = glm::inverse(pose);
+        for (int i = 0; i < 4; ++i) {
+            const glm::vec2 corner = view.Position + halfView * glm::vec2(i & 1 ? 1 : -1, i & 2 ? 1 : -1);
+            const glm::vec2 at = glm::vec2(toMap * glm::vec4(corner, 0, 1)) / map.tileSize;
+            lo = glm::min(lo, at), hi = glm::max(hi, at);
+        }
+        const auto index = [](float v) { return size_t(std::clamp(v, 0.f, 1e6f)); };
+        return {index(lo.x), index(-hi.y), index(hi.x + 2), index(2 - lo.y)};
     };
     for (const auto& entity : scene.entities()) {
+        if (!entity->active()) continue;
         if (auto* map = entity->get<TilemapComponent>()) {
             const auto pose = entity->worldMatrix(true);
-            forEachTileRun(*map, [&](const Tile& tile, glm::vec2 center, glm::vec2 size) {
-                const auto model = glm::scale(glm::translate(pose, glm::vec3(center, 0)), glm::vec3(size, 1));
-                add(map->layer, model, tile.color, *whiteTexture_);
-            });
+            if (glm::determinant(glm::mat2(pose)) != 0) forEachTileRun(*map, [&](const Tile& tile, glm::vec2 center, glm::vec2 size) {
+                // A run of pictures needs a quad for each of them.
+                const int parts = tile.texture ? int(std::lround(size.x / map->tileSize)) : 1;
+                const auto& texture = tile.texture ? *tile.texture : *whiteTexture_;
+                const auto uv = tile.texture ? sheetUV(tile.columns, tile.rows, tile.frame, texture.width(), texture.height())
+                                             : glm::vec4(0, 0, 1, 1);
+                size.x /= parts;
+                center.x -= size.x * (parts - 1) * .5f;
+                for (int i = 0; i < parts; ++i, center.x += size.x)
+                    add(map->layer, map->lit, glm::scale(glm::translate(pose, glm::vec3(center, 0)), glm::vec3(size, 1)), tile.color, texture, uv);
+            }, inView(*map, pose));
         }
         if (auto* sprite = entity->get<SpriteComponent>()) {
             const auto& texture = sprite->texture ? sprite->texture : whiteTexture_;
@@ -359,23 +461,28 @@ void Renderer3D::renderSprites(Scene& scene, Entity* camera) {
             // repeat, so that beyond it the opposite edge would shine through.
             const glm::vec2 half = .5f / glm::vec2(texture->width(), texture->height());
             const auto uv = animation ? animation->uv(texture->width(), texture->height()) : glm::vec4(half, 1.f - half);
-            add(sprite->layer, entity->worldMatrix(true), sprite->color, *texture, uv);
+            add(sprite->layer, sprite->lit, entity->worldMatrix(true), sprite->color, *texture, uv);
         }
         if (auto* effect = entity->get<ParticleEmitterComponent>()) {
             for (const auto& p : effect->particles) {
                 const auto model = glm::scale(glm::translate(glm::mat4{1}, p.position), glm::vec3(effect->size));
                 auto color = effect->color;
                 color.a *= 1.f - std::clamp(p.age / std::max(.001f, effect->lifetime), 0.f, 1.f);
-                add(effect->layer, model, color, *whiteTexture_);
+                add(effect->layer, false, model, color, *whiteTexture_); // they glow, as in 3D
             }
         }
     }
     std::stable_sort(draws.begin(), draws.end(), [](const Draw& a, const Draw& b) {
         return a.layer < b.layer;
     });
-    for (const Draw& draw : draws)
+    for (const Draw& draw : draws) {
+        if (dark) spriteBatch_->SetSecondTexture(draw.lit ? spriteLights_->texture() : whiteTexture_->descriptorSet());
         spriteBatch_->DrawQuad(draw.model, draw.color, draw.texture, draw.uv);
+    }
     spriteBatch_->End();
+    stats_.objects = spriteBatch_->GetStats().QuadCount;
+    stats_.draws += spriteBatch_->GetStats().DrawCalls;
+    stats_.triangles += 2 * uint64_t(stats_.objects);
 }
 
 void Renderer3D::applyPostProcess() {
@@ -412,6 +519,7 @@ void Renderer3D::endFrame() {
     VkCommandBuffer cmd = commandBuffers_[frameIndex_];
 
     vkCmdEndRenderPass(cmd);
+    if (timestamps_) vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestamps_, 3 * frameIndex_ + 1);
 
     ++frameCounter_;
     if (!screenshotPath_.empty() && frameCounter_ == screenshotAtFrame_)
@@ -422,6 +530,7 @@ void Renderer3D::endFrame() {
     const VkCommandBuffer early = earlyStarted_ ? commandBuffers_[MAX_FRAMES_IN_FLIGHT + frameIndex_] : VK_NULL_HANDLE;
     if (early) VK_CHECK(vkEndCommandBuffer(early));
     VkResult result = swapchain_->submitAndPresent(cmd, frameIndex_, imageIndex_, early);
+    timing_.waited += swapchain_->presentMs();
     if (shotRecorded_) writeScreenshot();
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR ||
         window_.wasResized()) {

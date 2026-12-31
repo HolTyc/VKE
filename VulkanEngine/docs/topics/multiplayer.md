@@ -9,7 +9,7 @@ One player hosts, the others join with a 6-digit PIN on the same network, or wit
 | Which scene is played | The host: `loadScene()` takes everyone along |
 
 **Make something networked** by adding `"network": {}` to the top entity of its prefab, or to the scene entity.
-Then the position, `VKE_SYNC` values, creation and destruction follow for everyone, also for players who join later.
+Then the position, `VKE_SYNC` values, `setActive()`, creation and destruction follow for everyone, also for players who join later.
 
 ```cpp
 #include <vke/Network.hpp>

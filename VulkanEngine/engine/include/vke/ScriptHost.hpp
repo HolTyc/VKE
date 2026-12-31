@@ -79,7 +79,9 @@ public:
     // Play-mode hooks. update() also starts instances added during play.
     void start(Scene& scene);
     void fixedUpdate(Scene& scene, float dt);
-    void update(Scene& scene, float dt);
+    // `dt` is game time and `real` that of the player, for realTime() scripts.
+    // Only those run while the game is paused.
+    void update(Scene& scene, float dt, float real, bool paused);
     // Tells the scripts of an entity, and of the body it belongs to.
     void teleported(Entity& self, Entity& entry, Entity& exit);
     void request(Entity& self, uint8_t player, const std::string& what);
@@ -100,8 +102,9 @@ public:
     const ScriptClassDesc* findClass(const std::string& name) const;
 
 private:
-    // Creates and starts scripts that were added while the game runs. False if
-    // there is nothing to run.
+    // Creates, and starts, a script that was added while the game runs. False
+    // if there is nothing to run.
+    bool created(Entity& entity, ScriptComponent& scripts, size_t slot);
     bool ready(Entity& entity, ScriptComponent& scripts, size_t slot);
     // Runs a hook of every script on one entity.
     template <class F>

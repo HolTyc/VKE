@@ -75,6 +75,13 @@ public:
                 if (e->name == "Robot" && e->get<vke::NetworkComponent>()->remote) request(*e, "poke");
         if (input().pressed("level")) loadScene("scenes/second.scene");
         if (input().pressed("collect")) scene().destroyEntity(scene().findByName("Gem")->id());
+        if (input().pressed("hide")) {
+            auto& door = *scene().findByName("Door");
+            door.setActive(!door.activeSelf());
+        }
+        if (input().pressed("behead"))
+            for (auto& e : scene().entities())
+                if (e->name == "Head" && !e->parent()->get<vke::NetworkComponent>()->remote) e->setActive(false);
         if (input().pressed("break")) throw std::runtime_error("the key broke off");
     }
     VKE_SCRIPT(Keys)

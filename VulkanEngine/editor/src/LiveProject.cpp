@@ -121,7 +121,7 @@ bool EditorApp::syncScene() {
         vke::SceneSerializer reader(incoming, project_.dir);
         reader.completeScript = [this](vke::ScriptSlot& slot) { scripts_.completeProps(slot); };
         if (!reader.deserialize(text, message)) throw std::runtime_error(message);
-        incoming.forEach<vke::ScriptComponent>([this](auto&, auto& component) {
+        incoming.forAll<vke::ScriptComponent>([this](auto&, auto& component) {
             for (auto& slot : component.slots) scripts_.completeProps(slot);
         });
         const auto canonical = reader.serialize();

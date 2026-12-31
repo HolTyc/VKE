@@ -60,8 +60,7 @@ public:
         const auto entities = selection.topLevel(scene);
         pivot = glm::vec3(0);
         for (vke::Entity* e : entities) {
-            const glm::mat4 parent = e->parent() ? e->parent()->worldMatrix(flat_) : glm::mat4(1);
-            items_.push_back({e->id(), e->transform(), parent, glm::vec3(e->worldMatrix(flat_)[3])});
+            items_.push_back({e->id(), e->transform(), e->parentMatrix(flat_), glm::vec3(e->worldMatrix(flat_)[3])});
             pivot += items_.back().position;
         }
         if (!items_.empty()) pivot /= float(items_.size());

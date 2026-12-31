@@ -14,6 +14,7 @@
 #include <vke/Tilemap.hpp>
 
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -114,6 +115,17 @@ void gameUI() {
     b.visible = true;
     updateButtons(scene, size, {.accept = true});
     check(a.clicked && !b.clicked, "A hidden button discards pending focus");
+
+    // A menu that is switched off as a whole.
+    b.visible = true;
+    auto& menu = scene.createEntity("Menu");
+    for (const char* name : {"First", "Second"}) scene.setParent(*scene.findByName(name), &menu);
+    menu.setActive(false);
+    updateButtons(scene, size, {.accept = true});
+    check(!a.clicked && !b.clicked && !a.focused && !b.focused, "Buttons that are switched off do not respond");
+    menu.setActive(true);
+    updateButtons(scene, size, {.accept = true});
+    check(b.clicked && !a.clicked, "and start with the first one again");
 }
 
 void worldLabels() {
@@ -129,6 +141,10 @@ void worldLabels() {
     auto& label = scene.createEntity("Name").add<UIComponent>();
     label.kind = "button";
     label.follow = player.uuid();
+    player.setActive(false);
+    updateButtons(scene, size, {.click = true, .cursor = {736, 272}});
+    check(!label.clicked, "Nor does the label of somebody who is switched off");
+    player.setActive(true);
     label.size = {80, 20};
     label.offset = {0, -40};
     const auto at = worldToScreen(scene, player.worldPosition(), size);
@@ -273,6 +289,42 @@ void paint() {
     frame();
     io.AddMouseButtonEvent(1, true);
     check(frame() && map.rows[0] == "###.", "Right brush erases one tile");
+    io.AddMouseButtonEvent(1, false);
+    frame();
+
+    // Choose a picture for the tile, then a frame of the sheet.
+    auto& tile = map.legend["#"];
+    tile.columns = 4;
+    tile.rows = 2;
+    ImVec2 sheet;
+    TilePictures pictures;
+    bool choose = true;
+    pictures.choose = [&](Tile& t) {
+        if (choose) t.texturePath = "assets/tiles.png";
+        sheet = ImGui::GetCursorScreenPos(); // two rows further down
+        sheet.y += ImGui::GetFrameHeightWithSpacing() + ImGui::GetTextLineHeightWithSpacing();
+        return std::exchange(choose, false);
+    };
+    auto pick = [&] {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos({0, 0});
+        ImGui::SetNextWindowSize({410, 470});
+        ImGui::Begin("Inspector");
+        const bool changed = drawTilemapInspector(map, pictures);
+        ImGui::End();
+        ImGui::Render();
+        return changed;
+    };
+    check(pick() && tile.texturePath == "assets/tiles.png", "Choose a sheet");
+    pick();
+    const float cell = (ImGui::FindWindowByName("Inspector")->ContentRegionRect.GetWidth()) / 4;
+    io.AddMousePosEvent(sheet.x + cell * 2.5f, sheet.y + cell * 1.5f);
+    pick();
+    io.AddMouseButtonEvent(0, true);
+    pick();
+    io.AddMouseButtonEvent(0, false);
+    check(pick() && tile.frame == 6, "Click the third frame of the second row");
+    check(!pick() && map.rows[0] == "###.", "Choosing a picture leaves the map alone");
     ImGui::DestroyContext(context);
 }
 

@@ -249,7 +249,18 @@ const json& componentSchema() {
     return schema;
 }
 
+const json& entitySchema() {
+    static const json schema = {
+        {"id", {{"type", "string"}, {"description", "16 hex digits, unique in the file. Never changes."}}},
+        {"name", {{"type", "string"}, {"default", "Entity"}, {"description", "Scripts find it with scene().findByName(name)."}}},
+        {"parent", {{"type", "string"}, {"description", "Id of the entity it moves with."}}},
+        {"active", {{"type", "bool"}, {"default", true},
+                    {"description", "False takes it out of the game with everything below it. Scripts use entity().setActive(on)."}}}};
+    return schema;
+}
+
 void scenejson::readEntity(const json& document, Entity& entity) {
+    if (const auto it = document.find("active"); it != document.end() && it->is_boolean()) entity.setActive(it->get<bool>());
     fields::components([&]<class C>(const char* key, const char*, const char*) {
         if (auto it = document.find(key); it != document.end() && it->is_object()) {
             C& c = entity.has<C>() ? *entity.get<C>() : entity.add<C>();
@@ -259,6 +270,7 @@ void scenejson::readEntity(const json& document, Entity& entity) {
     });
     json extra = unknownFields(document, componentSchema());
     for (const char* key : {"id", "name", "parent", "scripts"}) extra.erase(key);
+    if (document.contains("active") && document["active"].is_boolean()) extra.erase("active");
     if (auto it = document.find("scripts"); it != document.end() && it->is_array() && !it->empty()) {
         auto& scripts = entity.add<ScriptComponent>();
         for (const json& js : *it) {
@@ -297,6 +309,7 @@ json scenejson::instanceExtras(const Entity& entity) {
 json scenejson::entityData(const Entity& entity, bool compact) {
     json out = {{"id", idText(entity.uuid())}, {"name", entity.name}};
     if (entity.parent()) out["parent"] = idText(entity.parent()->uuid());
+    if (!entity.activeSelf()) out["active"] = false;
     fields::components([&]<class C>(const char* key, const char*, const char*) {
         if (C* c = entity.get<C>()) out[key] = writeFields(*c, compact);
     });
@@ -356,6 +369,9 @@ void copyInspectorFields(const Entity& active, const json& before, Entity& dest)
             // asset on a different entity must keep its own handle.
             if constexpr (std::is_same_v<C, SpriteComponent> || std::is_same_v<C, UIComponent>) {
                 if (edits.contains("texture")) target.texture = source.texture;
+            } else if constexpr (std::is_same_v<C, TilemapComponent>) {
+                if (edits.contains("legend"))
+                    for (auto& [symbol, tile] : target.legend) tile.texture = source.legend.at(symbol).texture;
             } else if constexpr (std::is_same_v<C, MeshRendererComponent> || std::is_same_v<C, SkinnedMeshRendererComponent>) {
                 if (edits.contains("material") && edits["material"].contains("texture"))
                     target.material.texture = source.material.texture;

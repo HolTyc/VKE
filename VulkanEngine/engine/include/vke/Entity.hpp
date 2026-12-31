@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include <typeindex>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -31,6 +32,7 @@ public:
         auto component = std::make_unique<T>(std::forward<Args>(args)...);
         T& ref = *component;
         components_[std::type_index(typeid(T))] = std::move(component);
+        if constexpr (std::is_same_v<T, BoneAttachmentComponent>) attachment_ = &ref;
         return ref;
     }
 
@@ -53,10 +55,19 @@ public:
     void remove() {
         static_assert(!std::is_same_v<T, Transform>, "Transform cannot be removed");
         components_.erase(std::type_index(typeid(T)));
+        if constexpr (std::is_same_v<T, BoneAttachmentComponent>) attachment_ = nullptr;
     }
 
-    // Relative to the parent. See worldMatrix() for the final placement.
+    // Relative to the parent, or to one of its bones with a
+    // BoneAttachmentComponent. See worldMatrix() for the final placement.
     Transform& transform() const { return *get<Transform>(); }
+
+    // Switched off, an entity and everything below it stays in the scene but
+    // is not drawn, lit, heard, touched or updated. Entities below keep their
+    // own setting. onStart waits until its entity is on for the first time.
+    void setActive(bool on);
+    bool active() const { return active_; }         // itself and everything above it
+    bool activeSelf() const { return activeSelf_; } // its own setting, as in files
 
     // Valid until the scene is reloaded. uuid() is the one stored in files.
     uint32_t id() const { return id_; }
@@ -74,7 +85,13 @@ public:
     // `flat` combines only what a 2D scene uses, see Transform::flat().
     glm::mat4 worldMatrix(bool flat = false) const {
         const glm::mat4 local = flat ? transform().flat().matrix() : transform().matrix();
-        return parent_ ? parent_->worldMatrix(flat) * local : local;
+        return parent_ ? parentMatrix(flat) * local : local;
+    }
+    // What transform() is relative to, in the world.
+    glm::mat4 parentMatrix(bool flat = false) const {
+        if (!parent_) return glm::mat4{1.0f};
+        const glm::mat4 above = parent_->worldMatrix(flat);
+        return attachment_ ? above * attachment_->pose : above;
     }
     // World matrix without scale, for cameras, lights and listeners.
     glm::mat4 worldPose() const;
@@ -86,10 +103,13 @@ public:
 
 private:
     friend class Scene;
+    void refreshActive();
 
     uint32_t id_;
     uint64_t uuid_;
     bool destroyed_ = false; // removal is pending until Scene::forEach returns
+    bool activeSelf_ = true, active_ = true;
+    BoneAttachmentComponent* attachment_ = nullptr; // one of components_
     Entity* parent_ = nullptr;
     std::vector<Entity*> children_;
     std::unordered_map<std::type_index, std::unique_ptr<Component>> components_;

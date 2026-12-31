@@ -99,8 +99,9 @@ SpritePipeline::SpritePipeline(VkDevice device, VkDescriptorSetLayout textureLay
     pushRange.size = sizeof(glm::mat4);
 
     VkPipelineLayoutCreateInfo layoutInfo{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
-    layoutInfo.setLayoutCount = 1;
-    layoutInfo.pSetLayouts = &textureLayout;
+    const VkDescriptorSetLayout setLayouts[] = { textureLayout, textureLayout };
+    layoutInfo.setLayoutCount = config.Textures;
+    layoutInfo.pSetLayouts = setLayouts;
     layoutInfo.pushConstantRangeCount = 1;
     layoutInfo.pPushConstantRanges = &pushRange;
     if (vkCreatePipelineLayout(device, &layoutInfo, nullptr, &m_Layout) != VK_SUCCESS)

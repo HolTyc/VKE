@@ -6,6 +6,9 @@
       "camera": {"orthoSize": 5},
       "follow": {"target": {"entity": "000000000000a202"}, "offset": [2, 0, 0], "min": [7, 0], "max": [20, 0], "speed": 10}
     },
+    {"id": "000000000000a21f", "name": "Music",
+      "audio": {"clip": "assets/night.wav", "volume": 0.3, "loop": true, "persistent": true}
+    },
     {"id": "000000000000a202",
       "prefab": "prefabs/Courier.prefab",
       "overrides": {"000000000000c001": {"scripts": {"0": {"props": {"route": 2}}}}}
@@ -34,66 +37,22 @@
       "sprite": {"texture": "assets/pennants.png", "layer": -5}
     },
     {"id": "000000000000a208", "name": "Roof tiles",
-      "transform": {"position": [0.5, -1.5, 0], "scale": [1, 1, 1]},
+      "transform": {"position": [0.5, -1.5, 0]},
       "tilemap": {
         "layer": -2,
         "rows": [
           ".........#######...........",
           "#######..vvvvvvv...########",
-          "vvvvvvv..vvvvvvv...vvvvvvvv",
-          "vvvvvvv..vvvvvvv...vvvvvvvv",
+          "ddodxod..doddodx...ddoddodx",
+          "odxddod..dxodxdd...odxodxdd",
           "vvvvvvv..vvvvvvv...vvvvvvvv"
         ],
         "legend": {
-          "#": {"color": [0.2863, 0.2118, 0.4353, 1], "solid": true},
-          "v": {"color": [0.1412, 0.1176, 0.2863, 1], "solid": true}
-        }
-      }
-    },
-    {"id": "000000000000a209", "name": "Copper edge",
-      "transform": {"position": [3.5, -2.055, 0], "scale": [7, 0.11, 1]},
-      "sprite": {"color": [1.0, 0.7059, 0.3176, 1], "layer": -1}
-    },
-    {"id": "000000000000a20a", "name": "Fascia",
-      "transform": {"position": [3.5, -2.19, 0], "scale": [7, 0.16, 1]},
-      "sprite": {"color": [0.6431, 0.2392, 0.2784, 1], "layer": -1}
-    },
-    {"id": "000000000000a20b", "name": "Copper edge",
-      "transform": {"position": [12.5, -1.055, 0], "scale": [7, 0.11, 1]},
-      "sprite": {"color": [1.0, 0.7059, 0.3176, 1], "layer": -1}
-    },
-    {"id": "000000000000a20c", "name": "Fascia",
-      "transform": {"position": [12.5, -1.19, 0], "scale": [7, 0.16, 1]},
-      "sprite": {"color": [0.6431, 0.2392, 0.2784, 1], "layer": -1}
-    },
-    {"id": "000000000000a20d", "name": "Copper edge",
-      "transform": {"position": [23.0, -2.055, 0], "scale": [8, 0.11, 1]},
-      "sprite": {"color": [1.0, 0.7059, 0.3176, 1], "layer": -1}
-    },
-    {"id": "000000000000a20e", "name": "Fascia",
-      "transform": {"position": [23.0, -2.19, 0], "scale": [8, 0.16, 1]},
-      "sprite": {"color": [0.6431, 0.2392, 0.2784, 1], "layer": -1}
-    },
-    {"id": "000000000000a20f", "name": "City lights",
-      "transform": {"position": [0.125, -3.15, 0], "scale": [0.25, 0.25, 1]},
-      "tilemap": {
-        "layer": 0,
-        "rows": [
-          "............................................................................................................",
-          ".vv..vv..oo..vv..xx..oo..vv..........vv..oo..vv..vv..oo..vv..xx..............vv..vv..oo..vv..vv..oo..vv..xx.",
-          ".vv..vv..oo..vv..xx..oo..vv..........vv..oo..vv..vv..oo..vv..xx..............vv..vv..oo..vv..vv..oo..vv..xx.",
-          ".vv..vv..oo..vv..xx..oo..vv..........vv..oo..vv..vv..oo..vv..xx..............vv..vv..oo..vv..vv..oo..vv..xx.",
-          "............................................................................................................",
-          ".oo..vv..xx..vv..vv..oo..vv..........vv..xx..oo..vv..xx..vv..vv..............oo..vv..xx..oo..vv..xx..vv..vv.",
-          ".oo..vv..xx..vv..vv..oo..vv..........vv..xx..oo..vv..xx..vv..vv..............oo..vv..xx..oo..vv..xx..vv..vv.",
-          ".oo..vv..xx..vv..vv..oo..vv..........vv..xx..oo..vv..xx..vv..vv..............oo..vv..xx..oo..vv..xx..vv..vv.",
-          "............................................................................................................",
-          ".oo..vv..vv..oo..vv..xx..oo..........vv..vv..oo..vv..vv..oo..vv..............xx..vv..vv..oo..vv..vv..oo..vv."
-        ],
-        "legend": {
-          "x": {"color": [0.9686, 0.5765, 0.4902, 1]},
-          "o": {"color": [0.3765, 0.2627, 0.4902, 1]},
-          "v": {"color": [0.2157, 0.1882, 0.3882, 1]}
+          "#": {"texture": "assets/roof.png", "columns": 4, "rows": 2, "frame": 0, "solid": true},
+          "v": {"texture": "assets/roof.png", "columns": 4, "rows": 2, "frame": 4, "solid": true},
+          "d": {"texture": "assets/roof.png", "columns": 4, "rows": 2, "frame": 5, "solid": true},
+          "o": {"texture": "assets/roof.png", "columns": 4, "rows": 2, "frame": 6, "solid": true},
+          "x": {"texture": "assets/roof.png", "columns": 4, "rows": 2, "frame": 7, "solid": true}
         }
       }
     },

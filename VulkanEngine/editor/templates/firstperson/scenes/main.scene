@@ -423,6 +423,174 @@
       "scripts": [
         {"type": "Scout", "props": {"target": {"entity": "000000000000a002"}}}
       ]
+    },
+    {
+      "id": "000000000000a01b",
+      "name": "Lantern",
+      "parent": "000000000000a003",
+      "transform": {
+        "position": [0, -0.42, -0.02]
+      },
+      "attach": {
+        "bone": "Arm.R"
+      }
+    },
+    {
+      "id": "000000000000a01c",
+      "name": "Lantern Glass",
+      "parent": "000000000000a01b",
+      "transform": {
+        "scale": [0.1, 0.13, 0.1]
+      },
+      "light": {
+        "type": "point",
+        "color": [1, 0.7, 0.35],
+        "intensity": 1.4,
+        "range": 3
+      },
+      "meshRenderer": {
+        "castShadows": false,
+        "material": {
+          "albedo": [1, 0.6, 0.14, 1],
+          "specular": 0
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000a01d",
+      "name": "Lantern Lid",
+      "parent": "000000000000a01b",
+      "transform": {
+        "position": [0, 0.08, 0],
+        "scale": [0.14, 0.03, 0.14]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.12, 0.13, 0.17, 1]
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000a01e",
+      "name": "Lantern Base",
+      "parent": "000000000000a01b",
+      "transform": {
+        "position": [0, -0.075, 0],
+        "scale": [0.13, 0.025, 0.13]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.12, 0.13, 0.17, 1]
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000a01f",
+      "name": "Lookout",
+      "transform": {
+        "position": [11, 1.75, 6],
+        "scale": [5, 3.5, 5]
+      },
+      "collider": {
+        "shape": "box"
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.5, 0.46, 0.44, 1],
+          "shininess": 16,
+          "specular": 0.2
+        },
+        "mesh": "primitive:cube"
+      }
+    },
+    {
+      "id": "000000000000a020",
+      "name": "Lift",
+      "transform": {
+        "position": [7.25, 0.1, 6],
+        "scale": [2.4, 0.2, 2.4]
+      },
+      "collider": {
+        "shape": "box"
+      },
+      "levelHint": {
+        "travel": [0, 3.35, 0]
+      },
+      "meshRenderer": {
+        "material": {
+          "albedo": [0.95, 0.7, 0.3, 1]
+        },
+        "mesh": "primitive:cube"
+      },
+      "rigidBody": {
+        "kinematic": true
+      },
+      "scripts": [
+        {"type": "Lift", "props": {"travel": [0, 3.35, 0], "seconds": 2.5, "wait": 1.5}}
+      ]
+    },
+    {
+      "id": "000000000000a021",
+      "name": "Pause",
+      "scripts": [
+        {"type": "PauseMenu", "props": {"menu": {"entity": "000000000000a022"}}}
+      ]
+    },
+    {
+      "id": "000000000000a022",
+      "name": "Pause Menu",
+      "active": false
+    },
+    {
+      "id": "000000000000a023",
+      "name": "Pause Shade",
+      "parent": "000000000000a022",
+      "ui": {
+        "kind": "panel",
+        "background": [0.02, 0.03, 0.06, 0.7],
+        "size": [4000, 2000],
+        "order": -1
+      }
+    },
+    {
+      "id": "000000000000a024",
+      "name": "Pause Title",
+      "parent": "000000000000a022",
+      "ui": {
+        "text": "Paused",
+        "anchor": [0.5, 0.32],
+        "size": [400, 70],
+        "fontSize": 54
+      }
+    },
+    {
+      "id": "000000000000a025",
+      "name": "Resume",
+      "parent": "000000000000a022",
+      "ui": {
+        "kind": "button",
+        "text": "Resume",
+        "anchor": [0.5, 0.48],
+        "size": [280, 60],
+        "fontSize": 28,
+        "order": 1
+      }
+    },
+    {
+      "id": "000000000000a026",
+      "name": "Quit",
+      "parent": "000000000000a022",
+      "ui": {
+        "kind": "button",
+        "text": "Quit",
+        "anchor": [0.5, 0.59],
+        "size": [280, 60],
+        "fontSize": 28,
+        "order": 2
+      }
     }
   ]
 }
