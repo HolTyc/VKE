@@ -23,8 +23,8 @@ uint64_t hash(const std::string& text) {
     return h;
 }
 
-bool sameSlots(const json& a, const json& b) {
-    if (!a.is_array() || !b.is_array() || a.size() != b.size()) return false;
+bool samePrefix(const json& a, const json& b) {
+    if (!a.is_array() || !b.is_array() || a.size() > b.size()) return false;
     for (size_t i = 0; i < a.size(); ++i)
         if (!a[i].is_object() || !b[i].is_object() ||
             a[i].value("type", json()) != b[i].value("type", json())) return false;
@@ -179,30 +179,47 @@ json diffEntity(const json& base, const json& current) {
     b.erase("scripts");
     json patch = diff(a, b);
     if (patch.contains("active") && patch["active"].is_null()) patch["active"] = true; // only false is written elsewhere
-    if (!sameSlots(before, after)) {
+    if (!samePrefix(before, after)) {
         patch["scripts"] = after;
     } else {
         json slots = json::object();
-        for (size_t i = 0; i < after.size(); ++i)
+        for (size_t i = 0; i < before.size(); ++i)
             if (json slot = diff(before[i], after[i]); !slot.empty())
                 slots[std::to_string(i)] = std::move(slot);
+        if (after.size() > before.size())
+            slots["append"] = json(after.begin() + before.size(), after.end());
         if (!slots.empty()) patch["scripts"] = std::move(slots);
     }
     return patch;
 }
 
-void patchEntity(json& entity, const json& patch) {
+void patchEntity(json& entity, const json& patch, const std::function<void(const std::string&)>& invalid) {
     json rest = patch;
     if (rest.contains("scripts") && rest["scripts"].is_object()) {
-        // A slot the prefab no longer has is skipped, like any other stale override.
-        json none = json::array();
-        json& slots = entity.contains("scripts") ? entity["scripts"] : none;
-        for (const auto& [index, slot] : rest["scripts"].items()) {
+        const auto& changes = rest["scripts"];
+        auto slots = entity.value("scripts", json::array());
+        const size_t inherited = slots.size();
+        for (const auto& [index, slot] : changes.items()) {
+            if (index == "append" && slot.is_array()) continue;
             size_t i = 0;
             const auto [end, ec] = std::from_chars(index.data(), index.data() + index.size(), i);
-            if (ec == std::errc{} && end == index.data() + index.size() && slots.is_array() &&
-                i < slots.size() && slots[i].is_object() && slot.is_object()) merge(slots[i], slot);
+            if (ec == std::errc{} && end == index.data() + index.size() && index == std::to_string(i) &&
+                slots.is_array() && slot.is_object()) {
+                if (i < inherited && slots[i].is_object()) {
+                    merge(slots[i], slot);
+                    continue;
+                }
+                if (i == inherited && slot.contains("type") && !changes.contains("append")) {
+                    slots.push_back(slot);
+                    continue;
+                }
+            }
+            if (invalid) invalid(index);
         }
+        // Save additions separately so new slots in the prefab still propagate.
+        if (slots.is_array() && changes.contains("append") && changes["append"].is_array())
+            for (const auto& slot : changes["append"]) slots.push_back(slot);
+        if (!slots.empty()) entity["scripts"] = std::move(slots);
         rest.erase("scripts");
     }
     merge(entity, rest);
@@ -228,6 +245,8 @@ void forEachAssetPath(json& root, const std::function<std::string(const std::str
             if (!e.contains(key) || !e[key].is_object()) continue;
             path(e[key], key[0] == 'm' ? "mesh" : "model");
             if (e[key].contains("material")) path(e[key]["material"], "texture");
+            if (e[key].contains("lods") && e[key]["lods"].is_array())
+                for (auto& level : e[key]["lods"]) path(level, "mesh");
         }
     };
     if (!root.is_object() || !root.contains("entities")) return;

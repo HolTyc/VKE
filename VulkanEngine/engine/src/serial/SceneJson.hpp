@@ -41,7 +41,8 @@ void forEachReference(json& value, const std::function<void(uint64_t&)>& visit);
 // The smallest patch that turns `base` into `current` (JSON merge patch, null
 // removes). Script lists are compared slot by slot while their types match.
 json diffEntity(const json& base, const json& current);
-void patchEntity(json& entity, const json& patch);
+// Optionally report invalid script keys while checking a document.
+void patchEntity(json& entity, const json& patch, const std::function<void(const std::string&)>& invalid = {});
 
 // Calls visit for each asset path a scene or prefab document refers to and
 // stores the returned value. Handles the "model:" prefix of mesh sources.

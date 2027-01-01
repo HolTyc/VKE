@@ -91,13 +91,13 @@ void EditorApp::loadShaders() {
     }
     if (!messages.empty()) log(messages, Console::Level::Warning);
     renderer().waitIdle();
-    registerShaders(renderer(), project_, [this](const std::string& message) { error(message); });
+    filterReady_ = registerShaders(renderer(), project_, [this](const std::string& message) { error(message); });
     std::vector<std::string> keep;
     for (const auto& shader : project_.shaders) keep.push_back(shader.name);
     for (const auto& name : registeredShaders_)
         if (std::find(keep.begin(), keep.end(), name) == keep.end()) renderer().removeShader(name);
     registeredShaders_ = std::move(keep);
-    renderer().setPostProcessEnabled(false);
+    renderer().setPostProcessEnabled(filterReady_ && previewFilter_);
 }
 
 void EditorApp::acknowledgeFiles(const std::vector<fs::path>& files) {

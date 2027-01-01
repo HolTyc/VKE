@@ -20,7 +20,7 @@ const Tool catalog[] = {
     {"scene list", "Outline entities in a scene", "", "scene"},
     {"scene get", "Read entities by names or hexadecimal IDs", "entities", "scene"},
     {"scene edit", "Atomically apply an array of entity edits", "changes!", "scene"},
-    {"shot", "Capture a PNG of a scene or entity. ids gives each entity a flat color and lists them", "", "scene entity view cut ids at width height input debug seed timeout"},
+    {"shot", "Capture a PNG of a scene or entity. ids gives each entity a flat color and lists them. Use from and to as x,y,z in 3D", "", "scene entity view cut from to fov frames step ids at width height input debug seed timeout"},
     {"ask distance", "Distance between two entities: centers, gap between the surfaces, direction, and what is between them", "entities!", "scene at timeout"},
     {"ask size", "Size, bounds and collider size of an entity with its children", "entity!", "scene at timeout"},
     {"ask below", "What is below an entity or a place 'x,y,z', and how far", "entity!", "scene at timeout"},
@@ -75,7 +75,7 @@ json schema(const Tool& tool) {
                                                                key == "entities" ? "string" : "number"}}}};
         } else if (key == "debug" || key == "copy" || key == "ids" || key == "2d") property = {{"type","boolean"}};
         else if (key == "duration" || key == "at" || key == "timeout" || key == "delay" || key == "loss" ||
-                 key == "speed" || key == "jump")
+                 key == "fov" || key == "speed" || key == "jump")
             property = {{"type","number"}};
         else if (key == "width" || key == "height" || key == "seed" || key == "frames") property = {{"type","integer"}};
         else property = {{"type","string"}};

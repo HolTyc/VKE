@@ -513,24 +513,46 @@ bool EditorGUI::drawComponentFields(Application& app, Entity& target, float labe
             } else if (open) {
                 if constexpr (std::is_same_v<C, MeshRendererComponent>) {
                     auto* mr = c;
-                    const std::string source = mr->mesh ? mr->mesh->source : mr->meshSource;
-                    constexpr std::pair<const char*, const char*> primitives[] = {
-                        {"Cube", "primitive:cube"}, {"Sphere", "primitive:sphere"}, {"Plane", "primitive:plane"}};
-                    std::string mesh = source.starts_with("model:") ? source.substr(6) : "";
-                    for (auto [name, value] : primitives)
-                        if (source == value) mesh = name;
-                    if (assetField(field("Mesh"), AssetKind::Model, mr->mesh != nullptr, mesh, {"Cube", "Sphere", "Plane"})) {
-                        mr->meshSource = mesh.empty() ? "" : "model:" + mesh;
+                    auto meshField = [&](auto& m, const char* label) {
+                        const std::string source = m.mesh ? m.mesh->source : m.meshSource;
+                        constexpr std::pair<const char*, const char*> primitives[] = {
+                            {"Cube", "primitive:cube"}, {"Sphere", "primitive:sphere"}, {"Plane", "primitive:plane"}};
+                        std::string mesh = source.starts_with("model:") ? source.substr(6) : "";
                         for (auto [name, value] : primitives)
-                            if (mesh == name) mr->meshSource = value;
-                        renderer_.waitIdle();
-                        mr->mesh.reset();
-                        try {
-                            if (!mr->meshSource.empty()) mr->mesh = renderer_.loadMesh(mr->meshSource);
-                        } catch (const std::exception& ex) {
-                            std::fprintf(stderr, "[vke] %s\n", ex.what());
+                            if (source == value) mesh = name;
+                        if (assetField(field(label), AssetKind::Model, m.mesh != nullptr, mesh, {"Cube", "Sphere", "Plane"})) {
+                            m.meshSource = mesh.empty() ? "" : "model:" + mesh;
+                            for (auto [name, value] : primitives)
+                                if (mesh == name) m.meshSource = value;
+                            renderer_.waitIdle();
+                            m.mesh.reset();
+                            try {
+                                if (!m.meshSource.empty()) m.mesh = renderer_.loadMesh(m.meshSource);
+                            } catch (const std::exception& ex) {
+                                std::fprintf(stderr, "[vke] %s\n", ex.what());
+                            }
+                            changed = true;
                         }
-                        changed = true;
+                    };
+                    meshField(*mr, "Mesh");
+                    if (ImGui::TreeNode("Levels of detail")) {
+                        for (auto it = mr->lods.begin(); it != mr->lods.end();) {
+                            ImGui::PushID(int(it - mr->lods.begin()));
+                            changed |= ImGui::DragFloat(field("Distance"), &it->distance, .1f, .001f, 1e7f);
+                            meshField(*it, "Mesh");
+                            if (ImGui::SmallButton("Remove level")) {
+                                renderer_.waitIdle();
+                                it = mr->lods.erase(it);
+                                changed = true;
+                            } else ++it;
+                            ImGui::PopID();
+                        }
+                        if (ImGui::SmallButton("Add level")) {
+                            const float distance = mr->lods.empty() ? 10 : mr->lods.back().distance * 2;
+                            mr->lods.push_back({distance, mr->mesh ? mr->mesh->source : mr->meshSource, mr->mesh});
+                            changed = true;
+                        }
+                        ImGui::TreePop();
                     }
                     materialFields(mr->material);
                     ordinary(*mr);

@@ -4,16 +4,46 @@
 
 namespace vke {
 
-PostProcess::PostProcess(VulkanContext& ctx, const Swapchain& swapchain, const Spirv& vert, const Spirv& frag)
-    : ctx_(ctx), swapchain_(swapchain),
-      scenePass_(createScenePass(ctx, swapchain.imageFormat(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)) {
-    createTargets();
-    createDescriptors();
-    updateDescriptors();
-    createPipeline(vert, frag);
+PostProcess::PostProcess(VulkanContext& ctx, const Swapchain& swapchain, const Spirv& vert, const Spirv& frag, bool data)
+    : ctx_(ctx), swapchain_(swapchain), data_(data) {
+    // A project may have reloaded the GLSL before enabling the extra targets.
+    // Reject incompatible descriptors before the driver sees the pipeline.
+    for (size_t i = 5; i + 3 < frag.size() && frag[i] >> 16; i += frag[i] >> 16) {
+        if ((frag[i] & 0xffff) != 71 || frag[i + 2] != 33) continue; // OpDecorate Binding
+        if (frag[i + 3] > 2) throw std::runtime_error("Post-process bindings must be in the range 0 to 2");
+        if (!data && frag[i + 3] > 0) throw std::runtime_error("Enable postProcess.data for depth or material inputs");
+    }
+    if (data_) {
+        VkPhysicalDeviceFeatures supported{};
+        vkGetPhysicalDeviceFeatures(ctx.physicalDevice, &supported);
+        if (!supported.independentBlend)
+            throw std::runtime_error("postProcess.data needs independent attachment writes");
+        auto require = [&](VkFormat format, VkImageUsageFlags use) {
+            VkImageFormatProperties props{};
+            if (vkGetPhysicalDeviceImageFormatProperties(ctx.physicalDevice, format, VK_IMAGE_TYPE_2D,
+                    VK_IMAGE_TILING_OPTIMAL, use | VK_IMAGE_USAGE_SAMPLED_BIT, 0, &props) != VK_SUCCESS ||
+                    !(props.sampleCounts & SCENE_SAMPLES))
+                throw std::runtime_error("postProcess.data needs sampleable multisampled depth and RGBA16F");
+        };
+        require(ctx.findDepthFormat(), VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT);
+        require(sceneDataFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
+    }
+    try {
+        scenePass_ = createScenePass(ctx, swapchain.imageFormat(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, data);
+        createTargets();
+        createDescriptors();
+        updateDescriptors();
+        createPipeline(vert, frag);
+    } catch (...) {
+        destroy();
+        throw;
+    }
 }
 
-PostProcess::~PostProcess() {
+PostProcess::~PostProcess() { destroy(); }
+
+void PostProcess::destroy() {
+    vkDestroySampler(ctx_.device, nearest_, nullptr);
     destroyTargets();
     vkDestroyPipeline(ctx_.device, pipeline_, nullptr);
     vkDestroyPipelineLayout(ctx_.device, pipelineLayout_, nullptr);
@@ -30,6 +60,7 @@ void PostProcess::resize() {
 }
 
 void PostProcess::createTargets() {
+    if (data_) extra_.resize(MAX_FRAMES_IN_FLIGHT);
     colorImages_.resize(MAX_FRAMES_IN_FLIGHT);
     colorMemory_.resize(MAX_FRAMES_IN_FLIGHT);
     colorViews_.resize(MAX_FRAMES_IN_FLIGHT);
@@ -41,13 +72,32 @@ void PostProcess::createTargets() {
                          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                          VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, colorImages_[i], colorMemory_[i]);
         colorViews_[i] = ctx_.createImageView(colorImages_[i], format, VK_IMAGE_ASPECT_COLOR_BIT);
-        framebuffers_[i] = swapchain_.createFramebuffer(colorViews_[i]);
+        if (!data_) {
+            framebuffers_[i] = swapchain_.createFramebuffer(colorViews_[i]);
+            continue;
+        }
+        auto create = [&](Attachment& a, VkFormat type, VkImageUsageFlags usage, VkImageAspectFlags aspect) {
+            ctx_.createImage(extent.width, extent.height, type, VK_IMAGE_TILING_OPTIMAL, usage | VK_IMAGE_USAGE_SAMPLED_BIT,
+                             VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, a.image, a.memory, 1, SCENE_SAMPLES);
+            a.view = ctx_.createImageView(a.image, type, aspect);
+        };
+        auto& e = extra_[i];
+        create(e.depth, ctx_.findDepthFormat(), VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
+        create(e.data, sceneDataFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+        framebuffers_[i] = swapchain_.createFramebuffer(colorViews_[i], scenePass_, e.depth.view, e.data.view);
     }
 }
 
 void PostProcess::destroyTargets() {
     for (auto fb : framebuffers_) vkDestroyFramebuffer(ctx_.device, fb, nullptr);
     framebuffers_.clear();
+    for (auto& e : extra_)
+        for (auto* a : {&e.depth, &e.data}) {
+            vkDestroyImageView(ctx_.device, a->view, nullptr);
+            vkDestroyImage(ctx_.device, a->image, nullptr);
+            vkFreeMemory(ctx_.device, a->memory, nullptr);
+        }
+    extra_.clear();
     for (auto v : colorViews_) vkDestroyImageView(ctx_.device, v, nullptr);
     colorViews_.clear();
     for (auto img : colorImages_) vkDestroyImage(ctx_.device, img, nullptr);
@@ -67,20 +117,23 @@ void PostProcess::createDescriptors() {
     samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     VK_CHECK(vkCreateSampler(ctx_.device, &samplerInfo, nullptr, &sampler_));
 
-    VkDescriptorSetLayoutBinding binding{};
-    binding.binding = 0;
-    binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    binding.descriptorCount = 1;
-    binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    if (data_) {
+        samplerInfo.magFilter = samplerInfo.minFilter = VK_FILTER_NEAREST;
+        VK_CHECK(vkCreateSampler(ctx_.device, &samplerInfo, nullptr, &nearest_));
+    }
+    const uint32_t count = data_ ? 3 : 1;
+    VkDescriptorSetLayoutBinding bindings[3]{};
+    for (uint32_t i = 0; i < count; ++i)
+        bindings[i] = {i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
 
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    layoutInfo.bindingCount = 1;
-    layoutInfo.pBindings = &binding;
+    layoutInfo.bindingCount = count;
+    layoutInfo.pBindings = bindings;
     VK_CHECK(vkCreateDescriptorSetLayout(ctx_.device, &layoutInfo, nullptr, &setLayout_));
 
     VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                                  MAX_FRAMES_IN_FLIGHT};
+                                  MAX_FRAMES_IN_FLIGHT * count};
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.poolSizeCount = 1;
@@ -100,15 +153,18 @@ void PostProcess::createDescriptors() {
 
 void PostProcess::updateDescriptors() {
     for (int i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
-        VkDescriptorImageInfo imageInfo{sampler_, colorViews_[i],
-                                        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        VkDescriptorImageInfo images[3]{{sampler_, colorViews_[i], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
+        if (data_) {
+            images[1] = {nearest_, extra_[i].depth.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+            images[2] = {nearest_, extra_[i].data.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        }
         VkWriteDescriptorSet write{};
         write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         write.dstSet = sets_[i];
         write.dstBinding = 0;
         write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        write.descriptorCount = 1;
-        write.pImageInfo = &imageInfo;
+        write.descriptorCount = data_ ? 3 : 1;
+        write.pImageInfo = images;
         vkUpdateDescriptorSets(ctx_.device, 1, &write, 0, nullptr);
     }
 }

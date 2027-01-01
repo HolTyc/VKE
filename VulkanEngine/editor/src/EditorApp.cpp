@@ -73,6 +73,10 @@ void EditorApp::onUpdate(float dt) {
         if (std::exchange(stopRequested_, false) || window().keyDown(vke::Key::Escape)) stopPlay();
     } else if (state_ == State::Edit) {
         watchProject(dt);
+        if (filterReady_ && previewFilter_) {
+            previewTime_ += dt;
+            renderer().postProcessTime = previewTime_;
+        }
         editorGui()->processInput(*this, dt);
         if (recoveryIn_ > 0 && (recoveryIn_ -= dt) <= 0) saveRecovery();
         watchScripts(dt);
@@ -214,6 +218,8 @@ void EditorApp::openProject(const fs::path& dir) {
     scripts_.unload(scene());
     scene() = std::move(next);
     renderer().setPostProcessEnabled(false);
+    filterReady_ = previewFilter_ = false;
+    previewTime_ = 0;
     project_ = std::move(loaded);
     bottom_ = Bottom::Project;
     errorMessage_.clear();
@@ -603,7 +609,7 @@ void EditorApp::enterPlay() {
     editMode_ = renderMode();
     setRenderMode(vke::RenderMode::Continuous);
     renderer().setCameraOverride(0);
-    if (project_.hasPostProcess) {
+    if (filterReady_) {
         renderer().postProcessTime = 0;
         renderer().setPostProcessEnabled(true);
     }
@@ -623,7 +629,8 @@ void EditorApp::stopPlay() {
     editorCamId_ = 0; // the view was stored when Play started
     replaceScene(snapshot_, history_.current().selection);
     snapshot_.clear();
-    renderer().setPostProcessEnabled(false);
+    renderer().postProcessTime = previewTime_;
+    renderer().setPostProcessEnabled(filterReady_ && previewFilter_);
     state_ = State::Edit;
     setRenderMode(editMode_);
     watchProject(0, true);

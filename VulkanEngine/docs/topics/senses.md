@@ -28,10 +28,13 @@ vke ask visible Guard           # all around an entity
 vke shot --view all             # front, side and top, cut open where a wall is in the way
 vke shot --view top --cut 2.5   # only what is below y = 2.5. --cut off cuts nothing
 vke shot --entity Player        # frames one entity, without what is in front of it
+vke shot --from 2,1.5,4 --to 0,1,0 --fov 35  # 3D world coordinates, vertical degrees (defaults to primary lens)
+vke shot --from 0,1,4 --to 0,1,0 --frames 10 --step .001,0,0 --out walk.png
 vke shot --ids                  # a flat color and a label for each entity
 vke shot --debug                # names and colliders
 ```
 
+- A series captures 1 to 1000 frames at one game time, adding the world-space step to both endpoints each frame. Output starts at `walk-0000.png`. Use `--json` for the pose and lens of each frame.
 - Pictures with `--view` have no perspective. `unitsPerPixel`, `center`, `right` and `up`
   in the JSON turn pixels into positions.
 - `--ids` lists `name`, `color`, `pixels` and `box` (left, top, right, bottom) of

@@ -19,27 +19,28 @@ A `rigidBody` moves, a `collider` touches. A collider without a body on its enti
 | `box` | `size` | walls, floors, crates |
 | `sphere` | `radius` | balls. A circle in 2D |
 | `capsule` | `radius`, `height` with its round ends, along Y | people |
+| `cylinder` | `radius`, full `height` along Y, flat ends | cans and barrels in 3D |
 | `mesh` | `mesh`, or the model of `meshRenderer` when empty | levels from a `.glb` or `.obj` file, 3D only |
 
 - All sizes are multiplied by the entity's scale. `offset` moves the collider.
 - `trigger: true` reports who enters and blocks nobody.
 - A mesh collider is a two-sided surface. Two meshes never collide with each other.
 - `primitive:plane` has no thickness and cannot be a mesh collider. Use a flat box.
-- Events and triggers need a body on at least one side.
-- `vke shot --debug` draws every collider.
+- Events and triggers need a body on at least one side. `vke shot --debug` draws every collider.
 
 ## Moving
+Set `velocity` in `onFixedUpdate` (60 Hz). Writing a position teleports from any callback. By default rotation belongs to scripts.
 
-Set `velocity` in `onFixedUpdate`, which runs 60 times per second. Writing a position
-teleports, from any callback. Bodies never tumble: rotation belongs to scripts.
+For a loose 3D prop use `"rigidBody": {"tumble": true, "angularVelocity": [0, 0, 3]}`.
+Impacts and friction change angular velocity in world radians per second. Dynamic bodies without a character rotate about the combined center of their solid boxes, spheres, cylinders and capsules, weighted by volume.
+A slow prop that settles on a level, grippy floor sleeps after half a second. Read `body.sleeping`. Velocity edits, impacts and losing support wake it.
+For scripted carrying, disable tumble and clear angular velocity until release. Rotation advances in fixed steps. Avoid very fast spins near thin walls.
 
 ```cpp
 #include <vke/Script.hpp>
-
 class Walker : public vke::Script {
 public:
     float speed = 5, jump = 5;
-
     void onFixedUpdate(float) override {
         auto* body = this->body();
         const float yaw = glm::radians(transform().rotation.y);
@@ -56,8 +57,7 @@ public:
 
 - It climbs steps up to `stepHeight`, at most half the collider's height, and follows the ground down.
 - It stands on slopes up to `maxSlope`, slides down steeper ones and rides moving platforms.
-- While `grounded`, `velocity` is relative to the ground and stays horizontal. After a
-  jump it is the velocity in the world, with that of the platform added.
+- While `grounded`, `velocity` is relative to the ground and stays horizontal. After a jump it is the velocity in the world, with that of the platform added.
 - There is no friction with the level. Set the velocity in every step, also to zero.
 - Its collider stays upright. With portals, set `rigidBody.keepUpright`.
 

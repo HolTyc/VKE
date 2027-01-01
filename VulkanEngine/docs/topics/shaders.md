@@ -55,6 +55,7 @@ layout(set = 0, binding = 0) uniform sampler2D scene;
 layout(push_constant) uniform Push {
     vec4 timeRes; // seconds, strength, width, height
     vec4 params;  // as in project.json
+    vec4 camera;  // 3D near, far, vertical FOV in degrees, reversed depth (1 or 0)
 } push;
 void main() {
     vec3 color = texture(scene, uv).rgb;
@@ -63,4 +64,17 @@ void main() {
 }
 ```
 
-Text and UI are drawn on top, without the filter. Scripts that include `<vke/Renderer3D.hpp>` can change `renderer().postProcessStrength` and `postProcessParams` while playing. It works in 2D and 3D, but only while the game plays, not in the editor's scene view.
+Text and UI are drawn on top, without the filter. Scripts that include `<vke/Renderer3D.hpp>` can change `renderer().postProcessStrength` and `postProcessParams` while playing. In 2D and 3D, use **View → Post-process** to preview a loaded filter in the editor. Play uses its own clock and Stop restores the preview.
+
+## Depth and per-face data in 3D
+
+Set `"data": true` inside `postProcess`. In an opaque fragment shader declare
+`layout(location = 1) out vec4 outData;` and write, for example, `outData = vec4(normalize(fragNormal), faceID);`.
+The four RGBA16F values are yours. Integer IDs through 2048 are exact. Use 0 for background and untagged surfaces.
+
+In the filter enable `GL_GOOGLE_include_directive` and add `#include "surface.glsl"`.
+Use `float z;` and `vec4 data = surfaceAt(ivec2(gl_FragCoord.xy), z, push.camera.w > 0.5);` for matching nearest data and depth.
+`viewDepth(z, push.camera)` gives forward distance. For eye distance multiply by `length(vec3((2.0*uv-1.0)*vec2(push.timeRes.z/push.timeRes.w,1.0)*tan(radians(push.camera.z)*0.5),1.0))`.
+Set 0 bindings 1 and 2 are `sampler2DMS` depth and material data. Binding 0 remains resolved color.
+Glass and particles leave the opaque samples alone. Portal openings have no tag.
+Try `shaders/tagged.frag` with `shaders/instanced.vert`, then `shaders/surface.vert` and `shaders/surface.frag` as a diagnostic filter. Red shows the material's rounded shininess as an ID, green shows proximity.

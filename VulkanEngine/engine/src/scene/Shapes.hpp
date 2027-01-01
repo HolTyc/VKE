@@ -21,7 +21,7 @@ inline constexpr float still = 1e-4f; // slower than this is not approaching
 inline constexpr float infinite = std::numeric_limits<float>::infinity();
 
 struct Shape {
-    enum class Kind { Box, Round, Triangle } kind = Kind::Box;
+    enum class Kind { Box, Round, Cylinder, Triangle } kind = Kind::Box;
     glm::vec3 center{0};
     glm::vec3 half{0};  // box
     glm::mat3 axes{1};
@@ -30,6 +30,8 @@ struct Shape {
     glm::vec3 corner[3]{}, normal{0}; // triangle, relative to the center
 
     float extent(const glm::vec3& n) const { // how far it reaches from its center in a direction
+        if (kind == Kind::Cylinder)
+            return std::abs(glm::dot(spine, n)) + radius * glm::length(glm::cross(axes[1], n));
         if (kind == Kind::Round) return std::abs(glm::dot(spine, n)) + radius;
         if (kind == Kind::Triangle)
             return std::max({glm::dot(corner[0], n), glm::dot(corner[1], n), glm::dot(corner[2], n)});

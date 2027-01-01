@@ -686,11 +686,24 @@ void liveAssets(const fs::path& dir) {
     check(vke::readFile(project / "project.json", bytes), "Read shader settings");
     auto settings = json::parse(bytes);
     settings["shaders"] = json::array({{{"name", "live"}, {"vert", "shaders/basic.vert"}, {"frag", "shaders/basic.frag"}}});
+    settings["postProcess"] = {{"vert","shaders/surface.vert"}, {"frag","shaders/surface.frag"}, {"data",true}};
     check(vke::writeFileAtomic(project / "project.json", settings.dump(), error), "Add a project shader");
     editor.frames(36);
     auto names = editor->renderer().shaderNames();
     check(std::find(names.begin(), names.end(), "live") != names.end() &&
           fs::exists(project / "shaders/basic.frag.spv"), "The live project compiles GLSL");
+    check(!editor->renderer().postProcessEnabled(), "Scene preview starts off");
+    editor.previewFilter(true);
+    editor.shot("surface-preview");
+    check(editor->renderer().postProcessEnabled() && editor->renderer().postProcessTime > 0, "Preview the loaded filter");
+    editor.play();
+    editor.stop();
+    check(editor->renderer().postProcessEnabled(), "Stop restores preview");
+    editor.previewFilter(false);
+    editor.play();
+    check(editor->renderer().postProcessEnabled(), "Play always uses the filter");
+    editor.stop();
+    check(!editor->renderer().postProcessEnabled(), "Preview stays off after Stop");
     check(vke::writeFileAtomic(project / "shaders/basic.frag", "#error broken\n", error), "Introduce a shader error");
     editor.frames(36);
     names = editor->renderer().shaderNames();

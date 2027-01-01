@@ -76,7 +76,7 @@ VulkanContext::~VulkanContext() {
             vkGetInstanceProcAddr(instance, "vkDestroyDebugUtilsMessengerEXT"));
         if (destroyFn) destroyFn(instance, debugMessenger_, nullptr);
     }
-    vkDestroySurfaceKHR(instance, surface, nullptr);
+    if (surface) vkDestroySurfaceKHR(instance, surface, nullptr);
     vkDestroyInstance(instance, nullptr);
 }
 
@@ -156,6 +156,10 @@ bool VulkanContext::findQueueFamilies(VkPhysicalDevice dev,
             graphics = i;
             foundGraphics = true;
         }
+        if (!surface) {
+            if (foundGraphics) { present = graphics; return true; }
+            continue;
+        }
         VkBool32 supportsPresent = VK_FALSE;
         vkGetPhysicalDeviceSurfaceSupportKHR(dev, i, surface, &supportsPresent);
         if (!foundPresent && supportsPresent) {
@@ -170,6 +174,7 @@ bool VulkanContext::findQueueFamilies(VkPhysicalDevice dev,
 bool VulkanContext::isDeviceSuitable(VkPhysicalDevice dev) const {
     uint32_t g = 0, p = 0;
     if (!findQueueFamilies(dev, g, p)) return false;
+    if (!surface) return true;
 
     uint32_t extCount = 0;
     vkEnumerateDeviceExtensionProperties(dev, nullptr, &extCount, nullptr);
@@ -210,7 +215,7 @@ void VulkanContext::pickPhysicalDevice() {
         }
     }
     if (best == VK_NULL_HANDLE)
-        throw std::runtime_error("No suitable GPU found (graphics + present + swapchain required)");
+        throw std::runtime_error(surface ? "No suitable GPU found (graphics + present + swapchain required)" : "No graphics queue for offscreen rendering");
 
     physicalDevice = best;
     vkGetPhysicalDeviceProperties(physicalDevice, &properties);
@@ -233,6 +238,7 @@ void VulkanContext::createLogicalDevice() {
 
     VkPhysicalDeviceFeatures features{}, supported{};
     vkGetPhysicalDeviceFeatures(physicalDevice, &supported);
+    features.independentBlend = supported.independentBlend;
     features.depthClamp = supported.depthClamp;
     depthClamp = supported.depthClamp;
     features.samplerAnisotropy = supported.samplerAnisotropy;
@@ -242,7 +248,8 @@ void VulkanContext::createLogicalDevice() {
     // driver advertises it (MoltenVK does). Compiled on macOS only — Linux
     // keeps the exact pre-existing device creation path. Compared as a string
     // literal so the code builds against headers that predate the extension.
-    std::vector<const char*> deviceExtensions(kDeviceExtensions.begin(), kDeviceExtensions.end());
+    std::vector<const char*> deviceExtensions;
+    if (surface) deviceExtensions = kDeviceExtensions;
 #ifdef __APPLE__
     {
         uint32_t count = 0;

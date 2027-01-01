@@ -34,7 +34,7 @@ Every row is covered by an automated test that drives the real editor (`tests/Ed
 
 ## Known limits
 
-- Bodies move but do not tumble, and there are no joints.
+- Only dynamic 3D props can [tumble](topics/physics.md#moving). There are no joints.
 - The members of a prefab instance cannot get another parent before **Unpack**, which also unpacks nested prefabs.
 - Packages are for Linux, and need a distribution at least as new as the one they were made on.
 
@@ -72,3 +72,48 @@ The [implementation report](Progress.md) collected these requests from [Lantern 
 | Done | [Pause and time scale](topics/pause.md) (S4) | `cli_time` pauses a game while its menu responds, resumes at half speed and checks the movement after one second. The First Person template has a pause menu. |
 | Done | Positional one-shot sound with [`audio().playAt(clip, position)`](topics/audio.md) (S7) | `gameplay` checks that moving the camera away makes a fixed sound quieter and that the sound falls silent beyond its range. |
 | Done | [Attach objects to bones](topics/animation.md#things-in-a-hand) (A3) | `rendering` checks that a held item follows the hand through a clip transition and keeps its offset. The First Person scout carries a lantern. |
+
+### [Science Lab requests](ENGINE_REQUESTS_sciencelab.md) · implementation
+
+The engine changes are opt-in except for opaque draw order and saving local script additions. Science Lab lives outside this checkout. The checks use copies of its showcase and props. The game's filter and carrying scripts still use their original workarounds. The project has an integration guide in `ENGINE_UPDATES.md`.
+
+| Request | What changed | How to check |
+| --- | --- | --- |
+| [Instance scripts](topics/prefabs.md) | Component overrides already worked. A complete script at the next numeric index now works too. Saving new slots writes an `append` array so later additions in the prefab reach every instance. | `schema` edits one of two instances, rejects a gap, changes the inherited script and grows the prefab. Both instances receive the update. |
+| [Free camera](topics/senses.md) | `vke shot --from 3,3,14 --to 0,4,0 --fov 38` uses a temporary camera. CLI and MCP share validation. | `cli_details` checks vertical aim, negative coordinates and invalid options. `cli_server` requests a free-camera PNG. The example frames the gallery in `scenes/showcase.scene`. |
+| [Filter preview](topics/shaders.md) | **View → Post-process** toggles the loaded project filter. Play starts its own clock and Stop restores the preview. A reload during a frame defers replacement until the submission completes. | `editor_activity` exercises both settings across Play/Stop. Inspect the `surface-preview` screenshot and the unfiltered editor controls. |
+| [Near objects first](topics/rendering.md#speed) | Each view sorts opaque groups by the closest visible bounding box and instances within each batch by distance. Glass still draws back to front. | Compare the two showcase orders below. Keep watching the CPU cost, p99 and batching on other GPUs. |
+| [Depth and face data](topics/shaders.md#depth-and-per-face-data-in-3d) | `postProcess.data` adds per-sample depth and RGBA16F at bindings 1 and 2. `surfaceAt` returns the nearest depth and matching data. Opaque shaders with a location 1 output draw after untagged occluders. | `rendering` checks diagonal edges, glass, opaque occlusion, mid-frame reload and turning the filter off. A temporary version of the ink filter used the helper for face IDs. |
+| [Tumbling props](topics/physics.md#moving) | `rigidBody.tumble` and world-space `angularVelocity` enable contact torque, friction and collider-based inertia. The First Person sphere opts in. Script ABI is 17. | `gameplay` checks rolling, centered and off-center impacts, rest, interpolation and script rotation. With spin enabled on copied Science Lab props, the cup, crate and barrel settled on their sides and held their poses at 4, 8 and 12 seconds. |
+
+#### Showcase measurements
+
+Three paired runs per order on the Radeon 780M, 1280×720, seed 1, 180 frames after one second. Each cell gives the median of three runs in milliseconds. The hall-first copy moves pillars, floor, walls and ceiling ahead of the engine and enemies.
+
+| Order | Frame median before → after | Frame p99 before → after | CPU draw median before → after |
+| --- | --- | --- | --- |
+| Existing file | 17.725 → 17.787 | 22.822 → 24.311 | 1.697 → 1.328 |
+| Hall first | 18.309 → 18.000 | 24.732 → 23.005 | 1.433 → 1.247 |
+
+The GPU set the frame time. All runs drew 236 objects in 128 draws. The difference between file orders shrank. The existing order has no clear speed gain and its p99 rose. At one second, 100 pixels in the original order and 74 in the hall-first copy differed out of 921,600. Further work on a depth prepass needs evidence that its extra geometry cost pays off.
+
+#### Verification · 31 December 2026
+
+All 42 Release CTest cases passed. Debug `rendering`, `editor_portals` and `editor_activity` passed on the Radeon 780M without Vulkan validation messages. The preview screenshot shows the diagnostic filter confined to the scene. The [Basic 3D example](../editor/templates/basic3d/Surfaces.md) produced both shots and passed `vke check` and `vke test`. A fresh copy of Science Lab passed `vke check` and all nine playtests.
+
+#### Remaining checks
+
+Compare hardware and memory costs before enabling extra targets by default in a template. Test very fast rotation against thin obstacles and judge the feel of pickup and release with tumbling enabled in the game. Translation uses swept tests. Rotation advances in fixed steps.
+
+### ScienceLab follow-up · 31 December 2026
+
+The second request list lives in the game's `ENGINE_REQUESTS.md`. The first list above remains as history. The integration notes and two-GPU flicker measurements are in ScienceLab's `ENGINE_UPDATES.md`. Script ABI is now 18.
+
+| Request | Implementation and checks |
+| --- | --- |
+| [Sleeping and cylinders](topics/physics.md) | Supported tumbling props settle after a quiet interval. Flat-ended cylinders use circular support, swept collision, ray tests and solid-cylinder inertia. The throw and heap tests passed without script settling, both with the original cup and a single cylinder. |
+| [Frame rates](topics/playtests.md) | Native tests can select 165 fps while physics stays at 60 Hz. A short run warns even when it rounds to zero. |
+| [Large scenes](topics/rendering.md#large-scenes) | Materials can cull back faces. Meshes have distance levels and light layers. Marked opaque cubes hide fully covered bounds in the main view. Cameras can opt into reversed depth. The [template walkthrough](../editor/templates/basic3d/Surfaces.md) crosses a distance threshold with 1 mm camera steps. |
+| [Filters](topics/shaders.md) and [capture](topics/senses.md#pictures) | Filters receive the active lens. CLI and MCP can capture a numbered series without advancing simulation. Offscreen Vulkan images remove the presentation requirement. Stationary captures had zero blinking pixels in the showcase on NVIDIA and AMD. |
+
+The Release suite passed 42/42. Debug rendering, portal and editor activity tests passed with Vulkan validation on the RTX 5070. The unmodified game copy passed all 14 playtests.

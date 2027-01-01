@@ -86,6 +86,8 @@ inline void each(CameraComponent& c, auto visit) {
     visit(Field{"near", "Near", "Distance to the near plane.", {"units", .001f, unlimited, .01f}}, c.nearClip);
     visit(Field{"far", "Far", "Distance to the far plane, beyond the near plane.", {"units", .001f, unlimited, 1}}, c.farClip);
     visit(Field{"orthoSize", "Half height", "Half the height of the view in 2D.", {"units", .001f}}, c.orthoSize);
+    visit(Field{"reversedDepth", "Reversed depth", "Improve distant 3D depth precision. Near maps to one, far to zero.",
+                {.omitDefault = true}}, c.reversedDepth);
     visit(Field{"primary", "Primary", "Use this camera to render the game.", {.widget = Widget::Custom}}, c.primary);
 }
 
@@ -102,6 +104,8 @@ inline void each(LightComponent& c, auto visit) {
                 {.unit = "degrees", .min = 0, .max = 89.9f, .step = .5f, .visible = c.type == Type::Spot}}, c.innerAngle);
     visit(Field{"outerAngle", "Outer Angle", "Half-angle where light ends.",
                 {.unit = "degrees", .min = 0, .max = 89.9f, .step = .5f, .visible = c.type == Type::Spot}}, c.outerAngle);
+    visit(Field{"layerMask", "Layer mask", "3D mesh layers to light, one bit per layer.",
+                {.min = 0, .max = 65535, .step = 1, .omitDefault = true}}, c.layerMask);
     visit(Field{"shadows", "Shadows", "Cast shadows. In 3D for the first directional light and up to four spot lights, in 2D for any point or spot light.",
                 {.omitDefault = true, .visible = c.type != Type::Point}}, c.shadows);
 }
@@ -112,6 +116,8 @@ inline void each(Material& c, auto visit) {
                 {.widget = Widget::Custom, .asset = "image", .omitDefault = true}}, c.texturePath);
     visit(Field{"uvScale", "Tiling", "Texture coordinate multiplier.",
                 {.min = .001f, .omitDefault = true, .visible = !c.texturePath.empty()}}, c.uvScale);
+    visit(Field{"cullBackFaces", "Cull back faces", "Draw only front faces of a consistently wound mesh.",
+                {.omitDefault = true}}, c.cullBackFaces);
     visit(Field{"transparent", "Transparent", "Show what is behind, by the alpha of albedo and texture.",
                 {.omitDefault = true}}, c.transparent);
     visit(Field{"shininess", "Shininess", "Blinn-Phong exponent or shader parameter.", {"", 0, unlimited, 1}}, c.shininess);
@@ -119,7 +125,18 @@ inline void each(Material& c, auto visit) {
     visit(Field{"shader", "Shader", "Built-in or registered shader name.", {.widget = Widget::Custom}}, c.shader);
 }
 
+inline void each(MeshLevel& c, auto visit) {
+    visit(Field{"distance", "Distance", "Switch at this distance from the camera.", {.unit = "units", .min = .001f}}, c.distance);
+    visit(Field{"mesh", "Mesh", "Primitive or model for more distant views.", {.asset = "mesh"}}, c.meshSource);
+}
+
 inline void each(MeshRendererComponent& c, auto visit) {
+    visit(Field{"lods", "Levels of detail", "Alternative meshes in increasing order of camera distance.",
+                {.widget = Widget::Custom, .omitDefault = true}}, c.lods);
+    visit(Field{"occluder", "Occluder", "Use an opaque primitive cube to hide objects behind it.",
+                {.omitDefault = true}}, c.occluder);
+    visit(Field{"lightLayer", "Light layer", "Layer used by 3D light masks.",
+                {.min = 0, .max = 15, .step = 1, .omitDefault = true}}, c.lightLayer);
     static constexpr const char* views[] = {"everywhere", "mainView", "portalViews"};
     visit(Field{"mesh", "Mesh", "primitive:cube, primitive:sphere, primitive:plane or model:<file>.",
                 {.widget = Widget::Custom, .asset = "mesh"}}, c.meshSource);
@@ -131,6 +148,8 @@ inline void each(MeshRendererComponent& c, auto visit) {
 }
 
 inline void each(SkinnedMeshRendererComponent& c, auto visit) {
+    visit(Field{"lightLayer", "Light layer", "Layer used by 3D light masks.",
+                {.min = 0, .max = 15, .step = 1, .omitDefault = true}}, c.lightLayer);
     visit(Field{"model", "Model", "Rigged GLB file.", {.widget = Widget::Custom, .asset = "skinned"}}, c.modelPath);
     visit(Field{"clip", "Clip", "Animation name, empty for bind pose.", {.widget = Widget::Custom}}, c.clipName);
     visit(Field{"speed", "Speed", "Playback speed multiplier.", {"", -unlimited, unlimited, .01f}}, c.speed);
@@ -175,16 +194,16 @@ inline void each(PortalComponent& c, auto visit) {
 }
 
 inline void each(ColliderComponent& c, auto visit) {
-    static constexpr const char* shapes[] = {"box", "sphere", "capsule", "mesh"};
+    static constexpr const char* shapes[] = {"box", "sphere", "capsule", "mesh", "cylinder"};
     using Shape = ColliderComponent::Shape;
-    visit(Field{"shape", "Shape", "Sphere acts as a circle in 2D. Capsules stand along Y. Mesh is the surface of a model, 3D only.",
+    visit(Field{"shape", "Shape", "Sphere acts as a circle in 2D. Capsules and flat-ended 3D cylinders stand along Y. Mesh is the surface of a model, 3D only.",
                 {.choices = shapes}}, c.shape);
     visit(Field{"size", "Size", "Box dimensions before scaling.",
                 {.unit = "units", .min = .001f, .step = .02f, .visible = c.shape == Shape::Box}}, c.size);
-    visit(Field{"radius", "Radius", "Sphere or capsule radius before scaling.",
-                {.unit = "units", .min = .001f, .step = .01f, .visible = c.shape == Shape::Sphere || c.shape == Shape::Capsule}}, c.radius);
-    visit(Field{"height", "Height", "Capsule height with its round ends, before scaling.",
-                {.unit = "units", .min = .001f, .step = .02f, .omitDefault = true, .visible = c.shape == Shape::Capsule}}, c.height);
+    visit(Field{"radius", "Radius", "Sphere, cylinder or capsule radius before scaling.",
+                {.unit = "units", .min = .001f, .step = .01f, .visible = c.shape == Shape::Sphere || c.shape == Shape::Capsule || c.shape == Shape::Cylinder}}, c.radius);
+    visit(Field{"height", "Height", "Full cylinder or capsule height including ends, before scaling.",
+                {.unit = "units", .min = .001f, .step = .02f, .omitDefault = true, .visible = c.shape == Shape::Capsule || c.shape == Shape::Cylinder}}, c.height);
     visit(Field{"mesh", "Mesh", "model:<file> of the surface, empty for the model the entity draws.",
                 {.asset = "mesh", .omitDefault = true, .visible = c.shape == Shape::Mesh}}, c.mesh);
     visit(Field{"offset", "Offset", "Local offset from the entity origin.",
@@ -210,6 +229,10 @@ inline void each(RigidBodyComponent& c, auto visit) {
     visit(Field{"keepUpright", "Upright", "Portals change course without turning the body.",
                 {.omitDefault = true, .visible = !c.kinematic}}, c.keepUpright);
     visit(Field{"velocity", "Velocity", "Initial linear velocity.", {"units/s"}}, c.velocity);
+    visit(Field{"tumble", "Tumble", "Allow impacts and friction to turn a dynamic 3D body.",
+                {.omitDefault = true, .visible = !c.kinematic}}, c.tumble);
+    visit(Field{"angularVelocity", "Angular velocity", "Initial rotation rate about world axes.",
+                {.unit = "rad/s", .omitDefault = true, .visible = c.tumble && !c.kinematic}}, c.angularVelocity);
 }
 
 inline void each(CharacterComponent& c, auto visit) {

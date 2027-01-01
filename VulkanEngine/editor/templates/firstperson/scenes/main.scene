@@ -143,6 +143,7 @@
     {
       "id": "000000000000a00f",
       "name": "Sphere",
+      "rigidBody": {"tumble": true, "damping": 0.4},
       "transform": {
         "position": [-1.5, 0.5, 3.0],
         "rotation": [0.0, 0.0, 0.0],

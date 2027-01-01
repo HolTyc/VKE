@@ -30,6 +30,11 @@ struct PipelineOptions {
     // Wins against surfaces it touches, and stays whole when the camera is
     // about to pass through it instead of being cut by the near plane.
     bool overlay = false;
+    bool dataPass = false;  // second multisampled color attachment
+    bool unusedOutput = false; // location 1 routed to VK_ATTACHMENT_UNUSED
+    bool reversedDepth = false;
+    bool cullBackFaces = false;
+    bool writeData = false; // only opaque materials with a location 1 output
 };
 
 // A graphics pipeline built from a pair of SPIR-V shader modules.

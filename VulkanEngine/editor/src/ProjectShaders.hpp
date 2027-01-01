@@ -8,7 +8,7 @@
 // be loaded is reported and left out: its materials are drawn with "basic", or
 // keep the version that was registered before.
 template <class Report>
-void registerShaders(vke::Renderer3D& renderer, const Project& project, Report report) {
+bool registerShaders(vke::Renderer3D& renderer, const Project& project, Report report) {
     for (const auto& s : project.shaders) {
         if (s.name.empty()) continue;
         try {
@@ -18,12 +18,14 @@ void registerShaders(vke::Renderer3D& renderer, const Project& project, Report r
             report("Cannot register shader " + s.name + ": " + ex.what());
         }
     }
-    if (!project.hasPostProcess) return;
+    if (!project.hasPostProcess) return false;
     try {
-        renderer.setPostProcessShader(project.postVert, project.postFrag);
+        renderer.setPostProcessShader(project.postVert, project.postFrag, project.postData);
         renderer.postProcessStrength = project.postStrength;
         renderer.postProcessParams = project.postParams;
+        return true;
     } catch (const std::exception& ex) {
         report(std::string("Post-process disabled: ") + ex.what());
+        return false;
     }
 }

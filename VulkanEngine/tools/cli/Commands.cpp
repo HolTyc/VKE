@@ -12,6 +12,7 @@
 #include <vke/Senses.hpp>
 #include <vke/Tasks.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <set>
@@ -25,6 +26,7 @@ constexpr auto usage = R"(vke [--project DIR] COMMAND [--json]
   schema [COMPONENT|SCRIPT|entity|timeline] | docs [TOPIC]
   scene list | get [NAME|ID ...] | edit JSON   [--scene scenes/main.scene]
   shot [--at SEC] [--width N --height N] [--entity NAME] [--view front|side|top|all] [--cut off|N] [--ids] [--out FILE.png]
+       [--from X,Y,Z --to X,Y,Z [--fov DEGREES] [--frames N --step X,Y,Z]]
   ask distance A B | size A | below A|X,Y,Z | visible [A|X,Y,Z]   [--at SEC]
   level [--player NAME] [--speed N] [--jump HEIGHT] [--at SEC]    find mistakes in a 3D level
   play [--input TIMELINE.json] [--duration SEC] [--seed N] [--debug]
@@ -298,7 +300,33 @@ json run(const Options& op, const fs::path& dir) {
         op.require(1, 1, {"input","scene","seed","timeout","at","frames","width","height"});
         options["width"] = 1920, options["height"] = 1080;
         if (op.flags.contains("frames")) options["frames"] = int(op.number("frames", 1, 36000));
-    } else op.require(1, 1, {"input","scene","entity","debug","seed","timeout","duration","at","out","view","cut","ids","width","height"});
+    } else {
+        op.require(1, 1, {"input","scene","entity","debug","seed","timeout","duration","at","out","view","cut","ids",
+                          "width","height","from","to","fov","frames","step"});
+        const bool series = op.flags.contains("step") || op.flags.contains("frames");
+        if (series) {
+            if (!op.flags.contains("step") || !op.flags.contains("frames"))
+                throw Usage("Use --frames and --step together with --from and --to");
+            const double count = op.number("frames", 1, 1000);
+            if (count != int(count)) throw Usage("--frames must be a whole number");
+            options["frames"] = int(count);
+        }
+        if (series || op.flags.contains("from") || op.flags.contains("to") || op.flags.contains("fov")) {
+            if (command != "shot" || op.flags.contains("view") || op.flags.contains("entity") || op.flags.contains("cut"))
+                throw Usage("Use --from and --to with shot alone, without --entity, --view or --cut");
+            for (const std::string key : {"from", "to", "step"}) {
+                if (key == "step" && !series) continue;
+                auto xyz = subject(op.get(key));
+                if (!xyz.is_array() || !std::all_of(xyz.begin(), xyz.end(), [](const json& n) { return std::isfinite(n.get<float>()); }))
+                    throw Usage("Expected three finite coordinates for --" + key + " x,y,z");
+                if (key == "step") options["step"] = xyz;
+                else options["camera"][key] = xyz;
+            }
+            if (options["camera"]["from"] == options["camera"]["to"]) throw Usage("--from and --to must differ");
+            if (op.flags.contains("fov")) options["camera"]["fov"] = op.number("fov", 1, 179);
+            if (read(root / "project.json").value("dimension", "3D") == "2D") throw Usage("Free cameras require a 3D project");
+        }
+    }
     if (op.flags.contains("input")) {
         auto timeline = read(dir / op.get("input"));
         if (timeline.is_array()) options["events"] = timeline;
@@ -357,9 +385,12 @@ std::string plain(const json& result) {
         text << " " << d.value("path", "") << " " << d.value("message", "") << " " << d.value("suggestion", "") << "\n";
     }
     if (result.contains("skipped")) for (const auto& s : result.at("skipped")) text << "skipped " << s.get<std::string>() << "\n";
-    if (result.contains("tests")) for (const auto& test : result.at("tests"))
+    if (result.contains("tests")) for (const auto& test : result.at("tests")) {
         text << (test.at("ok") ? "PASS " : "FAIL ") << test.at("name").get<std::string>()
              << " " << test.value("time", 0.) << "s " << test.value("error", "") << "\n";
+        if (test.contains("warnings"))
+            for (const auto& warning : test.at("warnings")) text << "  warning " << warning.get<std::string>() << "\n";
+    }
     if (result.contains("pictures")) for (const auto& pic : result.at("pictures"))
         if (pic.contains("file")) {
             text << pic.at("file").get<std::string>() << "\n";

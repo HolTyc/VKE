@@ -31,6 +31,8 @@ void loadAssets(Renderer3D& renderer, Entity& e, std::vector<std::string>& warni
         attempt(ui->texturePath, [&] { ui->texture = renderer.loadUITexture(ui->texturePath); });
     if (auto* mr = e.get<MeshRendererComponent>()) {
         attempt(mr->meshSource, [&] { mr->mesh = renderer.loadMesh(mr->meshSource); });
+        for (auto& level : mr->lods)
+            attempt(level.meshSource, [&] { level.mesh = renderer.loadMesh(level.meshSource); });
         material(mr->material);
     }
     if (auto* smr = e.get<SkinnedMeshRendererComponent>()) {

@@ -39,10 +39,14 @@ struct Rename {
 void renameScriptProps(json& root, const Rename& rename) {
     auto props = [&](json& e) {
         if (!e.is_object() || !e.contains("scripts")) return;
-        for (json& script : e["scripts"])
+        auto update = [&](json& script) {
             if (script.is_object() && script.contains("props") && script["props"].is_object())
                 for (json& value : script["props"])
                     if (value.is_string()) value = rename(value.get<std::string>());
+        };
+        for (json& script : e["scripts"]) update(script);
+        if (e["scripts"].contains("append"))
+            for (json& script : e["scripts"]["append"]) update(script);
     };
     for (json& e : root["entities"]) {
         props(e);

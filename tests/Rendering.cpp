@@ -412,9 +412,81 @@ void portalShadow(Stage& stage) {
     for (auto* e : {&near, &far}) e->get<PortalComponent>()->size = {4, 3};
     const glm::mat4 back = glm::inverse(portalPassage(near, far));
     auto through = [&](const Picture& shot, glm::vec3 p) { return luma(shot.world(glm::vec3(back * glm::vec4(p, 1)))); };
+    camera.get<CameraComponent>()->reversedDepth = true;
     auto shot = stage.shoot("portal");
     check(through(shot, inShadow) < .5f * through(shot, {-2, 0, 1.2f}) && through(shot, {-2, 0, 1.2f}) > 60,
           "Shadows are visible through a portal");
+}
+
+void largeScene(Stage& stage) {
+    auto& r = stage.renderer();
+    auto& camera = *stage.camera({0,0,4}).get<CameraComponent>();
+    camera.reversedDepth = true;
+    camera.nearClip = .01f;
+    camera.farClip = 5000;
+    auto& wall = *stage.mesh(Primitive::Cube, {}, {2,2,.1f}, {1,0,0,1}).get<MeshRendererComponent>();
+    auto& far = *stage.mesh(Primitive::Sphere, {0,0,-3}, glm::vec3(1)).get<MeshRendererComponent>();
+    far.lods.push_back({6, "primitive:cube", r.primitive(Primitive::Cube)});
+    wall.occluder = true;
+    check(stage.shoot("hidden").near(.5f,.5f).r > 200 && r.stats().objects == 1, "Skip the hidden bound");
+    wall.occluder = false;
+    stage.shoot("low-detail");
+    check(r.stats().objects == 2 && r.stats().triangles == 24, "Use a simpler mesh at distance");
+    far.lods.front().distance = 10;
+    stage.shoot("high-detail");
+    check(r.stats().triangles > 24, "Restore the near mesh");
+    wall.material.cullBackFaces = true;
+    r.ambientLight = glm::vec3(0);
+    auto& sun = stage.light(LightComponent::Type::Directional, {});
+    sun.layerMask = 2;
+    check(stage.shoot("excluded").near(.5f,.5f).r < 10, "A light excludes the default layer");
+    wall.lightLayer = 1;
+    check(stage.shoot("included").near(.5f,.5f).r > 100, "Only the front of the lit wall faces the light");
+    stage.clear();
+    stage.camera({0,-3,0}, {90,0,0});
+    auto& plane = *stage.mesh(Primitive::Plane, {}, glm::vec3(2)).get<MeshRendererComponent>();
+    const float back = stage.shoot("two-sided").near(.5f,.5f).r;
+    plane.material.cullBackFaces = true;
+    check(back > 100 && stage.shoot("culled").near(.5f,.5f).r == 0, "Opt in to hiding a plane from below");
+}
+
+void surfaceData(Stage& stage) {
+    auto& r = stage.renderer();
+    r.registerShader("tagged", "shaders/instanced.vert.spv", "shaders/tagged.frag.spv");
+    r.setPostProcessShader("shaders/surface.vert.spv", "shaders/surface.frag.spv", true);
+    stage.camera({0,0,3}).get<CameraComponent>()->nearClip = .5f;
+    auto& back = stage.mesh(Primitive::Cube, {0,0,0}, {3,2,.1f}).get<MeshRendererComponent>()->material;
+    back.shader = "tagged";
+    back.shininess = 64;
+    auto& front = stage.mesh(Primitive::Cube, {0,0,1}, {1,1,.1f});
+    front.transform().rotation.z = 25;
+    auto& m = front.get<MeshRendererComponent>()->material;
+    m.shader = "tagged";
+    m.shininess = 201;
+    auto& glass = stage.mesh(Primitive::Cube, {0,0,2}, {.3f,.3f,.1f}, {1,0,0,.4f});
+    glass.get<MeshRendererComponent>()->material.transparent = true;
+    const auto shot = stage.shoot("surface");
+    const auto near = shot.world({0,0,1}), far = shot.world({1,0,0});
+    check(near.r == 201 && far.r == 64 && near.g > far.g + 10, "Depth and tag of the nearest opaque surface under glass");
+    bool exact = true;
+    for (int y = 0; y < shot.h; ++y)
+        for (int x = 0; x < shot.w; ++x) {
+            const float id = shot.at(x,y).r;
+            exact &= id == 0 || id == 64 || id == 201;
+        }
+    check(exact, "No averaged face IDs along diagonal edges");
+    stage.scene().primaryCamera()->get<CameraComponent>()->reversedDepth = true;
+    const auto reverse = stage.shoot("surface-reversed").world({0,0,1});
+    check(reverse.r == near.r && std::abs(reverse.g - near.g) <= 1, "Reversed depth and filter camera agree");
+    m.shader = "basic";
+    check(stage.shoot("neutral").world({0,0,1}).r == 0, "Untagged surfaces occlude tags");
+    // Reload between beginning the scene pass and drawing the scene.
+    check(r.beginFrame() != VK_NULL_HANDLE, "Begin reload frame");
+    r.setPostProcessShader("shaders/surface.vert.spv", "shaders/surface.frag.spv", true);
+    r.renderScene(stage.scene());
+    r.endFrame();
+    r.setPostProcessEnabled(false);
+    check(stage.shoot("surface-disabled").world({1,0,0}).r > 100, "Tagged shader also draws with the filter disabled");
 }
 
 void transparency(Stage& stage) {
@@ -896,7 +968,7 @@ int main(int argc, char** argv) {
     scratch = fs::temp_directory_path() / ("vke-rendering-" + std::to_string(getpid()));
     fs::create_directories(scratch);
     const std::pair<const char*, void (*)(Stage&)> cases[] = {
-        {"stepKeys", stepKeys}, {"missingShaders", missingShaders}, {"modelTextures", modelTextures},
+        {"largeScene", largeScene}, {"surfaceData", surfaceData}, {"stepKeys", stepKeys}, {"missingShaders", missingShaders}, {"modelTextures", modelTextures},
         {"normalMaps", normalMaps}, {"sunShadow", sunShadow}, {"skinnedShadow", skinnedShadow}, {"spotShadow", spotShadow},
         {"portalShadow", portalShadow}, {"transparency", transparency}, {"particles", particles}, {"culling", culling},
         {"manyLights", manyLights}, {"manyTextures", manyTextures}, {"spriteEdges", spriteEdges},

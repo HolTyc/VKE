@@ -33,7 +33,7 @@ struct RayHit {
 };
 
 // Moves RigidBodyComponents and keeps ColliderComponents apart, in 2D and 3D.
-// Bodies move but do not tumble: rotation belongs to scripts. Motion is swept,
+// Dynamic 3D bodies can opt into contact-driven rotation. Translation is swept,
 // so fast bodies do not pass through thin colliders.
 //
 // GameRuntime drives it. Games that own their loop call step() with a fixed

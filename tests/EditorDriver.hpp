@@ -259,6 +259,7 @@ struct EditorDriver {
     }
 
     // ---- actions behind menus -----------------------------------------------------
+    void previewFilter(bool on) { app->previewFilter(on); frames(2); }
     void createPrefab() { app->createPrefab(); }
     void addAsset(const std::filesystem::path& path) { app->addAsset(path, nullptr); }
     void openScene(const std::filesystem::path& path) {

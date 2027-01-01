@@ -32,6 +32,7 @@ struct TestDriver {
     virtual Session& session() = 0;
     virtual Network& network() = 0;
     virtual void disconnect(bool announce) = 0;
+    virtual void frameRate(int fps) = 0;
 };
 struct TestDesc {
     const char* name;
@@ -57,6 +58,7 @@ public:
     void press(const std::string& action) { driver_.set(action, 1, true); }
     void release(const std::string& action) { driver_.set(action, 0, false); }
     void moveMouse(float dx, float dy) { driver_.moveMouse(dx, dy); }
+    void frameRate(int fps) { driver_.frameRate(fps); }
     void run(float seconds) { driver_.run(seconds); }
     void shot(const std::string& name) { driver_.shot(name); }
     void expect(bool ok, const std::string& reason) {

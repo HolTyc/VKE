@@ -24,6 +24,8 @@ vke test Platform --json    # those with "Platform" in the name
 - `entity(name)`, `scene()`, `session()`, `time()`, `input()` and `app()` give access to the running game. Scripts publish values for tests with `session().set("glow", glow)`. A missing entity fails the test.
 - To read a live script, include its class with `#include "../scripts/Moth.hpp"`. Then use `auto* moth = entity("Player").script<Moth>()` and `expect(moth && moth->glow > 0, "the moth glows")`. Look it up again after `run()` or `load()`.
 - A failed `expect` reports your text, the time, the positions of the entities the test asked for, and a picture.
+- Call `frameRate(165);` before `run(1.f / 165);` to advance one screen frame. Rates range from 10 to 1000 fps and default to 60. Physics stays at 60 Hz. In multiplayer use the same rate on each player.
+- `run(seconds)` rounds to the nearest frame. A positive duration below one frame produces a warning with the number of frames actually taken. Check `warnings` in the JSON report.
 - Runs are repeatable: fixed steps, fixed seed, repeatable ids. Use `vke::random()` in scripts, never the clock or `rand()`.
 - `press`, `hold` and `release` take an action or any binding, such as `press("Enter")` or `press("PadA")` for menus.
 - `moveMouse(dx, dy)` queues relative motion in window pixels, positive right and down. Moves add together until the next step. The cursor starts at (0, 0) on `load()`. To click the center of the default 960×540 window, use `moveMouse(480, 270); press("MouseLeft"); run(1.f / 60);` with capture off.

@@ -313,6 +313,8 @@ void EditorApp::drawToolbar() {
             bottom_ = bottom_ == Bottom::Hidden ? Bottom::Project : Bottom::Hidden;
         ImGui::MenuItem("Stats", nullptr, &showStats_);
         ImGui::MenuItem("Grid", "G", &viewport_.grid);
+        if (project_.hasPostProcess && ImGui::MenuItem("Post-process", nullptr, previewFilter_, filterReady_))
+            previewFilter(!previewFilter_);
         if (ImGui::MenuItem("Reset camera", "Home"))
             viewport_.reset(*scene().find(editorCamId_), scene().is2D);
         if (ImGui::MenuItem("Reset panel sizes")) {

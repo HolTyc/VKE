@@ -185,6 +185,7 @@ struct Document {
 // JSON pointers may create fields, never sparse arrays. In particular do not
 // let an accidental large index resize a vector or scripts array.
 void setAt(json& obj, const std::string& path, const json& value) {
+    if (path == "/scripts/-" && !obj.contains("scripts")) obj["scripts"] = json::array();
     json::json_pointer pointer(path);
     require(!pointer.empty(), "Use a nonempty JSON pointer such as /transform/position.");
     std::vector<std::string> parts;

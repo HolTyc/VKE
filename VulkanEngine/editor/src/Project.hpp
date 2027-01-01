@@ -37,7 +37,7 @@ struct Project {
     std::string mainScene = "scenes/main.scene";
 
     bool is2D = false;
-    bool hasPostProcess = false;
+    bool hasPostProcess = false, postData = false;
     std::string postVert, postFrag; // .spv paths, project-relative
     float postStrength = 1.0f;
     glm::vec4 postParams{0.0f};

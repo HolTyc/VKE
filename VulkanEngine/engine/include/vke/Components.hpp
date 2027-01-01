@@ -74,6 +74,7 @@ struct CameraComponent : Component {
     float nearClip = 0.1f;
     float farClip  = 500.0f;
     bool  primary  = true;
+    bool reversedDepth = false;
     float orthoSize = 5.0f; // 2D half-height in world units
 };
 
@@ -203,6 +204,7 @@ struct LightComponent : Component {
     // In 3D for the first directional light and up to four spot lights, in 2D
     // for any point or spot light.
     bool      shadows    = false;
+    int layerMask = 65535; // 3D mesh light layers
 };
 
 // Simple material: a tint, Blinn-Phong parameters and the name of a registered shader.
@@ -222,11 +224,18 @@ struct Material {
     float       uvScale   = 1.0f;
     // Lets what is behind show through, by the alpha of albedo and texture.
     bool        transparent = false;
+    bool cullBackFaces = false;
 };
 
 // Lets first-person games show a gun only to the player's own eyes, and the
 // player's body only through portals. Editor cameras show everything.
 enum class Visibility { Everywhere, MainView, PortalViews };
+
+struct MeshLevel {
+    float distance = 10;
+    std::string meshSource;
+    std::shared_ptr<Mesh> mesh;
+};
 
 struct MeshRendererComponent : Component {
     std::shared_ptr<Mesh> mesh;
@@ -234,6 +243,9 @@ struct MeshRendererComponent : Component {
     Material material;
     Visibility visibility = Visibility::Everywhere;
     bool castShadows = true;
+    int lightLayer = 0;
+    std::vector<MeshLevel> lods;
+    bool occluder = false;
 };
 
 // One entry of a character's state table: what to play, and how to get there.
@@ -255,6 +267,7 @@ struct BoneOffset {
 // among shaders registered with registerSkinnedShader (default "skinned").
 // Not replicated by NetworkComponent: attach the visual locally on each peer.
 struct SkinnedMeshRendererComponent : Component {
+    int lightLayer = 0;
     std::shared_ptr<SkinnedModel> model;
     std::string modelPath; // saved in scenes, together with the clip's name
     std::string clipName;  // clip to pick once the model is available
@@ -335,11 +348,11 @@ struct ColliderComponent : Component {
         return (mask & layerBit(other.layer)) && (other.mask & layerBit(layer));
     }
 
-    enum class Shape { Box, Sphere, Capsule, Mesh };
+    enum class Shape { Box, Sphere, Capsule, Mesh, Cylinder };
     Shape shape = Shape::Box;   // a sphere is a circle in 2D
     glm::vec3 size{1.0f};       // box edges, before the entity's scale
     float radius = 0.5f;
-    float height = 2.0f;        // capsule: along Y, with its round ends
+    float height = 2.0f;        // full length along Y, including capsule ends
     std::string mesh;           // "model:<file>", empty = what the entity draws. 3D only.
     glm::vec3 offset{0.0f};
     bool  trigger    = false;   // reports overlap instead of blocking
@@ -359,6 +372,8 @@ struct RigidBodyComponent : Component {
     float damping = 0.0f;       // how quickly motion fades
     bool  kinematic = false;    // follows `velocity` and pushes others, but nothing pushes it
     bool  keepUpright = false;  // portals change its course but do not turn the entity
+    bool tumble = false;       // dynamic 3D bodies only
+    glm::vec3 angularVelocity{0}; // world radians per second
     bool  grounded = false;     // standing on something, updated every step
     uint64_t  ground = 0;       // uuid of the entity it stands on
     glm::vec3 groundNormal{0.0f}, groundVelocity{0.0f};
@@ -366,6 +381,12 @@ struct RigidBodyComponent : Component {
     // Positions of the last two steps and the one being shown (Physics).
     glm::vec3 previous{0.0f}, current{0.0f}, shown{0.0f};
     bool placed = false;
+    glm::vec3 previousRotation{0}, currentRotation{0}, shownRotation{0};
+    bool turned = false;
+    bool sleeping = false; // runtime only, a supported tumbling body at rest
+    float quietTime = 0;
+    glm::vec3 restPosition{0};
+    glm::mat3 restOrientation{1};
     // Portals (Physics): the one it is halfway through, and the plane it came
     // out of in the last step (zero = none).
     uint64_t through = 0;

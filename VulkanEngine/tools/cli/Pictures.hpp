@@ -14,6 +14,7 @@ struct Shot {
     // place, false leaves it closed.
     nlohmann::json cut;
     bool ids = false;   // a flat color for each entity
+    nlohmann::json camera; // optional world-space from, to and vertical fov
 };
 
 // One capture at the current simulation tick. The optional temporary camera

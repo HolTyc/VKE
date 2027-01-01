@@ -117,7 +117,7 @@ struct Check {
     std::unordered_set<uint64_t> rigs; // entities with an animated model
     std::map<std::string, Prefab> prefabs;
     std::set<std::string> multiplayerScripts; // checked already
-    bool structureOnly = false;
+    bool structureOnly = false, flat = false;
 
     void error(const std::string& code, const std::string& path, const std::string& message,
                const std::string& suggestion) {
@@ -239,6 +239,19 @@ struct Check {
             if (spec.contains("asset")) asset(value.get<std::string>(), spec["asset"], path);
             if (expected == "entity" || expected == "EntityRef") reference(value, path);
             if (expected == "object" && spec.contains("fields")) fields(value, spec["fields"], path, key);
+            if (expected == "array" && spec.contains("fields")) {
+                float last = 0;
+                for (const auto& [index, entry] : value.items()) {
+                    const auto where = sub(path, index);
+                    fields(entry, spec["fields"], where, key + " entry");
+                    if (!entry.is_object() || key != "lods") continue;
+                    if (text(entry, "mesh").empty())
+                        error("missing-mesh", where + "/mesh", "A level of detail needs a mesh.", "Choose a primitive or model.");
+                    if (!entry.contains("distance") || !entry["distance"].is_number() || entry["distance"] <= last)
+                        error("invalid-distance", where + "/distance", "LOD distances must increase.", "Use a positive distance greater than the preceding level.");
+                    else last = entry["distance"].get<float>();
+                }
+            }
             if (expected == "map") {
                 for (const auto& [name, entry] : value.items())
                     fields(entry, spec["fields"], sub(path, name), key + " entry");
@@ -380,9 +393,16 @@ struct Check {
             } else if (type(value, "object", path)) {
                 fields(value, schema[key]["fields"], path, key);
                 relationship(key, value, path);
+                if (key == "rigidBody" && value.value("tumble", json(false)) == true &&
+                    (flat || item.contains("character") || value.value("kinematic", json(false)) == true ||
+                     (item.contains("collider") && text(item["collider"], "shape") == "mesh")))
+                    error("invalid-tumble", path + "/tumble", "Tumbling requires a dynamic 3D prop.",
+                          "Use a box, sphere, cylinder or capsule without character or kinematic, or disable tumble.");
                 if (key == "attach" && !structureOnly && !rigs.contains(idFrom(text(item, "parent"))))
                     error("no-bones", path, "The parent of this entity has no animated model to attach to.",
                           "Make it a child of the entity with the skinnedMesh.");
+                if (flat && key == "collider" && text(value, "shape") == "cylinder")
+                    error("invalid-cylinder", path + "/shape", "Cylinder colliders require 3D.", "Use a box or circle in 2D.");
                 if (key == "collider" && text(value, "shape") == "mesh") {
                     auto source = text(value, "mesh");
                     if (source.empty() && item.contains("meshRenderer")) source = text(item["meshRenderer"], "mesh");
@@ -488,17 +508,10 @@ struct Check {
             if (member == members.end()) continue;
             if (patch.contains("id") || patch.contains("parent"))
                 error("invalid-override", at, "Prefab identities and parents cannot be overridden.", "Unpack before reparenting.");
-            if (patch.contains("scripts") && patch["scripts"].is_object()) {
-                for (const auto& [idx, value] : patch["scripts"].items()) {
-                    size_t n = 0;
-                    const auto [end, ec] = std::from_chars(idx.data(), idx.data() + idx.size(), n);
-                    if (ec != std::errc{} || end != idx.data() + idx.size() || !member->contains("scripts") ||
-                        n >= (*member)["scripts"].size() || !value.is_object())
-                        error("invalid-override", sub(at + "/scripts", idx), "Invalid script slot override.",
-                              "Use an existing zero-based slot index and an object patch.");
-                }
-            }
-            patchEntity(*member, patch);
+            patchEntity(*member, patch, [&](const std::string& idx) {
+                error("invalid-override", sub(at + "/scripts", idx), "Invalid script slot override.",
+                      "Patch an existing slot, give the next slot a type, or use an append array.");
+            });
             components(*member, at);
         }
     }
@@ -648,8 +661,10 @@ struct Check {
         for (const auto& [key, value] : pair.items()) {
             if (key == "vert" || key == "frag") continue;
             if (post) {
-                if (known(key, {"vert", "frag", "strength", "params"}, at, "postProcess"))
-                    type(value, key == "strength" ? "float" : "vec4", sub(at, key));
+                if (known(key, {"vert", "frag", "strength", "params", "data"}, at, "postProcess"))
+                    type(value, key == "strength" ? "float" : key == "data" ? "bool" : "vec4", sub(at, key));
+                if (key == "data" && value == true && flat)
+                    error("invalid-filter", sub(at, key), "Material data requires 3D.", "Remove postProcess.data.");
             } else if (known(key, {"name", "vert", "frag", "skinned"}, at, "shader") && key == "skinned")
                 type(value, "bool", sub(at, key));
         }
@@ -677,6 +692,7 @@ struct Check {
     void settings(const json& root) {
         file = "project.json";
         if (!type(root, "object", "")) return;
+        flat = text(root, "dimension") == "2D";
         for (const auto& [key, value] : root.items()) {
             const auto path = sub("", key);
             if (key == "version") {

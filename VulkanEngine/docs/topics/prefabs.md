@@ -10,7 +10,13 @@ An instance in a scene stores only what differs:
  "removed": ["000000000000c002"]}
 ```
 
-Scripts are overridden by their position in the list, not as a list: `"scripts": {"0": {"props": {"speed": 4}}}`.
+Override a script property by its zero-based position in the list, for example `"scripts": {"0": {"props": {"speed": 4}}}`.
+
+Add a component with its usual object, such as `"rigidBody": {"mass": 2}`.
+Add scripts to just one instance with `"scripts": {"append": [{"type": "Lift", "props": {}}]}`.
+The next numeric slot also accepts one complete script, including slot 0 on an empty member.
+Use `append` to keep additions after any future scripts in the prefab. A plain array replaces the entire list.
+In `vke scene edit` use `"path": "/scripts/-"` with the new script as `value`.
 
 The keys of `overrides` are ids inside the prefab file. The first one here is the prefab's top entity, whose position is always kept in the scene. `vke scene edit` writes overrides for you: select the member by name or id.
 

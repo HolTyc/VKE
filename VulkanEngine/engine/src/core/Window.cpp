@@ -15,13 +15,13 @@ Window::Window(uint32_t width, uint32_t height, const std::string& title, bool f
     if (s_windowCount++ == 0) {
 #ifdef GLFW_PLATFORM_NULL // GLFW 3.4
         // Render without a display server, for tests and scripted screenshots.
-        // Needs a driver with VK_EXT_headless_surface (Mesa has it).
+        // The null platform renders to ordinary device images.
         if (const char* headless = std::getenv("VKE_HEADLESS"); headless && *headless == '1')
             glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_NULL);
 #endif
         if (!glfwInit())
             throw std::runtime_error("Failed to initialize GLFW");
-        if (!glfwVulkanSupported())
+        if (!headless() && !glfwVulkanSupported())
             throw std::runtime_error("GLFW: Vulkan is not supported on this system");
     }
 
@@ -118,23 +118,14 @@ bool Window::headless() {
 }
 
 std::vector<const char*> Window::instanceExtensions() {
-    // GLFW 3.4 has no surface for its null platform, so createSurface() makes one.
-    if (headless()) return {VK_KHR_SURFACE_EXTENSION_NAME, VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME};
+    if (headless()) return {};
     uint32_t count = 0;
     const char** names = glfwGetRequiredInstanceExtensions(&count);
     return {names, names + count};
 }
 
 void Window::createSurface(VkInstance instance, VkSurfaceKHR* surface) {
-    if (headless()) {
-        auto create = reinterpret_cast<PFN_vkCreateHeadlessSurfaceEXT>(
-            vkGetInstanceProcAddr(instance, "vkCreateHeadlessSurfaceEXT"));
-        VkHeadlessSurfaceCreateInfoEXT info{};
-        info.sType = VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT;
-        if (!create || create(instance, &info, nullptr, surface) != VK_SUCCESS)
-            throw std::runtime_error("Failed to create headless surface");
-        return;
-    }
+    if (headless()) { *surface = VK_NULL_HANDLE; return; }
     if (glfwCreateWindowSurface(instance, window_, nullptr, surface) != VK_SUCCESS)
         throw std::runtime_error("Failed to create window surface");
 }

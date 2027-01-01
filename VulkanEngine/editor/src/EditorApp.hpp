@@ -141,6 +141,13 @@ private:
 
     State state_ = State::NoProject;
     Project project_;
+    void previewFilter(bool enabled) {
+        previewFilter_ = enabled;
+        renderer().setPostProcessEnabled(filterReady_ && previewFilter_);
+        requestRedraw();
+    }
+    bool filterReady_ = false, previewFilter_ = false;
+    float previewTime_ = 0;
     vke::ScriptHost scripts_;
     vke::GameRuntime runtime_{*this, scripts_};
     std::filesystem::path currentScene_;

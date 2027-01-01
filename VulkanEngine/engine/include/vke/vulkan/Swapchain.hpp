@@ -8,8 +8,10 @@ namespace vke {
 
 // The pass that everything in a scene is drawn in: multisampled color and
 // depth, resolved into an image that ends up in `finalLayout`. Pipelines work
-// in every pass made here, whatever that layout is.
-VkRenderPass createScenePass(const VulkanContext& ctx, VkFormat colorFormat, VkImageLayout finalLayout);
+// across final layouts with the same attachment count.
+VkRenderPass createScenePass(const VulkanContext& ctx, VkFormat colorFormat, VkImageLayout finalLayout,
+                             bool data = false, bool unusedOutput = false);
+inline constexpr VkFormat sceneDataFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
 
 // Swapchain + depth buffer + render pass + framebuffers + frame synchronization.
 // The render pass is created once and survives swapchain recreation (recreated
@@ -37,8 +39,12 @@ public:
     VkFramebuffer framebuffer(uint32_t imageIndex) const { return framebuffers_[imageIndex]; }
     // A framebuffer that ends up in another image of the same size and format.
     // All of them share the multisampled buffers, as passes run one by one.
-    VkFramebuffer createFramebuffer(VkImageView target) const;
+    VkFramebuffer createFramebuffer(VkImageView target, VkRenderPass pass = VK_NULL_HANDLE,
+                                    VkImageView depth = VK_NULL_HANDLE, VkImageView data = VK_NULL_HANDLE) const;
     VkExtent2D    extent() const { return extent_; }
+    VkImageLayout targetLayout() const {
+        return ctx_.surface ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    }
     VkFormat      imageFormat() const { return imageFormat_; }
     uint32_t      imageCount() const { return static_cast<uint32_t>(images_.size()); }
     VkImage       image(uint32_t index) const { return images_[index]; }
@@ -62,6 +68,7 @@ private:
     VkExtent2D extent_{};
 
     std::vector<VkImage>     images_;
+    std::vector<VkDeviceMemory> offscreenMemory_;
     std::vector<VkImageView> imageViews_;
 
     VkImage        colorImage_  = VK_NULL_HANDLE; // multisampled, like the depth

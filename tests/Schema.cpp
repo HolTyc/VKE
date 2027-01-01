@@ -64,6 +64,32 @@ void templates() {
     check(count >= 10, "Exercise every existing scene and prefab");
 }
 
+void additions(const fs::path& project) {
+    fs::create_directories(project / "prefabs");
+    auto prefab = json::parse(R"({"version":2,"entities":[{"name":"Object","id":"000000000000000a",
+        "scripts":[{"type":"Base","props":{"speed":2}}]}]})");
+    const auto file = project / "prefabs/Object.prefab";
+    write(file, prefab);
+    const auto level = "scenes/additions.scene";
+    auto doc = json::parse(R"({"version":2,"entities":[{"id":"0000000000000001","prefab":"prefabs/Object.prefab"},
+        {"id":"0000000000000002","prefab":"prefabs/Object.prefab"}]})");
+    write(project / level, doc);
+    auto& override = doc["entities"][0]["overrides"]["000000000000000a"];
+    override = json::parse(R"({"scripts":{"1":{"type":"Local"}},"rigidBody":{"mass":2}})");
+    check(checkScene(project, level, doc).empty(), "Allow an added component and the next complete script");
+    override["scripts"]["3"] = {{"type","Gap"}};
+    check(!checkScene(project, level, doc).empty(), "Reject script gaps");
+    auto add = json::parse(R"({"entity":"0000000000000001","path":"/scripts/-","value":{"type":"Local","props":{}}})");
+    check(sceneEdit(project, level, add)["ok"], "Add one local script");
+    prefab["entities"][0]["scripts"][0]["props"]["speed"] = 4;
+    prefab["entities"][0]["scripts"].push_back({{"type","New"}});
+    write(file, prefab);
+    const auto entities = sceneQuery(project, level, json::array({"0000000000000001","0000000000000002"}))["entities"];
+    check(entities[0]["scripts"].size() == 3 && entities[0]["scripts"][2]["type"] == "Local" &&
+          entities[0]["scripts"][0]["props"]["speed"] == 4 && entities[1]["scripts"].size() == 2,
+          "Both instances inherit changes and only one keeps its addition");
+}
+
 void schema() {
     const auto& s = componentSchema();
     check(s["transform"]["fields"]["scale"]["default"] == json::array({1,1,1}), "Scale default");
@@ -93,7 +119,8 @@ void schema() {
     {
         // Switched off things, lights and tile pictures in files.
         const std::string text = R"({"version":2,"entities":[
-            {"id":"0000000000000001","name":"Menu","active":false},
+            {"id":"0000000000000001","name":"Menu","active":false,
+             "meshRenderer":{"mesh":"primitive:cube","lods":[{"distance":15,"mesh":"model:assets/simple.glb"}]}},
             {"id":"0000000000000002","name":"Map","tilemap":{"rows":["#"],"legend":{"#":{"texture":"a/b.png","columns":4,"frame":3,"castShadows":false}}}},
             {"id":"0000000000000003","name":"Tune","audio":{"clip":"a.wav","persistent":true},"sprite":{"lit":false,"castShadows":true}},
             {"id":"0000000000000004","name":"Lamp","attach":{"bone":"Hand"},"levelHint":{"opens":true,"travel":[0,3,0]}},
@@ -101,6 +128,10 @@ void schema() {
         Scene copy;
         SceneSerializer files(copy, fs::path{});
         check(files.deserialize(text, error) && files.warnings().empty(), "Read the new fields");
+        const auto& lods = copy.findByName("Menu")->get<MeshRendererComponent>()->lods;
+        check(lods.size() == 1 && lods[0].distance == 15 && lods[0].meshSource == "model:assets/simple.glb", "Read mesh levels");
+        check(renameReferences(text, "assets/simple.glb", "assets/far.glb").find("model:assets/far.glb") != std::string::npos,
+              "Renaming a model updates levels of detail");
         const auto& tile = copy.findByName("Map")->get<TilemapComponent>()->legend.at("#");
         check(!copy.findByName("Menu")->active() && tile.texturePath == "a/b.png" && tile.columns == 4 && tile.rows == 1 && tile.frame == 3 &&
                   copy.findByName("Tune")->get<AudioSourceComponent>()->persistent && copy.findByName("Lamp")->get<LevelHintComponent>()->travel.y == 3,
@@ -279,6 +310,7 @@ int main() {
     validation(project);
     tolerant(project);
     edits(project);
+    additions(project);
     fs::remove_all(project);
     return failures ? 1 : 0;
 }

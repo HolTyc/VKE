@@ -306,8 +306,8 @@ ctest --test-dir build -j4 --output-on-failure
 ```
 
 The `editor_*` tests drive the real editor with synthetic mouse and keyboard
-input. They need GLFW 3.4 and a driver with `VK_EXT_headless_surface`, which
-Mesa has, and are skipped otherwise. `VKE_TEST_SHOTS=<folder>` makes them save
+input. They need GLFW 3.4 and Vulkan. Offscreen images work without a display
+server or the Vulkan headless surface extension. `VKE_TEST_SHOTS=<folder>` makes them save
 screenshots. `VKE_HEADLESS=1` runs any VKE program this way.
 
 ## About this project

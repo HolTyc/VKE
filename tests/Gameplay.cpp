@@ -59,6 +59,81 @@ RigidBodyComponent& rb(Entity& e) { return *e.get<RigidBodyComponent>(); }
 vec3& at(Entity& e) { return e.transform().position; }
 bool near(float a, float b, float tolerance = .02f) { return std::abs(a - b) <= tolerance; }
 
+void restingProps() {
+    World w(false);
+    auto& ground = w.block("Floor", {0,-.5f,0}, {40,1,40});
+    auto& cup = w.body("Cup", {0,1,0}, {.07f,.08f,.07f});
+    rb(cup).tumble = true;
+    cup.transform().rotation = {13,8,66};
+    rb(cup).angularVelocity = {.4f,1.3f,-2};
+    auto& can = w.body("Can", {0,2,2});
+    auto& barrel = w.body("Barrel", {0,.5f,-3});
+    for (auto* e : {&can, &barrel}) {
+        auto& c = *e->get<ColliderComponent>();
+        c.shape = ColliderComponent::Shape::Cylinder;
+        c.height = 1.5f;
+        c.radius = .5f;
+        rb(*e).tumble = true;
+    }
+    const auto cap = Physics::raycast(w.scene, {.45f,4,2}, {0,-1,0}, 4);
+    check(cap.entity == &can && near(cap.distance,1.25f) && cap.normal.y > .99f, "Flat cap near the rim");
+    auto side = Physics::raycast(w.scene, {0,2,4}, {0,0,-1}, 3);
+    check(side.entity == &can && near(side.distance,1.5f), "Ray enters a round cylinder wall");
+    barrel.transform().rotation.x = 90;
+    rb(barrel).velocity.x = 2;
+    w.run(.5f);
+    check(rb(barrel).angularVelocity.z < -1 && near(at(barrel).y,.5f), "Cylinder rolls on its side");
+    w.run(11.5f);
+    check(rb(can).sleeping && near(at(can).y,.75f), "Cylinder stands on its flat end");
+    check(rb(cup).sleeping && rb(cup).tumble && rb(cup).angularVelocity == vec3(0), "Small tumbling cup goes to sleep");
+    rb(cup).velocity.y = 1;
+    w.run(step);
+    check(!rb(cup).sleeping && rb(cup).velocity.y > .5f, "An impulse wakes a resting prop");
+    at(ground).y -= 3;
+    w.run(.2f);
+    check(!rb(can).sleeping && rb(can).velocity.y < -1, "Removal of support wakes a prop");
+}
+
+void tumbling() {
+    World w(false);
+    w.block("Ground", {0,-.5f,0}, {60,1,60});
+    auto& ball = w.body("Rolling", {0,.5f,0}, vec3(1), true);
+    rb(ball).tumble = true;
+    rb(ball).velocity.x = 2;
+    auto& crate = w.body("Crate", {0,2,4}, {1,2,1});
+    rb(crate).tumble = true;
+    crate.transform().rotation.z = 60;
+    auto& still = w.body("Centered", {0,2,-4});
+    rb(still).tumble = true;
+    w.run(.5f);
+    check(rb(ball).angularVelocity.z < -1 && rb(ball).velocity.x < 2, "Friction turns translation into rolling");
+    w.run(3);
+    check(glm::length(rb(still).angularVelocity) < .001f, "Centered contact has no torque");
+    check(near(at(crate).y,.5f,.05f) && std::abs(crate.transform().up().x) > .99f &&
+          glm::length(rb(crate).angularVelocity) < .1f, "An off-center hit tips a crate onto its side and it settles");
+    auto& offset = w.body("Offset crate", {0,1.8f,9}, vec3(.6f));
+    offset.get<ColliderComponent>()->offset.y = .5f;
+    rb(offset).tumble = true;
+    offset.transform().rotation.z = 35;
+    rb(offset).angularVelocity.z = 1.5f;
+    rb(offset).velocity.x = 1;
+    rb(offset).damping = .35f;
+    w.run(4);
+    const auto settled = at(offset);
+    w.run(2);
+    check(glm::length(at(offset) - settled) < .001f && glm::length(rb(offset).velocity) < .001f,
+          "An offset crate stays at rest after landing");
+    const auto rotation = ball.transform().rotation;
+    w.physics.interpolate(w.scene, .5f);
+    check(rotation != ball.transform().rotation, "Interpolate angular motion");
+    w.physics.prepare(w.scene);
+    check(rotation == ball.transform().rotation, "Restore the fixed pose");
+    w.physics.interpolate(w.scene, .5f);
+    ball.transform().rotation.y = 42;
+    w.physics.prepare(w.scene);
+    check(ball.transform().rotation.y == 42, "A script can take over rotation");
+}
+
 void layers(bool flat) {
     using C = ColliderComponent;
     World w(flat);
@@ -663,6 +738,8 @@ int main() {
         tiles(flat);
         motion(flat);
     }
+    restingProps();
+    tumbling();
     structure();
     portals();
     raycasts();

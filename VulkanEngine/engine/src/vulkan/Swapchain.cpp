@@ -10,7 +10,7 @@ namespace vke {
 Swapchain::Swapchain(VulkanContext& ctx, VkExtent2D windowExtent) : ctx_(ctx) {
     createSwapchain(windowExtent);
     createImageViews();
-    renderPass_ = createScenePass(ctx_, imageFormat_, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+    renderPass_ = createScenePass(ctx_, imageFormat_, targetLayout());
     createSceneBuffers();
     createSyncObjects();
 }
@@ -38,7 +38,12 @@ void Swapchain::destroyImageResources() {
     for (auto view : imageViews_)
         vkDestroyImageView(ctx_.device, view, nullptr);
     imageViews_.clear();
-    vkDestroySwapchainKHR(ctx_.device, swapchain_, nullptr);
+    for (size_t i = 0; i < offscreenMemory_.size(); ++i) {
+        vkDestroyImage(ctx_.device, images_[i], nullptr);
+        vkFreeMemory(ctx_.device, offscreenMemory_[i], nullptr);
+    }
+    offscreenMemory_.clear();
+    if (swapchain_) vkDestroySwapchainKHR(ctx_.device, swapchain_, nullptr);
     swapchain_ = VK_NULL_HANDLE;
 }
 
@@ -56,6 +61,7 @@ void Swapchain::recreate(VkExtent2D windowExtent) {
 
     // Image count may have changed; renderFinished is per swapchain image.
     destroyPerImageSemaphores();
+    if (!ctx_.surface) return;
     renderFinished_.resize(images_.size());
     VkSemaphoreCreateInfo semInfo{};
     semInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
@@ -64,6 +70,19 @@ void Swapchain::recreate(VkExtent2D windowExtent) {
 }
 
 void Swapchain::createSwapchain(VkExtent2D windowExtent) {
+    // A frame fence also protects its resolve target. No presentation
+    // extension or display server is needed, even for screenshot readback.
+    if (!ctx_.surface) {
+        extent_ = windowExtent;
+        imageFormat_ = VK_FORMAT_B8G8R8A8_UNORM;
+        images_.resize(MAX_FRAMES_IN_FLIGHT);
+        offscreenMemory_.resize(images_.size());
+        for (size_t i = 0; i < images_.size(); ++i)
+            ctx_.createImage(extent_.width, extent_.height, imageFormat_, VK_IMAGE_TILING_OPTIMAL,
+                             VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                             VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, images_[i], offscreenMemory_[i]);
+        return;
+    }
     VkSurfaceCapabilitiesKHR caps;
     VK_CHECK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(ctx_.physicalDevice, ctx_.surface, &caps));
 
@@ -163,12 +182,12 @@ void Swapchain::createSceneBuffers() {
     for (VkImageView view : imageViews_) framebuffers_.push_back(createFramebuffer(view));
 }
 
-VkFramebuffer Swapchain::createFramebuffer(VkImageView target) const {
-    const std::array<VkImageView, 3> attachments = {colorView_, depthView_, target};
+VkFramebuffer Swapchain::createFramebuffer(VkImageView target, VkRenderPass pass, VkImageView depth, VkImageView data) const {
+    const std::array<VkImageView, 4> attachments = {colorView_, depth ? depth : depthView_, target, data};
     VkFramebufferCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-    info.renderPass = renderPass_;
-    info.attachmentCount = static_cast<uint32_t>(attachments.size());
+    info.renderPass = pass ? pass : renderPass_;
+    info.attachmentCount = data ? 4 : 3;
     info.pAttachments = attachments.data();
     info.width = extent_.width;
     info.height = extent_.height;
@@ -178,8 +197,8 @@ VkFramebuffer Swapchain::createFramebuffer(VkImageView target) const {
     return framebuffer;
 }
 
-VkRenderPass createScenePass(const VulkanContext& ctx, VkFormat colorFormat, VkImageLayout finalLayout) {
-    std::array<VkAttachmentDescription, 3> attachments{};
+VkRenderPass createScenePass(const VulkanContext& ctx, VkFormat colorFormat, VkImageLayout finalLayout, bool data, bool unusedOutput) {
+    std::array<VkAttachmentDescription, 4> attachments{};
     for (auto& a : attachments) {
         a.format = colorFormat;
         a.samples = SCENE_SAMPLES;
@@ -197,14 +216,23 @@ VkRenderPass createScenePass(const VulkanContext& ctx, VkFormat colorFormat, VkI
     attachments[2].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     attachments[2].finalLayout = finalLayout;
 
-    const VkAttachmentReference color{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    if (data) {
+        attachments[3].format = sceneDataFormat;
+        for (int i : {1, 3}) {
+            attachments[i].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            attachments[i].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        }
+    }
+    const VkAttachmentReference colors[] = {{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL},
+                                            {data ? 3u : VK_ATTACHMENT_UNUSED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL}};
     const VkAttachmentReference depth{1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
-    const VkAttachmentReference resolve{2, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    const VkAttachmentReference resolve[] = {{2, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL},
+                                             {VK_ATTACHMENT_UNUSED, VK_IMAGE_LAYOUT_UNDEFINED}};
     VkSubpassDescription subpass{};
     subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-    subpass.colorAttachmentCount = 1;
-    subpass.pColorAttachments = &color;
-    subpass.pResolveAttachments = &resolve;
+    subpass.colorAttachmentCount = data || unusedOutput ? 2 : 1;
+    subpass.pColorAttachments = colors;
+    subpass.pResolveAttachments = resolve;
     subpass.pDepthStencilAttachment = &depth;
 
     // Passes share the buffers and take turns on one queue. Each waits for
@@ -223,12 +251,16 @@ VkRenderPass createScenePass(const VulkanContext& ctx, VkFormat colorFormat, VkI
     deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
     deps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     deps[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    if (data) {
+        deps[1].srcStageMask |= VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+        deps[1].srcAccessMask |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    }
     deps[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
     deps[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 
     VkRenderPassCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-    info.attachmentCount = static_cast<uint32_t>(attachments.size());
+    info.attachmentCount = data ? 4 : 3;
     info.pAttachments = attachments.data();
     info.subpassCount = 1;
     info.pSubpasses = &subpass;
@@ -242,7 +274,7 @@ VkRenderPass createScenePass(const VulkanContext& ctx, VkFormat colorFormat, VkI
 void Swapchain::createSyncObjects() {
     imageAvailable_.resize(MAX_FRAMES_IN_FLIGHT);
     inFlight_.resize(MAX_FRAMES_IN_FLIGHT);
-    renderFinished_.resize(images_.size());
+    if (ctx_.surface) renderFinished_.resize(images_.size());
 
     VkSemaphoreCreateInfo semInfo{};
     semInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
@@ -251,7 +283,7 @@ void Swapchain::createSyncObjects() {
     fenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
 
     for (int i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
-        VK_CHECK(vkCreateSemaphore(ctx_.device, &semInfo, nullptr, &imageAvailable_[i]));
+        if (ctx_.surface) VK_CHECK(vkCreateSemaphore(ctx_.device, &semInfo, nullptr, &imageAvailable_[i]));
         VK_CHECK(vkCreateFence(ctx_.device, &fenceInfo, nullptr, &inFlight_[i]));
     }
     for (auto& sem : renderFinished_)
@@ -260,6 +292,7 @@ void Swapchain::createSyncObjects() {
 
 VkResult Swapchain::acquireNextImage(uint32_t frameIndex, uint32_t* imageIndex) {
     vkWaitForFences(ctx_.device, 1, &inFlight_[frameIndex], VK_TRUE, UINT64_MAX);
+    if (!ctx_.surface) { *imageIndex = frameIndex; return VK_SUCCESS; }
     return vkAcquireNextImageKHR(ctx_.device, swapchain_, UINT64_MAX,
                                  imageAvailable_[frameIndex], VK_NULL_HANDLE, imageIndex);
 }
@@ -271,16 +304,17 @@ VkResult Swapchain::submitAndPresent(VkCommandBuffer cmd, uint32_t frameIndex, u
     VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     VkSubmitInfo submit{};
     submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit.waitSemaphoreCount = 1;
+    submit.waitSemaphoreCount = ctx_.surface ? 1 : 0;
     submit.pWaitSemaphores = &imageAvailable_[frameIndex];
     submit.pWaitDstStageMask = &waitStage;
     const VkCommandBuffer commands[] = {before, cmd};
     submit.commandBufferCount = before ? 2 : 1;
     submit.pCommandBuffers = before ? commands : commands + 1;
-    submit.signalSemaphoreCount = 1;
-    submit.pSignalSemaphores = &renderFinished_[imageIndex];
+    submit.signalSemaphoreCount = ctx_.surface ? 1 : 0;
+    submit.pSignalSemaphores = ctx_.surface ? &renderFinished_[imageIndex] : nullptr;
     VK_CHECK(vkQueueSubmit(ctx_.graphicsQueue, 1, &submit, inFlight_[frameIndex]));
 
+    if (!ctx_.surface) return VK_SUCCESS;
     VkPresentInfoKHR present{};
     present.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
     present.waitSemaphoreCount = 1;

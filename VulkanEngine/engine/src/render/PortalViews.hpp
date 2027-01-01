@@ -18,7 +18,7 @@ namespace vke {
 // reused as soon as the view that needed it has been recorded.
 class PortalViews {
 public:
-    PortalViews(VulkanContext& ctx, const Swapchain& swapchain, VkPipelineLayout layout, VkDescriptorSetLayout texture);
+    PortalViews(VulkanContext& ctx, const Swapchain& swapchain, VkDescriptorSetLayout texture);
     ~PortalViews();
     PortalViews(const PortalViews&) = delete;
     PortalViews& operator=(const PortalViews&) = delete;
@@ -32,7 +32,7 @@ public:
     // Starts the pass that draws into a texture. The caller ends it.
     void beginView(VkCommandBuffer cmd, int target, const VkRect2D& area, const glm::vec4& clear);
 
-    const Pipeline& pipeline() const { return *pipeline_; }
+    const Pipeline& pipeline(VkRenderPass data, VkPipelineLayout layout, bool reversed);
 
 private:
     struct Target {
@@ -50,7 +50,7 @@ private:
     VkSampler sampler_ = VK_NULL_HANDLE;
     VkDescriptorPool pool_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout textureLayout_;
-    std::unique_ptr<Pipeline> pipeline_;
+    std::unique_ptr<Pipeline> pipelines_[2][2];
     std::vector<Target> targets_;
     std::vector<int> free_;
 };

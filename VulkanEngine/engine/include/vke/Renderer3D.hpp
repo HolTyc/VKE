@@ -170,7 +170,10 @@ public:
     // renders into an offscreen texture which the shader composites onto the
     // swapchain; ImGui always draws on top, unfiltered.
     void setPostProcessShader(const std::string& vertSpvPath,
-                              const std::string& fragSpvPath);
+                              const std::string& fragSpvPath, bool data = false);
+    VkRenderPass activeDataPass() const {
+        return postPassActive_ && post_->hasData() ? post_->scenePass() : VK_NULL_HANDLE;
+    }
     void setPostProcessEnabled(bool enabled) { postEnabled_ = enabled; }
     bool postProcessEnabled() const { return postEnabled_ && post_ != nullptr; }
 
@@ -197,7 +200,7 @@ private:
     struct Shader; // Shader.hpp
     std::unique_ptr<Shader> makeShader(const std::string& vertSpvPath, const std::string& fragSpvPath,
                                        PipelineOptions options);
-    const Pipeline& pipeline(Shader& shader, int pass);
+    const Pipeline& pipeline(Shader& shader, int pass, bool cull = false, bool reversed = false);
     TextureFactory modelTextures();
 
     // Drawing a 3D scene, in Scene3D.cpp.
@@ -208,7 +211,7 @@ private:
         const Entity* portal;
         int target; // texture with the view through it, -1 = closed
     };
-    DrawList collect(Scene& scene);
+    DrawList collect(Scene& scene, glm::vec3 eye);
     void drawShadows(DrawList& list, View& main, float nearClip, float farClip);
     std::vector<SeenPortal> drawPortalViews(Scene& scene, DrawList& list, const View& view, int depth);
     void drawView(VkCommandBuffer cmd, const DrawList& list, View& view, const std::vector<SeenPortal>& portals);
@@ -256,6 +259,7 @@ private:
     static constexpr uint32_t kChunkInstances = 8192;
     std::vector<InstanceChunk> instances_[MAX_FRAMES_IN_FLIGHT];
     Stats stats_;
+    glm::vec4 postCamera_{0};
     Timing timing_;
     VkQueryPool timestamps_ = VK_NULL_HANDLE; // per frame: start of its own commands, end, start of the early ones
     bool timed_[MAX_FRAMES_IN_FLIGHT] = {}, timedEarly_[MAX_FRAMES_IN_FLIGHT] = {};
@@ -278,6 +282,7 @@ private:
     std::unordered_map<std::string, std::unique_ptr<Shader>> skinnedShaders_;
     std::unique_ptr<Shader> particles_;
     Spirv cutout_; // fragment shader for the shadows of cut-out textures
+    VkRenderPass colorOnlyPass_ = VK_NULL_HANDLE;
     VkRenderPass shadowPass_ = VK_NULL_HANDLE;
     std::unique_ptr<ShadowMaps> shadows_;
     std::unordered_map<int, std::shared_ptr<Mesh>> primitives_;
@@ -294,7 +299,7 @@ private:
     std::unique_ptr<SpriteBatch> spriteBatch_;
     std::unique_ptr<SpritePipeline> spritePipeline_, litSprites_;
     std::unique_ptr<SpriteLights> spriteLights_; // made for the first scene that has any
-    std::unique_ptr<PostProcess> post_;
+    std::unique_ptr<PostProcess> post_, nextPost_; // hot reload can arrive inside a frame
     std::unique_ptr<PortalViews> portals_; // made for the first scene that has any
     VkRect2D sceneRect_{};
     bool postEnabled_    = false;

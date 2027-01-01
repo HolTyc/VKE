@@ -20,6 +20,14 @@ lists them all. Check the result with `vke shot`, or `--view all`.
 - The shader `tiled` lays textures out in world space, for stretched walls.
   `uvScale` is then repeats per unit.
 
+## Large scenes
+
+- Use `material.cullBackFaces` on closed, consistently wound meshes. By default both sides draw.
+- Set `meshRenderer.lods` to e.g. `[{"distance":20,"mesh":"model:assets/simple.glb"},{"distance":100,"mesh":"primitive:cube"}]`. Use increasing positive distances from the main camera to the entity origin. Shadows and portals share that selection. Colliders keep the original mesh.
+- Mark large opaque `primitive:cube` walls with `meshRenderer.occluder`. Use the basic shader without textures or culling, visible everywhere. The main view skips bounded objects entirely behind one face. At most 24 faces are tested. Partial coverage and unbounded custom shaders still draw.
+- For long views set `camera.reversedDepth` to true. The main view uses near 1 and far 0 with floating point depth where available. Update depth-reading filters too.
+- Set `lightLayer` on a meshRenderer or skinnedMesh (0–15, default 0). A light's `layerMask` selects receivers and shadow casters. For layers 0 and 2 use 5. The default 65535 reaches all layers.
+
 ## Light and shadows
 
 ```json

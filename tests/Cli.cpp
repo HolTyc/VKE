@@ -153,13 +153,14 @@ void server(const fs::path& dir) {
           R"({"jsonrpc":"2.0","id":2,"method":"tools/list"})" "\n" +
           call(3, "vke_check", json::object()) + call(4, "vke_shot", json::object()) +
           call(5, "vke_docs", {{"topic", "scripts"}}) + call(6, "vke_check", {{"typo", 1}}) + "not json\n" +
-          call(7, "vke_new", {{"dir", (dir / "flat").string()}, {"2d", true}}));
+          call(7, "vke_new", {{"dir", (dir / "flat").string()}, {"2d", true}}) +
+          call(8, "vke_shot", {{"project", create(dir,"basic3d").string()}, {"from","0,1,4"}, {"to","0,1,0"}, {"fov",50}}));
     const auto text = shell("cd " + quoted(project.string()) + " && " + quoted(tool.string()) + " mcp < " +
                             quoted((dir / "in.jsonl").string()) + " 2>/dev/null");
     std::vector<json> replies;
     std::istringstream lines(text);
     for (std::string line; std::getline(lines, line);) replies.push_back(json::parse(line));
-    check(replies.size() == 8, "One reply for each request, none for notifications");
+    check(replies.size() == 9, "One reply for each request, none for notifications");
     check(replies[0]["result"]["protocolVersion"] == "2025-06-18", "Agree on a protocol version");
     check(replies[1]["result"]["tools"].size() > 15, "List the tools");
     check(replies[2]["result"]["isError"] == false, "Check through MCP");
@@ -168,6 +169,7 @@ void server(const fs::path& dir) {
               content[1]["data"].get<std::string>().starts_with("iVBOR"), "A shot is returned as PNG");
     check(replies[4]["result"]["structuredContent"]["text"].get<std::string>().size() > 500, "Read a topic");
     check(replies[5].contains("error") && replies[6].contains("error"), "Report wrong arguments and invalid JSON");
+    check(replies[8]["result"]["structuredContent"]["pictures"][0]["fov"] == 50, "MCP accepts a free shot camera");
     check(replies[7]["result"]["structuredContent"]["template"] == "empty2d", "Create an empty 2D game through MCP");
 }
 
@@ -317,6 +319,33 @@ void bench(const fs::path& dir) {
 // Small things that cost agents time when they made games.
 void details(const fs::path& dir) {
     mouseLook(dir);
+    const auto camera = create(dir, "basic3d");
+    auto shot = vke(camera, {"shot","--from","-1,4,0","--to","-1,0,0","--fov","35","--ids"});
+    check(shot.at("ok") && shot.at("pictures")[0]["fov"] == 35 && shot.at("pictures")[0]["from"][0] == -1,
+          "Vertical free camera with negative coordinates and a chosen lens");
+    auto series = vke(camera, {"shot","--from","0,1,4","--to","0,1,0","--frames","3","--step",".001,0,0"});
+    const auto& frames = series.at("pictures");
+    check(series.at("ok") && frames.size() == 3 && frames[0]["time"] == frames[2]["time"] &&
+          std::abs(frames[2]["from"][0].get<double>() - .002) < 1e-8 &&
+          frames[2]["from"][0] == frames[2]["to"][0] && fs::exists(frames[2]["file"].get<std::string>()),
+          "A camera series translates both endpoints without advancing time");
+    check(vke(camera, {"shot","--from","0,1,4","--to","0,1,0","--frames","3"}).at("exit") == 2,
+          "A camera series needs a step");
+    write(camera / "tests/Rate.cpp", R"(#include <vke/Test.hpp>
+VKE_TEST(Rate) {
+    load();
+    run(1.f / 165);
+    expect(time() == 0, "Too short at 60");
+    frameRate(165);
+    run(1.f / 165);
+    expect(time() == 1.f / 165, "One frame at 165");
+})");
+    const auto rate = vke(camera, {"test", "Rate"});
+    check(rate.at("ok") && rate.at("tests")[0]["warnings"].dump().find("shorter than one frame") != std::string::npos,
+          "Warn when run advances no frames");
+    for (const char* to : {"0,0", "nan,1,2", "0,0,0"})
+        check(vke(camera, {"shot","--from","0,0,0","--to",to}).at("exit") == 2, "Reject invalid target");
+    check(vke(camera, {"shot","--fov","90"}).at("exit") == 2, "Lens needs a free camera");
     const auto project = create(dir, "pickup");
     check(read(project / "AGENTS.md").find("`" + tool.string() + "`") != std::string::npos, "A project elsewhere names the whole path of the tool");
     const auto repository = fs::path(VKE_TEMPLATES).parent_path().parent_path().parent_path();

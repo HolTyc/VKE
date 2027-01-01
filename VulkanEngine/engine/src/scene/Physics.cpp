@@ -3,6 +3,8 @@
 #include "Shapes.hpp"
 #include "vke/Portal.hpp"
 
+#include <glm/gtc/quaternion.hpp>
+
 #include <tuple>
 #include <unordered_map>
 
@@ -23,8 +25,25 @@ struct Body {
     glm::vec3 pull;             // acceleration by gravity
     glm::vec3 incoming{0};      // velocity until the bounce
     float bouncedAt = 0;        // when in the step it happened
+    bool restingSurface = false, canSleep = false, struck = false;
     bool supported = false;     // stands on something that cannot give way
     int walker = -1;
+    float volume = 0;
+    glm::vec3 center{0};       // center of mass in world space
+    glm::mat3 inverseInertia{0}, turn{1};
+
+    bool spins() const { return volume > 0; }
+    glm::vec3 spinVelocity(glm::vec3 arm) const {
+        return glm::cross(component->angularVelocity, arm);
+    }
+    float angularMass(glm::vec3 arm, glm::vec3 direction) const {
+        const auto axis = glm::cross(arm, direction);
+        return glm::dot(axis, inverseInertia * axis);
+    }
+    void apply(glm::vec3 arm, glm::vec3 impulse) {
+        velocity += inverseMass * impulse;
+        component->angularVelocity += inverseInertia * glm::cross(arm, impulse);
+    }
 };
 
 struct Item {
@@ -38,6 +57,51 @@ struct Item {
     int opening = -1;     // the portal this collider reaches into
     bool frame = false;   // the edge of a portal, for one body only
 };
+
+// Inertia per unit mass in principal axes. Split a capsule into a cylinder
+// and two solid hemispheres whose centers of mass are 3r/8 from their bases.
+struct MassProperties { float volume; glm::vec3 inertia; };
+MassProperties propertiesOf(const Shape& s) {
+    if (s.kind == Shape::Kind::Box) {
+        const auto h = s.half, q = h * h;
+        return {8 * h.x * h.y * h.z, glm::vec3(q.y + q.z, q.z + q.x, q.x + q.y) / 3.f};
+    }
+    const float r = s.radius, l = glm::length(s.spine);
+    const float barrel = 2 * l, caps = s.kind == Shape::Kind::Cylinder ? 0.f : 4 * r / 3, total = barrel + caps;
+    if (total <= 0) return {};
+    const float across = (barrel * (.25f*r*r + l*l/3) + caps * (.4f*r*r + l*l + .75f*l*r)) / total;
+    return {glm::pi<float>() * r*r * total, {across, (.5f*barrel + .4f*caps) * r*r / total, across}};
+}
+
+// A point on the supporting feature closest to the other body's contact.
+// Near-parallel faces share the load across their width instead of alternating
+// between opposite corners every step.
+glm::vec3 support(const Shape& s, glm::vec3 n, glm::vec3 target) {
+    if (s.kind == Shape::Kind::Triangle) return target + n * (s.extent(n) - glm::dot(target - s.center, n));
+    if (s.kind == Shape::Kind::Round || s.kind == Shape::Kind::Cylinder) {
+        const float h = glm::dot(n, s.spine);
+        const float t = std::abs(h) > rest ? glm::sign(h) :
+            glm::clamp(glm::dot(target - s.center, s.spine) / std::max(glm::dot(s.spine, s.spine), 1e-10f), -1.f, 1.f);
+        if (s.kind == Shape::Kind::Cylinder) {
+            const auto axis = s.axes[1];
+            auto radial = n - axis * glm::dot(n, axis);
+            if (glm::length(radial) * s.radius > rest) radial = glm::normalize(radial) * s.radius;
+            else {
+                radial = target - s.center;
+                radial -= axis * glm::dot(radial, axis);
+                if (glm::length(radial) > s.radius) radial = glm::normalize(radial) * s.radius;
+            }
+            return s.center + radial + t * s.spine;
+        }
+        return s.center + n * s.radius + t * s.spine;
+    }
+    glm::vec3 p = glm::clamp(glm::transpose(s.axes) * (target - s.center), -s.half, s.half);
+    for (int i = 0; i < 3; ++i) {
+        const float h = glm::dot(n, s.axes[i]) * s.half[i];
+        if (std::abs(h) > std::max(rest, .02f * s.half[i])) p[i] = glm::sign(h) * s.half[i];
+    }
+    return s.center + s.axes * p;
+}
 
 // A portal that leads somewhere.
 struct Opening {
@@ -64,6 +128,10 @@ struct Walker {
 // Is n a direction the shape's surface faces, and not that of an edge?
 bool faces(const Shape& s, const glm::vec3& n) {
     if (s.kind == Shape::Kind::Round) return true;
+    if (s.kind == Shape::Kind::Cylinder) {
+        const float axial = std::abs(glm::dot(s.axes[1], n));
+        return axial < .001f || axial > .999f;
+    }
     if (s.kind == Shape::Kind::Triangle) return std::abs(glm::dot(s.normal, n)) > .999f;
     return std::max({std::abs(glm::dot(s.axes[0], n)), std::abs(glm::dot(s.axes[1], n)), std::abs(glm::dot(s.axes[2], n))}) > .999f;
 }
@@ -131,6 +199,7 @@ std::vector<std::pair<glm::vec3, glm::vec3>> Physics::outline(Scene& scene, Enti
         constexpr int parts = 40;
         for (int axis = scene.is2D ? 2 : 0; axis < 3; ++axis)
             for (int i = 0; i < parts; ++i) {
+                if (s.kind == Shape::Kind::Cylinder && axis != 1) continue;
                 auto ring = [&](float n) {
                     const float angle = 6.2831853f * n / parts;
                     return s.axes[(axis + 1) % 3] * std::cos(angle) + s.axes[(axis + 2) % 3] * std::sin(angle);
@@ -151,6 +220,8 @@ std::vector<std::pair<glm::vec3, glm::vec3>> Physics::outline(Scene& scene, Enti
 void Physics::prepare(Scene& scene) {
     scene.forEach<RigidBodyComponent>([](Entity& e, RigidBodyComponent& body) {
         const glm::vec3 position = e.worldPosition();
+        if (body.turned && body.tumble && !body.kinematic && e.transform().rotation == body.shownRotation)
+            e.transform().rotation = body.currentRotation;
         if (body.placed && close(position, body.shown)) {
             if (body.shown != body.current) e.setWorldPosition(body.current);
         } else
@@ -169,6 +240,11 @@ void Physics::interpolate(Scene& scene, float alpha) {
     });
     scene.forEach<RigidBodyComponent>([alpha](Entity& e, RigidBodyComponent& body) {
         if (!body.placed) return;
+        if (body.turned && body.tumble && !body.kinematic && e.transform().rotation == body.currentRotation) {
+            // eulerFrom has already picked the equivalent angles nearest to the previous step.
+            body.shownRotation = glm::mix(body.previousRotation, body.currentRotation, alpha);
+            e.transform().rotation = body.shownRotation;
+        } else body.turned = false;
         body.shown = glm::mix(body.previous, body.current, alpha);
         // Never show a body behind the portal it has just come out of.
         if (const glm::vec3 n(body.cameOut); body.cameOut != glm::vec4(0))
@@ -193,6 +269,12 @@ void Physics::step(Scene& scene, float dt) {
         glm::vec3 velocity = c.velocity, acceleration = c.kinematic ? glm::vec3(0) : gravity * c.gravityScale;
         if (flat) velocity.z = acceleration.z = 0;
         if (!c.kinematic) velocity = (velocity + acceleration * dt) / (1 + std::max(c.damping, 0.f) * dt);
+        if (!c.tumble || c.kinematic || !c.grounded || (c.sleeping &&
+            (c.velocity != glm::vec3(0) || c.angularVelocity != glm::vec3(0) ||
+             e.worldPosition() != c.current || e.transform().rotation != c.currentRotation))) {
+            c.quietTime = 0;
+            c.sleeping = false;
+        }
         bodyOf[&e] = static_cast<int>(bodies.size());
         bodies.push_back({&e, &c, e.worldPosition(), velocity, c.kinematic ? 0 : 1 / std::max(c.mass, .001f), acceleration});
     });
@@ -234,7 +316,15 @@ void Physics::step(Scene& scene, float dt) {
         // Bodies can be pushed faster than they started, so leave some room.
         glm::vec3 room(.05f);
         if (item.body >= 0) {
-            const Body& body = bodies[item.body];
+            Body& body = bodies[item.body];
+            if (!flat && body.component->tumble && body.inverseMass && !body.entity->has<CharacterComponent>() &&
+                !item.collider->trigger && !item.mesh) {
+                const float volume = propertiesOf(item.shape).volume;
+                body.volume += volume;
+                body.center += volume * item.shape.center;
+                const float reach = glm::length(item.shape.center - body.position) + glm::length(item.shape.bounds().hi - item.shape.center);
+                room += reach * std::min(2.f, glm::length(body.component->angularVelocity) * dt);
+            }
             room += glm::abs(body.velocity) * dt * 1.5f;
             if (body.walker >= 0 && !item.mesh && !placed.collider.trigger) {
                 Walker& w = walkers[body.walker];
@@ -253,6 +343,26 @@ void Physics::step(Scene& scene, float dt) {
         item.box.hi += room;
         items.push_back(item);
     });
+
+    for (auto& b : bodies)
+        if (b.spins()) b.center /= b.volume;
+    for (const auto& item : items) {
+        if (item.body < 0 || item.collider->trigger || item.mesh) continue;
+        Body& b = bodies[item.body];
+        if (!b.spins()) continue;
+        const auto [volume, inertia] = propertiesOf(item.shape);
+        const glm::vec3 r = item.shape.center - b.center;
+        glm::mat3 axes = item.shape.axes;
+        for (int k = 0; k < 3; ++k) axes[k] *= inertia[k];
+        // Parallel axis theorem, relative to the combined center of mass.
+        b.inverseInertia += (axes * glm::transpose(item.shape.axes) + glm::mat3(glm::dot(r,r)) -
+                             glm::outerProduct(r,r)) * (volume / b.volume / b.inverseMass);
+    }
+    for (auto& b : bodies)
+        if (b.spins()) {
+            b.inverseInertia = glm::inverse(b.inverseInertia);
+            b.component->angularVelocity /= 1 + std::max(b.component->damping, 0.f) * dt;
+        }
 
     // ---- portals ------------------------------------------------------------
     std::vector<Opening> openings;
@@ -416,6 +526,52 @@ void Physics::step(Scene& scene, float dt) {
         if (int i = items[pair.a].body; i >= 0) bodies[i].velocity += impulse * bodies[i].inverseMass;
         if (int i = items[pair.b].body; i >= 0) bodies[i].velocity -= impulse * bodies[i].inverseMass;
     };
+    auto rotating = [&](int item) -> Body* {
+        const int i = items[item].body;
+        return i >= 0 && bodies[i].spins() ? &bodies[i] : nullptr;
+    };
+    auto solveSpin = [&](const Pair& pair, const Hit& hit, Body* a, Body* b) {
+        const glm::vec3 n = hit.normal;
+        Shape sa = items[pair.a].shape, sb = items[pair.b].shape;
+        const auto va = velocity(pair.a), vb = velocity(pair.b);
+        sa.center += va * hit.time;
+        sb.center += vb * hit.time;
+        // Project the smaller supporting feature onto the other surface.
+        auto p = support(sa, -n, a ? a->center + va * hit.time : sb.center);
+        auto q = support(sb, n, p);
+        p = support(sa, -n, q);
+        q = support(sb, n, p);
+        const auto ra = a ? p - a->center - va * hit.time : glm::vec3(0);
+        const auto rb = b ? q - b->center - vb * hit.time : glm::vec3(0);
+        auto relative = [&] {
+            auto v = velocity(pair.a) - velocity(pair.b);
+            if (a) v += a->spinVelocity(ra);
+            if (b) v -= b->spinVelocity(rb);
+            return v;
+        };
+        auto effective = [&](glm::vec3 axis) {
+            return inverseMass(pair.a) + inverseMass(pair.b) +
+                   (a ? a->angularMass(ra, axis) : 0) + (b ? b->angularMass(rb, axis) : 0);
+        };
+        auto apply = [&](glm::vec3 impulse) {
+            if (a) a->apply(ra, impulse);
+            else if (items[pair.a].body >= 0) bodies[items[pair.a].body].velocity += impulse * inverseMass(pair.a);
+            if (b) b->apply(rb, -impulse);
+            else if (items[pair.b].body >= 0) bodies[items[pair.b].body].velocity -= impulse * inverseMass(pair.b);
+        };
+        const float wanted = pair.bounce > 0 ? pair.bounce : glm::dot(va - vb, n) * hit.time / dt;
+        const float impulse = (wanted - glm::dot(relative(), n)) / effective(n);
+        if (impulse <= 0) return false;
+        apply(impulse * n);
+        const glm::vec3 v = relative(), slide = v - n * glm::dot(v, n);
+        const float friction = std::sqrt(std::max(0.f, items[pair.a].collider->friction) *
+                                         std::max(0.f, items[pair.b].collider->friction));
+        if (const float speed = glm::length(slide); speed > still && friction > 0) {
+            const auto tangent = slide / speed;
+            apply(-tangent * std::min(friction * impulse, speed / effective(tangent)));
+        }
+        return true;
+    };
     auto test = [&](Pair& pair) {
         const Hit hit = sweepPair(pair, velocity(pair.a) - velocity(pair.b));
         if (hit.found) {
@@ -454,6 +610,10 @@ void Physics::step(Scene& scene, float dt) {
             // An earlier contact may have changed the course already.
             const Hit hit = test(*pair);
             if (!hit.found) continue;
+            if (rotating(pair->a) || rotating(pair->b)) {
+                changed |= solveSpin(*pair, hit, rotating(pair->a), rotating(pair->b));
+                continue;
+            }
             const float mass = inverseMass(pair->a) + inverseMass(pair->b);
             const glm::vec3 relative = velocity(pair->a) - velocity(pair->b);
             const float along = glm::dot(relative, hit.normal);
@@ -486,8 +646,14 @@ void Physics::step(Scene& scene, float dt) {
     // iterations. Finish from the bottom up instead: whatever stands on solid
     // ground counts as solid ground for what stands on it.
     std::vector<Pair*> standing;
-    for (Pair& pair : pairs)
-        if (!pair.trigger && pair.met && std::abs(glm::dot(pair.normal, up)) > .6f) standing.push_back(&pair);
+    for (Pair& pair : pairs) {
+        if (pair.trigger || !pair.met) continue;
+        if (std::abs(glm::dot(pair.normal, up)) > .6f) standing.push_back(&pair);
+        // Ignore the velocity gravity adds every step at a resting contact.
+        if (pair.speed > pull * dt + .05f)
+            for (int item : {pair.a, pair.b})
+                if (int body = items[item].body; body >= 0) bodies[body].struck = true;
+    }
     auto lower = [&](const Pair& pair) { return glm::dot(pair.normal, up) > 0 ? pair.b : pair.a; };
     std::stable_sort(standing.begin(), standing.end(), [&](const Pair* x, const Pair* y) {
         return glm::dot(items[lower(*x)].shape.center, up) < glm::dot(items[lower(*y)].shape.center, up);
@@ -506,12 +672,81 @@ void Physics::step(Scene& scene, float dt) {
             }
         }
         body.supported = true;
+        const int supportBody = items[below].body;
+        const bool stationary = supportBody < 0 || bodies[supportBody].component->sleeping;
+        if (body.spins() && stationary && std::abs(glm::dot(pair->normal, up)) > .9999f &&
+            items[below].collider->friction > 0 && items[above].collider->friction > 0) {
+            body.canSleep = true;
+            const auto& s = items[above].shape;
+            if (s.kind == Shape::Kind::Box)
+                for (int k = 0; k < 3; ++k)
+                    body.restingSurface |= std::abs(glm::dot(s.axes[k], up)) > .998f;
+        }
     }
 
     // ---- move ---------------------------------------------------------------
     std::vector<glm::vec3> moved(bodies.size());
     for (size_t i = 0; i < bodies.size(); ++i)
         moved[i] = bodies[i].incoming * bodies[i].bouncedAt + bodies[i].velocity * (dt - bodies[i].bouncedAt);
+    for (size_t i = 0; i < bodies.size(); ++i) {
+        Body& b = bodies[i];
+        auto& c = *b.component;
+        c.turned = b.spins();
+        if (!c.turned) {
+            c.quietTime = 0;
+            c.sleeping = false;
+            continue;
+        }
+        auto& rotation = b.entity->transform().rotation;
+        c.previousRotation = rotation;
+        // Keep solving contacts while asleep so loss of support and new
+        // impulses wake the body immediately. Measure drift over a whole
+        // interval to distinguish rocking on alternate edges from rolling.
+        const glm::mat3 pose(b.entity->worldPose());
+        const float linear = glm::length(b.velocity);
+        float speed = glm::length(c.angularVelocity);
+        if (!b.canSleep || b.struck || linear > .15f || speed > 2.5f) {
+            c.quietTime = 0;
+            c.sleeping = false;
+        } else {
+            if (c.quietTime == 0) {
+                c.restPosition = b.position;
+                c.restOrientation = pose;
+            }
+            bool quiet = glm::length(b.position - c.restPosition) < .006f;
+            for (int k = 0; k < 3; ++k)
+                quiet &= glm::length(pose[k] - c.restOrientation[k]) < .06f;
+            c.quietTime = quiet ? c.quietTime + dt : 0;
+            c.sleeping = c.quietTime >= .5f;
+            // Static friction resists the residual lateral impulses of a
+            // small prop wedged under another, even on a round side.
+            const float keep = std::exp(-(linear < .06f ? 48.f : 12.f) * dt);
+            b.velocity *= keep;
+            moved[i] *= keep;
+            c.angularVelocity *= keep;
+            speed *= keep;
+        }
+        // Arrest tiny alternating corner impulses on a nearly flat face.
+        // Leave rolling, moving platforms and deliberate sliding alone.
+        if (c.sleeping || (!b.struck && b.restingSurface && speed < .2f && linear < .08f)) {
+            c.angularVelocity = b.velocity = moved[i] = glm::vec3(0);
+        } else if (speed > still) {
+            b.turn = glm::mat3_cast(glm::angleAxis(speed * dt, c.angularVelocity / speed));
+            const glm::mat3 parent = b.entity->parent() ? glm::mat3(b.entity->parent()->worldPose()) : glm::mat3(1);
+            rotation = Transform::eulerFrom(glm::transpose(parent) * b.turn * glm::mat3(b.entity->worldPose()), rotation);
+            const auto offset = b.position - b.center;
+            moved[i] += b.turn * offset - offset;
+        }
+        c.currentRotation = c.shownRotation = rotation;
+    }
+    // Resolve overlap and report contacts with the new orientation.
+    for (auto& item : items) {
+        if (item.body < 0 || !bodies[item.body].spins()) continue;
+        const Body& b = bodies[item.body];
+        item.shape.center = b.position + b.turn * (item.shape.center - b.position);
+        item.shape.axes = b.turn * item.shape.axes;
+        item.shape.spine = b.turn * item.shape.spine;
+    }
     auto motion = [&](int item) { return items[item].body < 0 ? glm::vec3(0) : moved[items[item].body]; };
     auto at = [&](Shape s, int item) {
         s.center += motion(item);
@@ -664,6 +899,10 @@ void Physics::step(Scene& scene, float dt) {
             c.cameOut = glm::vec4(glm::vec3(out[2]), -glm::dot(glm::vec3(out[2]), glm::vec3(out[3])));
             Entity& e = *bodies[i].entity;
             if (!c.keepUpright) e.setWorldMatrix(passage * e.worldMatrix());
+            if (c.turned && !c.keepUpright) {
+                c.angularVelocity = glm::mat3(passage) * c.angularVelocity;
+                c.previousRotation = c.currentRotation = c.shownRotation = e.transform().rotation;
+            }
             e.setWorldPosition(c.current);
             // It is now in front of the exit, still reaching through it.
             if (c.through) c.through = o.exit->uuid();

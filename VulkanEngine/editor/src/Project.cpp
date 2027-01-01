@@ -89,6 +89,11 @@ bool Project::load(const fs::path& dir, Project& out, std::string& error) try {
         out.postVert = shader(pp.value("vert", ""));
         out.postFrag = shader(pp.value("frag", ""));
         out.hasPostProcess = !out.postVert.empty() && !out.postFrag.empty();
+        out.postData = pp.value("data", false);
+        if (out.postData && out.is2D) {
+            error = "postProcess.data requires a 3D project";
+            return false;
+        }
         out.postStrength = pp.value("strength", 1.0f);
         if (pp.contains("params") && pp["params"].is_array() && pp["params"].size() >= 4)
             out.postParams = {pp["params"][0].get<float>(), pp["params"][1].get<float>(),

@@ -294,8 +294,31 @@ json picture(Application& game, const fs::path& output, const Shot& shot) {
         }
     } restore{game, old, temporary, ppm};
     json info = json::object();
-    const auto& [entity, view, cut, ids] = shot;
-    if (!entity.empty() || !view.empty()) {
+    const auto& [entity, view, cut, ids, pose] = shot;
+    if (!pose.is_null()) {
+        auto point = [&](const char* key) {
+            const auto& p = pose.at(key);
+            return glm::dvec3(p.at(0).get<double>(), p.at(1).get<double>(), p.at(2).get<double>());
+        };
+        const auto eye = point("from"), d = point("to") - eye;
+        const auto* original = scene.primaryCamera();
+        auto& camera = scene.createEntity("__CaptureCamera", UINT64_MAX);
+        temporary = camera.id();
+        auto& lens = camera.add<CameraComponent>();
+        if (original) lens = *original->get<CameraComponent>();
+        lens.primary = false;
+        lens.fov = pose.value("fov", lens.fov);
+        const double horizontal = std::hypot(d.x, d.z);
+        camera.transform().position = glm::vec3(eye);
+        camera.transform().rotation = glm::degrees(glm::vec3(std::atan2(d.y, horizontal),
+                                                              horizontal ? std::atan2(-d.x, -d.z) : 0., 0.));
+        renderer.setCameraOverride(temporary);
+        info = pose;
+        info["fov"] = lens.fov;
+        info["near"] = lens.nearClip;
+        info["far"] = lens.farClip;
+        info["reversedDepth"] = lens.reversedDepth;
+    } else if (!entity.empty() || !view.empty()) {
         Entity* found = scene.findByName(entity);
         if (!entity.empty() && !found) found = scene.findByUuid(scenejson::idFrom(entity));
         if (!entity.empty() && !found) throw std::runtime_error("Cannot frame missing entity " + entity);

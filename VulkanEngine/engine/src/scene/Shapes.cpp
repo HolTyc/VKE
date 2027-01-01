@@ -149,9 +149,70 @@ Separation roundSeparation(const Shape& round, const Shape& other, bool flat) {
     return {-depth(nearest) - round.radius, other.axes[nearest] * (middle[nearest] < 0 ? -1.f : 1.f)};
 }
 
+// Closest point in a solid, in coordinates relative to its center.
+glm::vec3 closest(const Shape& s, glm::vec3 p) {
+    if (s.kind == Kind::Triangle) return nearestOnTriangle(p, s);
+    if (s.kind == Kind::Box) return s.axes * glm::clamp(glm::transpose(s.axes) * p, -s.half, s.half);
+    const auto along = s.spine * glm::clamp(glm::dot(p, s.spine) /
+                                          std::max(glm::dot(s.spine, s.spine), 1e-12f), -1.f, 1.f);
+    auto radial = p - along;
+    if (s.kind == Kind::Cylinder) radial = p - s.axes[1] * glm::dot(p, s.axes[1]);
+    const float r = glm::length(radial);
+    return along + (r > s.radius ? radial * (s.radius / r) : radial);
+}
+
+// A cylinder has a continuum of side normals. Test the faces, axes and
+// nearest features, then refine curved rim contacts by projecting between
+// the two solids. Every candidate uses the exact support of the circular rim.
+Separation cylinderSeparation(const Shape& a, const Shape& b) {
+    const auto d = a.center - b.center;
+    Separation best{-infinite, {0, 1, 0}};
+    auto test = [&](glm::vec3 n) {
+        const float length = glm::length(n);
+        if (length < 1e-7f) return;
+        n /= length;
+        const float gap = apart(a, b, d, n).first;
+        if (gap > best.distance + 1e-6f) best = {gap, n};
+    };
+    test(a.axes[1]);
+    auto vertex = [&](glm::vec3 p) {
+        test(p - closest(a, p));
+        test(p - a.axes[1] * glm::dot(p, a.axes[1]));
+    };
+    if (b.kind == Kind::Round || b.kind == Kind::Cylinder) {
+        if (b.kind == Kind::Cylinder) test(b.axes[1]);
+        test(glm::cross(a.spine, b.spine));
+        test(between(d, a.spine, glm::vec3(0), b.spine));
+        vertex(-d + b.spine);
+        vertex(-d - b.spine);
+    } else {
+        forEachAxis(a, b, false, test);
+        if (b.kind == Kind::Triangle) {
+            for (auto p : b.corner) vertex(p - d);
+        } else {
+            for (int i = 0; i < 8; ++i)
+                vertex(b.axes * (b.half * glm::vec3(i&1 ? 1 : -1, i&2 ? 1 : -1, i&4 ? 1 : -1)) - d);
+        }
+    }
+    glm::vec3 p = closest(a, -d);
+    for (int i = 0; i < 16; ++i) {
+        const auto q = closest(b, p + d) - d;
+        const auto next = closest(a, q);
+        test(next - q);
+        if (glm::length(next - p) < 1e-6f) break;
+        p = next;
+    }
+    return best;
+}
+
 } // namespace
 
 Separation separation(const Shape& a, const Shape& b, bool flat) {
+    if (a.kind == Kind::Cylinder) return cylinderSeparation(a, b);
+    if (b.kind == Kind::Cylinder) {
+        const auto s = cylinderSeparation(b, a);
+        return {s.distance, -s.normal};
+    }
     if (a.kind == Kind::Round) return roundSeparation(a, b, flat);
     if (b.kind == Kind::Round) {
         const auto s = roundSeparation(b, a, flat);
@@ -167,7 +228,8 @@ Separation separation(const Shape& a, const Shape& b, bool flat) {
 }
 
 Hit sweep(const Shape& a, const Shape& b, const glm::vec3& velocity, float dt, bool flat) {
-    if (a.kind == Kind::Round || b.kind == Kind::Round) {
+    if (a.kind == Kind::Round || b.kind == Kind::Round ||
+        a.kind == Kind::Cylinder || b.kind == Kind::Cylinder) {
         for (const Shape* t : {&a, &b})
             if (t->kind == Kind::Triangle) {
                 // Not towards its plane means never into it. This also keeps
@@ -224,7 +286,31 @@ Hit sweep(const Shape& a, const Shape& b, const glm::vec3& velocity, float dt, b
 bool raycast(const Shape& s, const glm::vec3& origin, const glm::vec3& d, bool flat, float& distance, glm::vec3& normal) {
     const glm::vec3 from = origin - s.center;
     float enter = -infinite, leave = infinite;
-    if (s.kind == Kind::Round) {
+    if (s.kind == Kind::Cylinder) {
+        const auto axis = s.axes[1];
+        const float h = glm::length(s.spine), y = glm::dot(from, axis), dy = glm::dot(d, axis);
+        const auto offset = from - y * axis, across = d - dy * axis;
+        const float a = glm::dot(across, across), b = glm::dot(offset, across);
+        const float c = glm::dot(offset, offset) - s.radius * s.radius;
+        if (a < 1e-12f) {
+            if (c > 0) return false;
+        } else {
+            const float root = b*b - a*c;
+            if (root < 0) return false;
+            enter = (-b - std::sqrt(root)) / a;
+            leave = (-b + std::sqrt(root)) / a;
+            normal = glm::normalize(offset + enter * across);
+        }
+        if (std::abs(dy) < 1e-8f) {
+            if (std::abs(y) > h) return false;
+        } else {
+            const float cap = -glm::sign(dy) * h;
+            const float first = (cap - y) / dy;
+            if (first > enter) enter = first, normal = -glm::sign(dy) * axis;
+            leave = std::min(leave, (-cap - y) / dy);
+        }
+        if (enter > leave) return false;
+    } else if (s.kind == Kind::Round) {
         glm::vec3 middle(0); // of the ball that is hit
         auto ball = [&](const glm::vec3& at) {
             const glm::vec3 o = from - at;
@@ -282,7 +368,9 @@ bool raycast(const Shape& s, const glm::vec3& origin, const glm::vec3& d, bool f
 Shape raised(Shape s, const glm::vec3& up, float amount) {
     const float before = s.extent(up);
     amount = std::min(amount, before); // at most half of it
-    if (s.kind == Kind::Round) {
+    if (s.kind == Kind::Cylinder) {
+        s.spine = up * (before - amount * .5f);
+    } else if (s.kind == Kind::Round) {
         const float after = before - amount * .5f;
         s.spine = up * std::max(after - s.radius, 0.f);
         s.radius = std::min(s.radius, after);
@@ -344,7 +432,11 @@ Placed place(Scene& scene, Entity& e, ColliderComponent& c) {
         s.radius = std::abs(c.radius) * std::max({scale.x, scale.y, flat ? 0.f : scale.z});
     } else {
         s.radius = std::abs(c.radius) * std::max(scale.x, flat ? 0.f : scale.z);
-        s.spine = s.axes[1] * std::max(std::abs(c.height) * scale.y * .5f - s.radius, 0.f);
+        const float half = std::abs(c.height) * scale.y * .5f;
+        if (c.shape == Collider::Cylinder && !flat) {
+            s.kind = Kind::Cylinder;
+            s.spine = s.axes[1] * half;
+        } else s.spine = s.axes[1] * std::max(half - s.radius, 0.f);
     }
     return out;
 }

@@ -61,6 +61,10 @@ json encode(const Field& f, T& value, bool compact) {
         return n < f.choices.size() ? f.choices[n] : "";
     } else if constexpr (std::is_same_v<T, Material>) {
         return writeFields(value, compact);
+    } else if constexpr (std::is_same_v<T, std::vector<MeshLevel>>) {
+        json entries = json::array();
+        for (auto& level : value) entries.push_back(writeFields(level, compact));
+        return entries;
     } else if constexpr (dictionary<T>) {
         json entries = json::object();
         for (auto& [key, entry] : value) entries[key] = writeFields(entry, compact);
@@ -83,6 +87,7 @@ const char* typeName() {
     else if constexpr (std::is_same_v<T, Material>) return "object";
     else if constexpr (std::is_enum_v<T>) return "enum";
     else if constexpr (dictionary<T>) return "map";
+    else if constexpr (std::is_same_v<T, std::vector<MeshLevel>>) return "array";
     else if constexpr (std::is_same_v<T, std::vector<std::string>>) return "string[]";
     else static_assert(!sizeof(T), "Add a schema type for this field");
 }
@@ -98,6 +103,10 @@ json describe(C& c) {
         if (f.asset) spec["asset"] = f.asset;
         for (const char* choice : f.choices) spec["choices"].push_back(choice);
         if constexpr (std::is_same_v<T, Material>) spec["fields"] = describe(value);
+        if constexpr (std::is_same_v<T, std::vector<MeshLevel>>) {
+            MeshLevel item;
+            spec["fields"] = describe(item);
+        }
         if constexpr (dictionary<T>) {
             typename T::mapped_type item;
             spec["fields"] = describe(item);
@@ -155,6 +164,11 @@ void decode(const Field& f, const json& j, T& out) {
             if (j == f.choices[i]) out = static_cast<T>(i);
     } else if constexpr (std::is_same_v<T, Material>) {
         if (j.is_object()) readFields(j, out);
+    } else if constexpr (std::is_same_v<T, std::vector<MeshLevel>>) {
+        if (!j.is_array()) return;
+        out.clear();
+        for (const auto& entry : j)
+            if (entry.is_object()) readFields(entry, out.emplace_back());
     } else if constexpr (dictionary<T>) {
         if (!j.is_object()) return;
         out.clear();

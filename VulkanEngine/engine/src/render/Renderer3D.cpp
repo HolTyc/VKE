@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <unordered_set>
 
 namespace vke {
 
@@ -95,6 +96,7 @@ Renderer3D::~Renderer3D() {
     litSprites_.reset();
     spriteLights_.reset();
     vkDestroyQueryPool(ctx_->device, timestamps_, nullptr);
+    nextPost_.reset();
     post_.reset();
     primitives_.clear();
     models_.clear();
@@ -106,6 +108,7 @@ Renderer3D::~Renderer3D() {
     particles_.reset();
     shadows_.reset();
     vkDestroyRenderPass(ctx_->device, shadowPass_, nullptr);
+    vkDestroyRenderPass(ctx_->device, colorOnlyPass_, nullptr);
     vkDestroyPipelineLayout(ctx_->device, pipelineLayout_, nullptr);
     for (size_t i = 0; i < uboBuffers_.size(); ++i) {
         vkDestroyBuffer(ctx_->device, uboBuffers_[i], nullptr);
@@ -305,7 +308,7 @@ VkCommandBuffer Renderer3D::beginFrame() {
         timedEarly_[frameIndex_] = false;
     }
 
-    VkClearValue clears[2];
+    VkClearValue clears[4]{};
     clears[0].color = {{clearColor.r, clearColor.g, clearColor.b, clearColor.a}};
     clears[1].depthStencil = {1.0f, 0};
 
@@ -319,7 +322,7 @@ VkCommandBuffer Renderer3D::beginFrame() {
     rpInfo.framebuffer = postPassActive_ ? post_->framebuffer(frameIndex_)
                                          : swapchain_->framebuffer(imageIndex_);
     rpInfo.renderArea = {{0, 0}, swapchain_->extent()};
-    rpInfo.clearValueCount = 2;
+    rpInfo.clearValueCount = activeDataPass() ? 4 : 2;
     rpInfo.pClearValues = clears;
     vkCmdBeginRenderPass(cmd, &rpInfo, VK_SUBPASS_CONTENTS_INLINE);
 
@@ -510,7 +513,13 @@ void Renderer3D::applyPostProcess() {
                     static_cast<float>(swapchain_->extent().width),
                     static_cast<float>(swapchain_->extent().height)};
     push.params = postProcessParams;
+    push.camera = postCamera_;
+    // The texture spans the whole window. Preserve the scene scissor but
+    // map each viewport pixel to the same pixel in the offscreen image.
+    VkViewport full{0, 0, push.timeRes.z, push.timeRes.w, 0, 1};
+    vkCmdSetViewport(cmd, 0, 1, &full);
     post_->draw(cmd, frameIndex_, push);
+    setSceneViewport(sceneRect_);
 }
 
 void Renderer3D::endFrame() {
@@ -532,6 +541,12 @@ void Renderer3D::endFrame() {
     VkResult result = swapchain_->submitAndPresent(cmd, frameIndex_, imageIndex_, early);
     timing_.waited += swapchain_->presentMs();
     if (shotRecorded_) writeScreenshot();
+    if (nextPost_) {
+        // A reload inside onGui must keep this frame's recorded framebuffer
+        // and render pass alive until the submission has actually completed.
+        waitIdle();
+        post_ = std::move(nextPost_);
+    }
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR ||
         window_.wasResized()) {
         window_.clearResized();
@@ -556,7 +571,7 @@ void Renderer3D::recordScreenshotCopy(VkCommandBuffer cmd) {
 
     VkImageMemoryBarrier toSrc{};
     toSrc.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-    toSrc.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    toSrc.oldLayout = swapchain_->targetLayout();
     toSrc.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
     toSrc.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     toSrc.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
@@ -576,7 +591,7 @@ void Renderer3D::recordScreenshotCopy(VkCommandBuffer cmd) {
 
     VkImageMemoryBarrier toPresent = toSrc;
     toPresent.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-    toPresent.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    toPresent.newLayout = swapchain_->targetLayout();
     toPresent.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
     toPresent.dstAccessMask = 0;
     vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
@@ -717,23 +732,44 @@ std::unique_ptr<Renderer3D::Shader> Renderer3D::makeShader(const std::string& ve
     // The engine's own vertex shaders keep to the shape of the mesh. Others
     // may move it anywhere.
     shader->insideBounds = std::filesystem::path(vert).parent_path() == assetPath("shaders");
-    // OpDecorate <variable> DescriptorSet 2
+    // Distinguish a location 1 output from the common location 1 normal input.
+    std::unordered_set<uint32_t> locationOne;
     const Spirv& code = shader->frag;
     for (size_t at = 5; at < code.size() && code[at] >> 16; at += code[at] >> 16)
-        if ((code[at] & 0xffff) == 71 && at + 3 < code.size() && code[at + 2] == 34 && code[at + 3] == 2)
-            shader->textures = true;
+        if (at + 3 < code.size()) {
+            const auto op = code[at] & 0xffff;
+            if (op == 71) { // OpDecorate
+                if (code[at + 2] == 34 && code[at + 3] == 2) shader->textures = true;
+                if (code[at + 2] == 30 && code[at + 3] == 1) locationOne.insert(code[at + 1]);
+            } else if (op == 59 && code[at + 3] == 3 && locationOne.contains(code[at + 2])) // OpVariable Output
+                shader->writesData = true;
+        }
     pipeline(*shader, Shader::Opaque); // reports a shader the driver rejects now
     return shader;
 }
 
-const Pipeline& Renderer3D::pipeline(Shader& shader, int pass) {
-    auto& made = shader.pipelines[pass];
+const Pipeline& Renderer3D::pipeline(Shader& shader, int pass, bool cull, bool reversed) {
+    auto& made = shader.pipelines[pass + Shader::passes * (int(cull) + 2 * int(reversed))];
     if (!made) {
         PipelineOptions options = shader.options;
-        options.transparent = pass == Shader::Transparent;
+        options.cullBackFaces = cull;
+        options.reversedDepth = reversed;
+        options.transparent = pass == Shader::Transparent || pass == Shader::DataTransparent;
+        options.dataPass = pass == Shader::DataOpaque || pass == Shader::DataTransparent;
+        options.writeData = pass == Shader::DataOpaque && shader.writesData;
         options.shadow = pass == Shader::Shadow || pass == Shader::CutoutShadow;
         const Spirv& frag = pass == Shader::Shadow ? Spirv{} : pass == Shader::CutoutShadow ? cutout_ : shader.frag;
-        made = std::make_unique<Pipeline>(*ctx_, options.shadow ? shadowPass_ : swapchain_->renderPass(), pipelineLayout_,
+        auto target = options.dataPass ? activeDataPass() : options.shadow ? shadowPass_ : swapchain_->renderPass();
+        if (shader.writesData && !options.dataPass && !options.shadow) {
+            // A trailing UNUSED reference is compatible with the color-only
+            // pass. Explicitly discard the second output in portals and when
+            // the editor's preview is off.
+            if (!colorOnlyPass_)
+                colorOnlyPass_ = createScenePass(*ctx_, swapchain_->imageFormat(), swapchain_->targetLayout(), false, true);
+            target = colorOnlyPass_;
+            options.unusedOutput = true;
+        }
+        made = std::make_unique<Pipeline>(*ctx_, target, pipelineLayout_,
                                           shader.vert, frag, options);
     }
     return *made;
@@ -790,10 +826,14 @@ std::shared_ptr<SkinnedModel> Renderer3D::loadSkinnedModel(
 }
 
 void Renderer3D::setPostProcessShader(const std::string& vertSpvPath,
-                                      const std::string& fragSpvPath) {
+                                      const std::string& fragSpvPath, bool data) {
     const Spirv vert = readSpirv(resolvePath(vertSpvPath)), frag = readSpirv(resolvePath(fragSpvPath));
-    waitIdle(); // a previous post pipeline/target may still be in flight
-    post_ = std::make_unique<PostProcess>(*ctx_, *swapchain_, vert, frag);
+    auto effect = std::make_unique<PostProcess>(*ctx_, *swapchain_, vert, frag, data);
+    if (frameStarted_ && post_) nextPost_ = std::move(effect);
+    else {
+        waitIdle();
+        post_ = std::move(effect);
+    }
     postEnabled_ = true;
 }
 

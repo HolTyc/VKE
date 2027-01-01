@@ -4,15 +4,10 @@
 
 namespace vke {
 
-PortalViews::PortalViews(VulkanContext& ctx, const Swapchain& swapchain, VkPipelineLayout layout,
-                         VkDescriptorSetLayout texture)
+PortalViews::PortalViews(VulkanContext& ctx, const Swapchain& swapchain, VkDescriptorSetLayout texture)
     : ctx_(ctx), swapchain_(swapchain),
       pass_(createScenePass(ctx, swapchain.imageFormat(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)),
       textureLayout_(texture) {
-    pipeline_ = std::make_unique<Pipeline>(ctx_, pass_, layout, readSpirv(assetPath("shaders/portal.vert.spv")),
-                                           readSpirv(assetPath("shaders/portal.frag.spv")),
-                                           PipelineOptions{.positionOnly = true, .overlay = true});
-
     VkSamplerCreateInfo sampler{};
     sampler.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
     sampler.addressModeU = sampler.addressModeV = sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
@@ -28,11 +23,20 @@ PortalViews::PortalViews(VulkanContext& ctx, const Swapchain& swapchain, VkPipel
     VK_CHECK(vkCreateDescriptorPool(ctx_.device, &pool, nullptr, &pool_));
 }
 
+const Pipeline& PortalViews::pipeline(VkRenderPass data, VkPipelineLayout layout, bool reversed) {
+    auto& made = pipelines_[bool(data)][reversed];
+    if (!made)
+        made = std::make_unique<Pipeline>(ctx_, data ? data : pass_, layout, readSpirv(assetPath("shaders/portal.vert.spv")),
+            readSpirv(assetPath("shaders/portal.frag.spv")),
+            PipelineOptions{.positionOnly = true, .overlay = true, .dataPass = bool(data), .reversedDepth = reversed});
+    return *made;
+}
+
 PortalViews::~PortalViews() {
     clear();
     vkDestroyDescriptorPool(ctx_.device, pool_, nullptr);
     vkDestroySampler(ctx_.device, sampler_, nullptr);
-    pipeline_.reset();
+    for (auto& pair : pipelines_) for (auto& pipeline : pair) pipeline.reset();
     vkDestroyRenderPass(ctx_.device, pass_, nullptr);
 }
 

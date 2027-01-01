@@ -84,13 +84,13 @@ Pipeline::Pipeline(const VulkanContext& ctx, VkRenderPass renderPass, VkPipeline
     rasterizer.lineWidth = 1.0f;
     // No culling: keeps arbitrary OBJ files and generated meshes visible without
     // winding-order headaches. Tighten to BACK_BIT for production scenes.
-    rasterizer.cullMode = VK_CULL_MODE_NONE;
+    rasterizer.cullMode = options.cullBackFaces ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE;
     rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
     if (options.overlay) {
         rasterizer.depthClampEnable = ctx_.depthClamp;
         rasterizer.depthBiasEnable = VK_TRUE;
-        rasterizer.depthBiasConstantFactor = -4;
-        rasterizer.depthBiasSlopeFactor = -2;
+        rasterizer.depthBiasConstantFactor = options.reversedDepth ? 4 : -4;
+        rasterizer.depthBiasSlopeFactor = options.reversedDepth ? 2 : -2;
     } else if (options.shadow) {
         // Things in front of the map's near side still cast shadows.
         rasterizer.depthClampEnable = ctx_.depthClamp;
@@ -107,7 +107,9 @@ Pipeline::Pipeline(const VulkanContext& ctx, VkRenderPass renderPass, VkPipeline
     depthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
     depthStencil.depthTestEnable = VK_TRUE;
     depthStencil.depthWriteEnable = !options.transparent;
-    depthStencil.depthCompareOp = options.overlay ? VK_COMPARE_OP_LESS_OR_EQUAL : VK_COMPARE_OP_LESS;
+    depthStencil.depthCompareOp = options.reversedDepth
+        ? (options.overlay ? VK_COMPARE_OP_GREATER_OR_EQUAL : VK_COMPARE_OP_GREATER)
+        : (options.overlay ? VK_COMPARE_OP_LESS_OR_EQUAL : VK_COMPARE_OP_LESS);
 
     VkPipelineColorBlendAttachmentState blendAttachment{};
     blendAttachment.colorWriteMask =
@@ -121,8 +123,11 @@ Pipeline::Pipeline(const VulkanContext& ctx, VkRenderPass renderPass, VkPipeline
 
     VkPipelineColorBlendStateCreateInfo colorBlend{};
     colorBlend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    colorBlend.attachmentCount = options.shadow ? 0 : 1;
-    colorBlend.pAttachments = &blendAttachment;
+    VkPipelineColorBlendAttachmentState blends[2]{blendAttachment, {}};
+    if (options.writeData) blends[1].colorWriteMask = blendAttachment.colorWriteMask;
+    if (options.unusedOutput) blends[1] = blendAttachment;
+    colorBlend.attachmentCount = options.shadow ? 0 : (options.dataPass || options.unusedOutput) ? 2 : 1;
+    colorBlend.pAttachments = blends;
 
     std::array<VkDynamicState, 2> dynamicStates = {VK_DYNAMIC_STATE_VIEWPORT,
                                                    VK_DYNAMIC_STATE_SCISSOR};

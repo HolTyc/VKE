@@ -14,6 +14,7 @@ namespace vke {
 struct PostFXPush {
     glm::vec4 timeRes; // x = time (s), y = strength 0..1, z = width, w = height
     glm::vec4 params;  // free per-effect tuning values (shader-defined)
+    glm::vec4 camera;  // near, far, vertical FOV in degrees, reversed depth (1 or 0)
 };
 
 // Offscreen scene target + fullscreen composite pipeline.
@@ -23,7 +24,7 @@ struct PostFXPush {
 // the swapchain's pass.
 class PostProcess {
 public:
-    PostProcess(VulkanContext& ctx, const Swapchain& swapchain, const Spirv& vert, const Spirv& frag);
+    PostProcess(VulkanContext& ctx, const Swapchain& swapchain, const Spirv& vert, const Spirv& frag, bool data = false);
     ~PostProcess();
 
     PostProcess(const PostProcess&) = delete;
@@ -32,6 +33,7 @@ public:
     // Follows a recreated swapchain. The device must be idle.
     void resize();
 
+    bool hasData() const { return data_; }
     VkRenderPass  scenePass() const { return scenePass_; }
     VkFramebuffer framebuffer(uint32_t frame) const { return framebuffers_[frame]; }
 
@@ -39,6 +41,7 @@ public:
     void draw(VkCommandBuffer cmd, uint32_t frame, const PostFXPush& push) const;
 
 private:
+    void destroy();
     void createTargets();
     void destroyTargets();
     void createDescriptors();
@@ -48,6 +51,15 @@ private:
     VulkanContext& ctx_;
     const Swapchain& swapchain_;
 
+    bool data_;
+    struct Attachment {
+        VkImage image{};
+        VkDeviceMemory memory{};
+        VkImageView view{};
+    };
+    struct Extra { Attachment depth, data; };
+    std::vector<Extra> extra_;
+    VkSampler nearest_{};
     VkRenderPass scenePass_ = VK_NULL_HANDLE;
 
     // One target per frame in flight: two frames may be in the pipe at once,

@@ -52,9 +52,51 @@ struct Frustum {
     }
 };
 
+// Five half spaces enclose the region behind one solid face as seen
+// from the eye. Only cull a bound that lies strictly inside all five.
+struct Occlusion {
+    std::array<glm::vec4, 5> planes;
+    bool hides(const Box& box) const {
+        for (auto p : planes) {
+            const glm::vec3 n(p);
+            if (glm::dot(n, box.center) + p.w <= glm::dot(glm::abs(n), box.half) + .001f) return false;
+        }
+        return true;
+    }
+};
+
+void addOcclusion(std::vector<Occlusion>& out, glm::vec3 eye, const glm::mat4& world, const glm::mat4& vp) {
+    // Limit the CPU work even if a level author marks hundreds of walls.
+    if (std::abs(glm::determinant(glm::mat3(world))) < 1e-8f) return;
+    const auto local = glm::vec3(glm::inverse(world) * glm::vec4(eye, 1));
+    for (int axis = 0; axis < 3 && out.size() < 24; ++axis) {
+        if (std::abs(local[axis]) <= .5f) continue;
+        const auto center = glm::vec3(world[3] + world[axis] * (.5f * glm::sign(local[axis])));
+        const auto x = glm::vec3(world[(axis+1)%3]) * .5f, y = glm::vec3(world[(axis+2)%3]) * .5f;
+        const glm::vec3 corners[] = {center-x-y, center+x-y, center+x+y, center-x+y};
+        Occlusion region;
+        bool whole = true;
+        for (int i = 0; i < 4; ++i) {
+            const auto c = vp * glm::vec4(corners[i], 1);
+            if (c.z <= 0 || c.z >= c.w) { whole = false; break; }
+            auto n = glm::cross(corners[i] - eye, corners[(i+1)%4] - eye);
+            if (glm::length(n) < 1e-6f) { whole = false; break; }
+            n = glm::normalize(n);
+            if (glm::dot(n, center-eye) < 0) n = -n;
+            region.planes[i] = {n, -glm::dot(n, eye)};
+        }
+        if (!whole) continue;
+        auto n = glm::normalize(glm::cross(x, y));
+        if (glm::dot(n, center-eye) < 0) n = -n;
+        region.planes[4] = {n, -glm::dot(n, center)};
+        out.push_back(region);
+    }
+}
+
 struct Lamp {
     GpuLight gpu;
     float power; // 0 = dark
+    int mask;
 };
 
 // The lights of one object, as places in DrawList::lamps. -1 = none.
@@ -90,6 +132,7 @@ struct Renderer3D::View {
     glm::vec4 clip{0};          // a portal view starts at the plane it comes out of
     const Entity* entry = nullptr; // the portal this is seen through
     int depth = 0;                 // how many portals away from the player
+    bool reversed = false;
     bool editor = false;           // shows what the player would not see
     std::map<LightSet, uint32_t> globals; // offsets of the copies
 };
@@ -106,6 +149,8 @@ struct Renderer3D::DrawList {
         Visibility visibility = Visibility::Everywhere;
         bool transparent = false;
         bool castShadows = true;
+        int lightBit = 1;
+        bool occluder = false;
         glm::mat4 transform{1};
         Box box;                    // in the world
         uint64_t through = 0;       // a copy, where something comes out of this portal's exit
@@ -174,11 +219,14 @@ uint32_t Renderer3D::globalsFor(const DrawList& list, View& view, int item) {
     LightSet set = unlit;
     const int count = static_cast<int>(list.lamps.size());
     if (item >= 0 && count <= MAX_LIGHTS) {
-        for (int i = 0; i < count; ++i) set[i] = i;
+        int used = 0;
+        for (int i = 0; i < count; ++i)
+            if (list.lamps[i].mask & list.items[item].lightBit) set[used++] = i;
     } else if (item >= 0) {
         const auto& object = list.items[item];
         std::array<std::pair<float, int>, MAX_LIGHTS> best{};
         for (int i = 0; i < count; ++i) {
+            if (!(list.lamps[i].mask & object.lightBit)) continue;
             const GpuLight& light = list.lamps[i].gpu;
             float score = list.lamps[i].power;
             if (light.position.w > .5f) {
@@ -220,7 +268,7 @@ uint32_t Renderer3D::globalsFor(const DrawList& list, View& view, int item) {
 
 // ------------------------------------------------------------- what is there
 
-Renderer3D::DrawList Renderer3D::collect(Scene& scene) {
+Renderer3D::DrawList Renderer3D::collect(Scene& scene, glm::vec3 eye) {
     using Item = DrawList::Item;
     DrawList list;
     list.items.reserve(scene.entities().size());
@@ -230,13 +278,13 @@ Renderer3D::DrawList Renderer3D::collect(Scene& scene) {
 
     // Items that differ only in pose and tint share a group. Groups keep the
     // order in which the scene has them.
-    std::map<std::tuple<const void*, const void*, const void*, const void*, float, float, float>, int> groups;
+    std::map<std::tuple<const void*, const void*, const void*, const void*, float, float, float, bool>, int> groups;
     auto add = [&](const Entity& e, Item item, const glm::mat4& world, const Box& local) {
         const Material& m = *item.material;
         item.transform = world;
         item.box = local.moved(world);
         const void* shape = item.mesh ? static_cast<const void*>(item.mesh) : item.model;
-        item.group = groups.try_emplace({item.shader, shape, item.part, item.texture(), m.shininess, m.specular, m.uvScale},
+        item.group = groups.try_emplace({item.shader, shape, item.part, item.texture(), m.shininess, m.specular, m.uvScale, m.cullBackFaces},
                                         static_cast<int>(groups.size())).first->second;
         list.items.push_back(item);
         if (list.portals.empty()) return;
@@ -268,17 +316,27 @@ Renderer3D::DrawList Renderer3D::collect(Scene& scene) {
         }
     };
     scene.forEach<MeshRendererComponent>([&](Entity& e, MeshRendererComponent& mr) {
-        if (!mr.mesh) return;
-        Item item{shaderFor(shaders_, mr.material.shader, "basic"), &mr.material, mr.mesh.get(), nullptr, nullptr};
+        auto* mesh = mr.mesh.get();
+        if (!mr.lods.empty()) {
+            const float distance = glm::distance(eye, e.worldPosition());
+            for (const auto& level : mr.lods)
+                if (level.mesh && distance >= level.distance) mesh = level.mesh.get();
+        }
+        if (!mesh) return;
+        Item item{shaderFor(shaders_, mr.material.shader, "basic"), &mr.material, mesh, nullptr, nullptr};
+        item.lightBit = ColliderComponent::layerBit(mr.lightLayer);
+        item.occluder = mr.occluder && mesh->source == "primitive:cube" && mr.material.shader == "basic" &&
+                        !mr.material.texture && !mr.material.cullBackFaces && mr.visibility == Visibility::Everywhere;
         item.visibility = mr.visibility;
         item.castShadows = mr.castShadows;
-        addParts(e, item, mr.mesh->submeshes(), boxOf(mr.mesh->boundsMin(), mr.mesh->boundsMax()));
+        addParts(e, item, mesh->submeshes(), boxOf(mesh->boundsMin(), mesh->boundsMax()));
     });
     // Bone palettes go into one dynamic-offset buffer, once per frame.
     uint32_t skinned = 0;
     scene.forEach<SkinnedMeshRendererComponent>([&](Entity& e, SkinnedMeshRendererComponent& smr) {
         if (!smr.model || skinned >= kMaxSkinnedDraws) return; // over budget: dropped
         Item item{shaderFor(skinnedShaders_, smr.material.shader, "skinned"), &smr.material, nullptr, smr.model.get(), nullptr};
+        item.lightBit = ColliderComponent::layerBit(smr.lightLayer);
         item.bones = skinned++ * static_cast<uint32_t>(boneBlockSize_);
         glm::mat4 palette[MAX_JOINTS];
         smr.model->computePalette(smr.pose(), palette);
@@ -316,7 +374,7 @@ Renderer3D::DrawList Renderer3D::collect(Scene& scene) {
         const int index = static_cast<int>(list.lamps.size());
         if (light.shadows && light.type == LightComponent::Type::Directional && list.sun < 0) list.sun = index;
         if (light.shadows && light.type == LightComponent::Type::Spot) list.spots.emplace_back(index, pose);
-        list.lamps.push_back({g, power});
+        list.lamps.push_back({g, power, light.layerMask});
     });
     return list;
 }
@@ -336,6 +394,7 @@ void Renderer3D::drawShadows(DrawList& list, View& main, float nearClip, float f
 
     struct Layer {
         glm::mat4 view, proj;
+        int mask;
     };
     std::vector<Layer> layers;
     const glm::vec3 eye(main.ubo.camPos);
@@ -356,7 +415,7 @@ void Renderer3D::drawShadows(DrawList& list, View& main, float nearClip, float f
             const float texel = 2 * half / shadowSize;
             center = glm::round(center / texel) * texel;
             layers.push_back({view, glm::ortho(center.x - half, center.x + half, center.y - half, center.y + half,
-                                               -max.z - depth * .01f, -min.z + depth * .01f)});
+                                               -max.z - depth * .01f, -min.z + depth * .01f), list.lamps[list.sun].mask});
         };
         // Steps in size, so that it rarely changes while things move.
         float all = std::max(max.x - min.x, max.y - min.y) * .5f / .85f;
@@ -393,7 +452,7 @@ void Renderer3D::drawShadows(DrawList& list, View& main, float nearClip, float f
         const float range = std::max(light.direction.w, .1f);
         const float angle = std::min(std::acos(light.cone.y), glm::radians(75.f));
         layers.push_back({glm::inverse(pose),
-                          glm::perspective(2 * std::atan(std::tan(angle) / .85f), 1.f, std::max(range * .005f, .02f), range)});
+                          glm::perspective(2 * std::atan(std::tan(angle) / .85f), 1.f, std::max(range * .005f, .02f), range), list.lamps[lamp].mask});
         light.cone.z = static_cast<float>(layers.size());
         light.cone.w = 1;
     }
@@ -415,6 +474,7 @@ void Renderer3D::drawShadows(DrawList& list, View& main, float nearClip, float f
         std::vector<Visible> order;
         for (int index : casters) {
             const auto& item = list.items[index];
+            if (!(item.lightBit & layers[i].mask)) continue;
             if (!item.shader->insideBounds || frustum.sees(item.box)) order.push_back({index, item.group, globals, 0});
         }
         std::stable_sort(order.begin(), order.end(), [](const Visible& a, const Visible& b) { return a.group < b.group; });
@@ -427,7 +487,19 @@ void Renderer3D::drawShadows(DrawList& list, View& main, float nearClip, float f
 // --------------------------------------------------------------------- views
 
 void Renderer3D::drawView(VkCommandBuffer cmd, const DrawList& list, View& view, const std::vector<SeenPortal>& portals) {
-    std::vector<Visible> opaque, transparent;
+    const bool data = view.depth == 0 && activeDataPass();
+    std::vector<Visible> opaque, tagged, transparent;
+    std::vector<Occlusion> hidden;
+    if (view.depth == 0) {
+        for (const auto& item : list.items) {
+            if (hidden.size() >= 24) break;
+            if (item.occluder && !item.transparent && view.frustum.sees(item.box))
+                addOcclusion(hidden, glm::vec3(view.ubo.camPos), item.transform, view.ubo.proj * view.ubo.view);
+        }
+    }
+    // Keep copies in a single batch. Rank each group by its closest visible
+    // bounds in this view, then draw near instances first within the batch.
+    std::vector<float> nearest(list.items.size(), std::numeric_limits<float>::max());
     for (size_t i = 0; i < list.items.size(); ++i) {
         const auto& item = list.items[i];
         // Something of the player's own that reaches through a portal belongs
@@ -435,18 +507,27 @@ void Renderer3D::drawView(VkCommandBuffer cmd, const DrawList& list, View& view,
         const bool own = item.through && view.entry && view.depth == 1 && item.through == view.entry->uuid();
         if (item.visibility == Visibility::MainView && view.depth > 0 && !own) continue;
         if (item.visibility == Visibility::PortalViews && !view.editor && (view.depth == 0 || own)) continue;
-        if (item.shader->insideBounds && !view.frustum.sees(item.box)) continue;
-        (item.transparent ? transparent : opaque)
-            .push_back({static_cast<int>(i), item.group, globalsFor(list, view, static_cast<int>(i)),
-                        glm::distance(item.box.center, glm::vec3(view.ubo.camPos))});
+        if (item.shader->insideBounds && (!view.frustum.sees(item.box) ||
+            std::any_of(hidden.begin(), hidden.end(), [&](const Occlusion& region) { return region.hides(item.box); }))) continue;
+        const auto delta = glm::abs(item.box.center - glm::vec3(view.ubo.camPos));
+        const float distance = glm::length(item.transparent ? delta : glm::max(delta - item.box.half, glm::vec3(0)));
+        if (!item.transparent) nearest[item.group] = std::min(nearest[item.group], distance);
+        auto& queue = item.transparent ? transparent : data && item.shader->writesData ? tagged : opaque;
+        queue.push_back({static_cast<int>(i), item.group, globalsFor(list, view, static_cast<int>(i)), distance});
     }
-    std::stable_sort(opaque.begin(), opaque.end(), [](const Visible& a, const Visible& b) {
-        return std::tie(a.group, a.globals) < std::tie(b.group, b.globals);
-    });
+    auto frontFirst = [&](const Visible& a, const Visible& b) {
+        return std::tie(nearest[a.group], a.group, a.globals, a.distance) <
+               std::tie(nearest[b.group], b.group, b.globals, b.distance);
+    };
+    std::stable_sort(opaque.begin(), opaque.end(), frontFirst);
+    std::stable_sort(tagged.begin(), tagged.end(), frontFirst);
     std::stable_sort(transparent.begin(), transparent.end(),
                      [](const Visible& a, const Visible& b) { return a.distance > b.distance; });
+    // Draw untagged occluders against the cleared data attachment first.
+    // The depth test then prevents hidden tags leaking through them.
     draw(cmd, list, view, opaque, Shader::Opaque);
     drawPortals(cmd, list, view, portals);
+    if (!tagged.empty()) draw(cmd, list, view, tagged, Shader::Opaque);
     draw(cmd, list, view, transparent, Shader::Transparent);
 }
 
@@ -474,7 +555,12 @@ void Renderer3D::draw(VkCommandBuffer cmd, const DrawList& list, const View& vie
                 ++count;
 
         const bool cutout = pass == Shader::Shadow && part.cutoff > 0 && shader.textures && shader.insideBounds;
-        const Pipeline& wanted = pipeline(*item.shader, cutout ? Shader::CutoutShadow : pass);
+        int variant = cutout ? Shader::CutoutShadow : pass;
+        if (view.depth == 0 && activeDataPass()) {
+            if (pass == Shader::Opaque) variant = Shader::DataOpaque;
+            if (pass == Shader::Transparent) variant = Shader::DataTransparent;
+        }
+        const Pipeline& wanted = pipeline(*item.shader, variant, item.material->cullBackFaces, view.reversed);
         if (&wanted != boundPipeline) (boundPipeline = &wanted)->bind(cmd);
         if (order[i].globals != boundGlobals) {
             bindSet(0, globalSets_[frameIndex_], &order[i].globals);
@@ -637,7 +723,7 @@ void Renderer3D::drawPortals(VkCommandBuffer cmd, const DrawList& list, View& vi
     const auto plane = primitive(Primitive::Plane);
     const uint32_t globals = globalsFor(list, view, -1);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout_, 0, 1, &globalSets_[frameIndex_], 1, &globals);
-    portals_->pipeline().bind(cmd);
+    portals_->pipeline(view.depth == 0 ? activeDataPass() : VK_NULL_HANDLE, pipelineLayout_, view.reversed).bind(cmd);
     plane->bind(cmd);
     for (const SeenPortal& s : portals) {
         const auto& p = *s.portal->get<PortalComponent>();
@@ -656,8 +742,13 @@ void Renderer3D::drawPortals(VkCommandBuffer cmd, const DrawList& list, View& vi
 
 void Renderer3D::renderScene(Scene& scene) {
     if (!frameStarted_) return;
+    postCamera_ = glm::vec4(0);
     Entity* camEntity = sceneCamera(scene, cameraOverride_);
-    if (scene.is2D) return renderSprites(scene, camEntity);
+    if (scene.is2D) {
+        // The editor can open a 2D project inside the previous 3D frame.
+        if (!activeDataPass()) renderSprites(scene, camEntity);
+        return;
+    }
 
     globalsUsed_ = instancesUsed_ = 0;
     stats_ = {};
@@ -674,17 +765,31 @@ void Renderer3D::renderScene(Scene& scene) {
     }
     view.proj = perspectiveProjection(lens, sceneAspect_);
     view.ubo.proj = view.proj;
+    view.reversed = lens.reversedDepth;
+    postCamera_ = {lens.nearClip, lens.farClip, lens.fov, view.reversed ? 1.f : 0.f};
+    if (view.reversed) {
+        // Construct directly to avoid cancellation at distance. Portal
+        // textures and shadow maps keep their own forward depth ranges.
+        auto reverse = lens;
+        std::swap(reverse.nearClip, reverse.farClip);
+        view.ubo.proj = perspectiveProjection(reverse, sceneAspect_);
+        VkClearAttachment clear{};
+        clear.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+        clear.clearValue.depthStencil.depth = 0;
+        const VkClearRect region{sceneRect_, 0, 1};
+        vkCmdClearAttachments(commandBuffers_[frameIndex_], 1, &clear, 1, &region);
+    }
     view.ubo.camPos = glm::vec4(eye, 1.0f);
     view.ubo.ambient = glm::vec4(ambientLight, 1.0f);
     view.area = sceneRect_;
-    view.frustum = Frustum(view.proj * view.ubo.view);
+    view.frustum = Frustum(view.ubo.proj * view.ubo.view);
     view.editor = camEntity && camEntity->id() == cameraOverride_;
 
-    DrawList list = collect(scene);
+    DrawList list = collect(scene, eye);
     if (list.sun >= 0 || !list.spots.empty()) drawShadows(list, view, lens.nearClip, lens.farClip);
     std::vector<SeenPortal> portals;
     if (!list.portals.empty()) {
-        if (!portals_) portals_ = std::make_unique<PortalViews>(*ctx_, *swapchain_, pipelineLayout_, textureSetLayout_);
+        if (!portals_) portals_ = std::make_unique<PortalViews>(*ctx_, *swapchain_, textureSetLayout_);
         portals_->begin();
         portals = drawPortalViews(scene, list, view, portalDepth);
     }

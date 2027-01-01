@@ -47,7 +47,7 @@ private:
     Handle drawHandles(const View& view, bool interactive);
     bool drag(const View& view, vke::Scene& scene);
 
-    std::unique_ptr<vke::Pipeline> gridPipeline_;
+    std::unique_ptr<vke::Pipeline> gridPipeline_, dataGridPipeline_;
     TransformGroup group_;
     Handle handle_ = None;
     bool moved_ = false;          // the drag has passed the click threshold

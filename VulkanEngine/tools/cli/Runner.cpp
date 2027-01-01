@@ -81,7 +81,7 @@ public:
     Network& network() override { return Application::network(); }
     int player() const override { return request_.value("player", 0); }
     int players() const { return request_.value("players", 1); }
-    float time() const override { return ticks_ / 60.f; }
+    float time() const override { return float(elapsed_); }
     void disconnect(bool announce) override {
         if (announce) network().disconnect();
         else transport_->cut();
@@ -191,14 +191,22 @@ public:
     void onGui() override {
         if (request_.value("debug", false)) tools::overlay(*this);
     }
-    static int tick(double t) {
+    void frameRate(int fps) override {
+        // Application::step caps frame time at 100 ms.
+        if (fps < 10 || fps > 1000) throw std::runtime_error("frameRate expects 10 to 1000 frames per second");
+        fps_ = fps;
+    }
+    int tick(double t) const {
         if (!std::isfinite(t) || t < 0 || t > 3600)
             throw std::runtime_error("Time must be between 0 and 3600 seconds");
-        return int(std::llround(t * 60));
+        return int(std::llround(t * fps_));
     }
     void run(float seconds) override {
         if (!playing_) load({});
         const int steps = tick(seconds);
+        if (seconds > 0 && seconds < 1.f / fps_)
+            warn("run(" + std::to_string(seconds) + ") is shorter than one frame at " +
+                 std::to_string(fps_) + " fps, advancing " + std::to_string(steps) + " frames");
         for (int i = 0; i < steps; ++i) advance(false);
     }
     // One step together with the other players. False once all of them are done.
@@ -207,9 +215,10 @@ public:
         if (answer == net::Frame::Failed) throw std::runtime_error("Stopped because another player failed");
         if (answer == net::Frame::Done) return false;
         ++ticks_;
+        elapsed_ += 1. / fps_;
         detail::workerTime(time());
         window().setVirtualCursor(nextCursor_.x, nextCursor_.y);
-        if (!step(GameRuntime::fixedStep, false)) throw std::runtime_error("Game closed during playtest");
+        if (!step(1.f / fps_, false)) throw std::runtime_error("Game closed during playtest");
         checkScripts();
         for (const auto& key : pulses_) held_.erase(key);
         pulses_.clear();
@@ -220,24 +229,34 @@ public:
         while (advance(true)) {}
     }
     void failed(const std::string& why) { transport_->fail(why); }
-    void shot(const std::string& name) override {
+    void shot(const std::string& name) override { captureShot(name, false); }
+    void captureShot(const std::string& name, bool final) {
         if (name.empty() || fs::path(name).has_parent_path() || name == "." || name == "..")
             throw std::runtime_error("Shot name should be a filename");
         auto stem = fs::path(name).stem().string();
         if (players() > 1) stem += "-player" + std::to_string(player());
         fs::path out = project_.dir / ".vke/shots" / (stem + ".png");
-        if (request_.contains("out") && request_.at("mode") == "shot") out = request_.at("out").get<std::string>();
+        if (final && request_.contains("out")) out = request_.at("out").get<std::string>();
         const std::string view = request_.value("view", "");
-        auto capture = [&](const fs::path& path, const std::string& angle) {
+        auto capture = [&](const fs::path& path, const std::string& angle, const json& camera = nullptr) {
             json info = tools::picture(*this, path, {request_.value("entity", ""), angle, request_.value("cut", json()),
-                                                     request_.value("ids", false)});
+                                                     request_.value("ids", false), camera});
             info.update({{"time", time()}, {"file", path.string()}, {"view", angle}});
             shots_.push_back(std::move(info));
         };
         if (view == "all") {
             for (const std::string angle : {"front", "side", "top"})
                 capture(out.parent_path() / (out.stem().string() + "-" + angle + ".png"), angle);
-        } else capture(out, view);
+        } else if (final && request_.contains("step")) {
+            for (int i = 0; i < request_.at("frames").get<int>(); ++i) {
+                json camera = request_.at("camera");
+                for (auto key : {"from", "to"})
+                    for (int k = 0; k < 3; ++k)
+                        camera[key][k] = camera[key][k].get<double>() + i * request_.at("step")[k].get<double>();
+                const auto suffix = std::to_string(10000 + i).substr(1);
+                capture(out.parent_path() / (out.stem().string() + "-" + suffix + ".png"), view, camera);
+            }
+        } else capture(out, view, request_.value("camera", json()));
     }
 
     // The scene and the timeline of the request, up to its first step.
@@ -284,7 +303,7 @@ public:
         const int duration = tick(request_.value("duration", timeline_.empty() ? 0. : last + 1.));
         if (duration < tick(last)) throw std::runtime_error("An event occurs after duration");
         playTo(duration);
-        if (request_.at("mode") == "shot") shot("scene");
+        if (request_.at("mode") == "shot") captureShot("scene", true);
     }
 
     // Plays on from a moment and measures every frame. Nothing waits for a
@@ -362,6 +381,10 @@ public:
             if (auto* b = e->get<RigidBodyComponent>()) {
                 item["velocity"] = vector(b->velocity);
                 item["grounded"] = b->grounded;
+                if (b->tumble) {
+                    item["sleeping"] = b->sleeping;
+                    item["angularVelocity"] = vector(b->angularVelocity);
+                }
                 if (auto* ground = scene().findByUuid(b->ground)) item["ground"] = ground->name;
             }
             if (auto* agent = e->get<NavAgentComponent>()) {
@@ -385,7 +408,8 @@ private:
     const json& request_;
     ScriptHost scripts_{this};
     GameRuntime runtime_{*this, scripts_};
-    int ticks_ = 0;
+    int ticks_ = 0, fps_ = 60;
+    double elapsed_ = 0;
     glm::dvec2 nextCursor_{0};
     bool playing_ = false;
     net::LockstepTransport* transport_ = nullptr; // owned by the network

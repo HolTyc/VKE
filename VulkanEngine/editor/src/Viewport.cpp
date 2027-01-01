@@ -493,15 +493,17 @@ bool Viewport::draw(Renderer3D& renderer, Scene& scene, Entity& camera, Selectio
 
 void Viewport::drawGrid(Renderer3D& renderer, Entity& camera, bool is2D) {
     if (!grid) return;
-    if (!gridPipeline_) {
-        gridPipeline_ = std::make_unique<Pipeline>(
-            renderer.context(), renderer.swapchain().renderPass(), renderer.pipelineLayout(),
+    const auto data = renderer.activeDataPass();
+    auto& gridPipeline = data ? dataGridPipeline_ : gridPipeline_;
+    if (!gridPipeline) {
+        gridPipeline = std::make_unique<Pipeline>(
+            renderer.context(), data ? data : renderer.swapchain().renderPass(), renderer.pipelineLayout(),
             readSpirv(assetPath("shaders/editor_grid.vert.spv")), readSpirv(assetPath("shaders/editor_grid.frag.spv")),
-            PipelineOptions{.positionOnly = true, .transparent = true});
+            PipelineOptions{.positionOnly = true, .transparent = true, .dataPass = data != VK_NULL_HANDLE});
     }
     auto cmd = renderer.currentCommandBuffer();
     auto plane = renderer.primitive(Primitive::Plane);
-    gridPipeline_->bind(cmd);
+    gridPipeline->bind(cmd);
     const vec3 center = camera.transform().position;
     const float h = camera.get<CameraComponent>()->orthoSize;
     PushData push;
